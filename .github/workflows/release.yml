@@ -486,7 +486,7 @@ jobs:
       id-token: write
     # No job-level `concurrency`: the workflow-level group above holds the whole run, and a job-level group of the same name would
     # wait on its own run. The called workflow carries its own, per repository.
-    uses: a11ign/toolchain/.github/workflows/release-per-merge.yml@1aa1808e3b9696625a911fe41840311fb987eeba
+    uses: a11ign/toolchain/.github/workflows/release-per-merge.yml@86b985c3182f8a9ea5d5ab5602915b2c5ce4140a
     with:
       kind: npm
       gate-check: gate
