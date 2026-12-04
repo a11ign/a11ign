@@ -1,4 +1,4 @@
-Closes A11-470
+Closes: none — this pull request closes no GitHub issue row. It supersedes Dependabot's a11ign/a11ign#5748, which is closed pointing here once this merges.
 
 Moves `release.yml`'s `release` job call to `a11ign/toolchain/.github/workflows/release-per-merge.yml` from `1aa1808e3b9696625a911fe41840311fb987eeba` to `86b985c3182f8a9ea5d5ab5602915b2c5ce4140a`. This is the same one-line change as Dependabot's open a11ign/a11ign#5748, which is red because `dependency-pr-body.yml` writes no body for a sha-pinned Actions bump and `merge-guard --ci-gate` refused its approval as not covering its rebased head (run 47414800521). `release-per-merge.yml` and `scripts/release-per-merge.ts` are byte-identical at `1aa1808e` and `86b985c3`; the range changes only the toolchain's own `release.yml` pin and its `pnpm-lock.yaml`.
 
