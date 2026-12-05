@@ -1,0 +1,10 @@
+Refs A11-536
+
+Partial: step 1 of 12. `auto-arm.yml` here (step 2) and in the ten other repositories (steps 3 to 12) remain.
+
+`dependency-pr-body.yml` ran on `pull_request_target`, which GitHub has refused to start on a public repository since 2026-12-04: every run ended `startup_failure`, no Dependabot pull request got its `Acceptance:` body, and `gate` stayed red (a11ign#5747). It now runs on `workflow_run` of `ci`, `requested`, which starts `main`'s copy at the moment the old trigger fired and carries dependabot[bot] as the actor. A new first step, `read`, re-reads the pull request by number and writes nothing unless it is still Dependabot's, open, against `main`, headed in this repository and at the commit `ci` ran for; the mint and the writer run only after it. The writer's script is byte-identical; only its `env:` now comes from `read`. `.github/chainguard/dependency-pr-body.sts.yaml` is re-pinned to `ref:refs/heads/main`, `event_name: workflow_run` and dependabot[bot]'s `actor_id` 49699333, as toolchain's `dependabot-approve.sts.yaml` is.
+
+What the command proves: `dependency-pr-body.test.ts` pins the trigger (`workflow_run` of `ci`, `requested`, nothing else), the job's four `if:` clauses, the step order and gating, and the policy's subject, claims and permissions. It runs `read`'s own shell against a stub `gh`: a good pull request gives the title, number and base commit, and no number, another author, a closed one, a base other than `main`, a fork head, a deleted fork head and a stale head each write no output and say why. Every existing writer case still passes unchanged. The grep then shows that no workflow here still declares `pull_request_target` except `auto-arm.yml` (step 2 of this ticket) and the generated `dependabot-auto.yml` (A11-534).
+
+Acceptance:
+pnpm exec rstest run --config=scripts/rstest/rstest.config.ts --include packages/guards/src/dependency-pr-body.test.ts --include packages/guards/src/dependency-pr-body-title.test.ts && test -z "$(for f in .github/workflows/*.y*ml; do grep -qE '^[[:space:]]*pull_request_target:' "$f" && echo "$f"; done | grep -vxE '\.github/workflows/(auto-arm|dependabot-auto)\.yml')"

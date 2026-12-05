@@ -26,8 +26,9 @@ import { parse as parseYaml } from "yaml";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const WORKFLOW_TEXT = readFileSync(join(REPO, ".github/workflows/dependency-pr-body.yml"), "utf8");
-type Step = { name?: string; uses?: string; run?: string; env?: Record<string, string> };
-const WORKFLOW = parseYaml(WORKFLOW_TEXT) as { jobs: Record<string, { steps: Step[] }> };
+type Step = { id?: string; name?: string; if?: string; uses?: string; run?: string; env?: Record<string, string> };
+type Job = { if?: string; permissions?: Record<string, string>; steps: Step[] };
+const WORKFLOW = parseYaml(WORKFLOW_TEXT) as { on: Record<string, unknown>; jobs: Record<string, Job> };
 const STEPS = Object.values(WORKFLOW.jobs).flatMap((job) => job.steps);
 const WRITER = STEPS.find((step) => step.env?.PR_TITLE !== undefined)?.run;
 
@@ -60,26 +61,36 @@ esac
 
 type Run = { code: number | null; out: string; body: string | null; token: string | null };
 
+type StepFiles = { script: string; gh: string; files: Record<string, string>; env: (dir: string) => Record<string, string> };
+type Collect<T> = (run: { code: number | null; out: string }, read: (name: string) => string | null) => T;
+
+/** Runs one step's shell in a throwaway directory, with the stub `gh` first on PATH and `files` beside it; `env` names them by the directory. */
+function runStep<T>(step: StepFiles, collect: Collect<T>): T {
+  const dir = mkdtempSync(join(tmpdir(), "dependency-pr-body-"));
+  try {
+    writeFileSync(join(dir, "gh"), step.gh);
+    chmodSync(join(dir, "gh"), EXECUTABLE);
+    for (const [name, text] of Object.entries(step.files)) writeFileSync(join(dir, name), text);
+    writeFileSync(join(dir, "step.sh"), step.script);
+    const result = spawnSync("bash", ["-e", join(dir, "step.sh")], { encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH}`, ...step.env(dir) } });
+    const read = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : null);
+    return collect({ code: result.status, out: `${result.stdout}${result.stderr}` }, read);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 function runWriter(options: { title: string; files: ChangedFile[]; owned?: string[] }): Run {
   assert.ok(WRITER, "dependency-pr-body.yml has no step with PR_TITLE; this test would be running nothing");
-  const dir = mkdtempSync(join(tmpdir(), "dependency-pr-body-"));
-  writeFileSync(join(dir, "gh"), GH);
-  chmodSync(join(dir, "gh"), EXECUTABLE);
-  writeFileSync(join(dir, "files.json"), JSON.stringify(options.files));
-  writeFileSync(join(dir, "step.sh"), WRITER);
-  const result = spawnSync("bash", ["-e", join(dir, "step.sh")], {
-    encoding: "utf8",
-    env: {
-      PATH: `${dir}:${process.env.PATH}`, PR_TITLE: options.title, PR_NUMBER: "5725", REPO: "a11ign/a11ign", BASE_SHA: "base0000",
+  return runStep({
+    script: WRITER, gh: GH, files: { "files.json": JSON.stringify(options.files) },
+    env: (dir) => ({
+      PR_TITLE: options.title, PR_NUMBER: "5725", REPO: "a11ign/a11ign", BASE_SHA: "base0000",
       GH_TOKEN: "read-token", EDIT_TOKEN: "edit-token", FILES_JSON: join(dir, "files.json"),
       OWNED: (options.owned ?? ["packages/screenreader-worker/package.json"]).join("\n"),
       WRITTEN_BODY: join(dir, "written.md"), WRITTEN_TOKEN: join(dir, "written-token"),
-    },
-  });
-  const read = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : null);
-  const run = { code: result.status, out: `${result.stdout}${result.stderr}`, body: read("written.md"), token: read("written-token") };
-  rmSync(dir, { recursive: true, force: true });
-  return run;
+    }),
+  }, (run, read) => ({ ...run, body: read("written.md"), token: read("written-token") }));
 }
 
 const writesNothing = (run: Run, reason: RegExp) => {
@@ -290,5 +301,124 @@ test("the workflow checks nothing out and never reads the pull request's body", 
   assert.doesNotMatch(code, /actions\/checkout|git (clone|fetch|checkout)/);
   assert.doesNotMatch(code, /pull_request\.body|PR_BODY|\.body\b(?!_file)/, "the body is replaced, never read");
   assert.doesNotMatch(code, /\$\{\{\s*github\.event\.pull_request\.title\s*\}\}[^\n]*\n[^\n]*run:/, "the title reaches the shell only as an environment variable");
+  assert.equal(STEPS.find((step) => step.env?.PR_TITLE !== undefined)?.env?.PR_TITLE, "${{ steps.read.outputs.title }}", "the title is the re-read one, never the event's");
   assert.equal(STEPS.filter((step) => step.run?.includes("${{")).length, 0, "no `${{ }}` text inside a script");
+});
+
+// --- A11-536: `workflow_run` of `ci`, not `pull_request_target`, which GitHub no longer starts on a public repository -----------------
+
+const POLICY = parseYaml(readFileSync(join(REPO, ".github/chainguard/dependency-pr-body.sts.yaml"), "utf8")) as {
+  subject?: string; subject_pattern?: string; claim_pattern: Record<string, string>; permissions: Record<string, string>;
+};
+const [BODY_JOB] = Object.values(WORKFLOW.jobs);
+const READ = STEPS.find((step) => step.id === "read");
+
+test("A11-536: the workflow starts on `workflow_run` of `ci` when it is requested, and on nothing else", () => {
+  assert.deepEqual(Object.keys(WORKFLOW.on), ["workflow_run"]);
+  assert.deepEqual(WORKFLOW.on.workflow_run, { workflows: ["ci"], types: ["requested"] });
+  const ci = parseYaml(readFileSync(join(REPO, ".github/workflows/ci.yml"), "utf8")) as { name: string };
+  assert.equal(ci.name, "ci", "`workflows: [ci]` names ci.yml by its `name:`");
+});
+
+test("A11-536: the job runs only for a pull-request `ci` run of a `dependabot/` branch in this repository that dependabot[bot] started", () => {
+  const condition = (BODY_JOB.if ?? "").replace(/\s+/g, " ");
+  for (const clause of [
+    "github.event.workflow_run.event == 'pull_request'",
+    "github.actor == 'dependabot[bot]'",
+    "github.event.workflow_run.head_repository.full_name == github.repository",
+    "startsWith(github.event.workflow_run.head_branch, 'dependabot/')",
+  ]) assert.ok(condition.includes(clause), `the job if: lacks ${clause}`);
+  assert.doesNotMatch(condition, /\|\|/, "every clause must hold: no `||` may open a way round one");
+});
+
+test("A11-536: `read` runs first; the mint and the writer run only when `read` found the pull request", () => {
+  assert.equal(STEPS[0]?.id, "read");
+  const mint = STEPS.find((step) => /^octo-sts\/action@/.test(step.uses ?? ""));
+  assert.equal(mint?.if, "steps.read.outputs.pr != ''");
+  assert.equal(STEPS.find((step) => step.env?.PR_TITLE !== undefined)?.if, "steps.read.outputs.pr != ''");
+  assert.deepEqual(BODY_JOB.permissions, { "id-token": "write", contents: "read", "pull-requests": "read" });
+});
+
+const DEPENDABOTS_PULL = {
+  number: 5747, title: GROUP_SINGLE_TITLE, state: "open", user: { login: "dependabot[bot]" },
+  base: { ref: "main", sha: "base5747" }, head: { sha: "head5747", repo: { full_name: "a11ign/a11ign" } },
+};
+
+/** The stub answers only the one read `read` makes, the pull request by number. */
+const READ_GH = `#!/bin/bash
+case "$*" in
+  "api repos/a11ign/a11ign/pulls/5747") cat "$PULL_JSON" ;;
+  *) echo "unexpected gh call: $*" >&2; exit 1 ;;
+esac
+`;
+
+type ReadRun = { code: number | null; out: string; outputs: string };
+
+function runRead(options: { pull?: object; prFromEvent?: string; headSha?: string }): ReadRun {
+  assert.ok(READ?.run, "dependency-pr-body.yml has no step with id `read`; this test would be running nothing");
+  return runStep({
+    script: READ.run, gh: READ_GH, files: { "pull.json": JSON.stringify(options.pull ?? DEPENDABOTS_PULL), outputs: "" },
+    env: (dir) => ({
+      REPO: "a11ign/a11ign", RUN_ID: "900", PR_FROM_EVENT: options.prFromEvent ?? "5747", HEAD_SHA: options.headSha ?? "head5747",
+      GH_TOKEN: "read-token", PULL_JSON: join(dir, "pull.json"), GITHUB_OUTPUT: join(dir, "outputs"),
+    }),
+  }, (run, read) => ({ ...run, outputs: read("outputs") ?? "" }));
+}
+
+/** `$GITHUB_OUTPUT` as the runner reads it: `name=value` lines, and `name<<delimiter` blocks. */
+function parseOutputs(text: string): Record<string, string> {
+  const outputs: Record<string, string> = {};
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i += 1) {
+    const block = /^([\w-]+)<<(.+)$/.exec(lines[i]);
+    if (block) {
+      const end = lines.indexOf(block[2], i + 1);
+      assert.ok(end > i, `the ${block[1]} value is never closed by its delimiter`);
+      outputs[block[1]] = lines.slice(i + 1, end).join("\n");
+      i = end;
+    } else if (lines[i].includes("=")) {
+      outputs[lines[i].slice(0, lines[i].indexOf("="))] = lines[i].slice(lines[i].indexOf("=") + 1);
+    }
+  }
+  return outputs;
+}
+
+test("A11-536: `read` hands the writer the re-read title, number and base commit of a Dependabot pull request that is still open on main", () => {
+  const run = runRead({});
+  assert.equal(run.code, 0, run.out);
+  assert.deepEqual(parseOutputs(run.outputs), { pr: "5747", "base-sha": "base5747", title: GROUP_SINGLE_TITLE });
+});
+
+test("A11-536: `read` writes no output, and says why, for each pull request it must not declare", () => {
+  const refusals: [string, Parameters<typeof runRead>[0], RegExp][] = [
+    ["no number", { prFromEvent: "" }, /ci run 900 names no pull request of this repository/],
+    ["not Dependabot's", { pull: { ...DEPENDABOTS_PULL, user: { login: "someone" } } }, /#5747: its author is not dependabot\[bot\]/],
+    ["closed", { pull: { ...DEPENDABOTS_PULL, state: "closed" } }, /#5747: it is not open/],
+    ["base not main", { pull: { ...DEPENDABOTS_PULL, base: { ref: "stacked", sha: "base5747" } } }, /#5747: its base is not main/],
+    ["a fork head", { pull: { ...DEPENDABOTS_PULL, head: { sha: "head5747", repo: { full_name: "someone/a11ign" } } } }, /#5747: its head is not in this repository/],
+    ["a deleted fork head", { pull: { ...DEPENDABOTS_PULL, head: { sha: "head5747", repo: null } } }, /#5747: its head is not in this repository/],
+    ["a stale head", { headSha: "older" }, /#5747: its head has moved on from the commit ci ran for/],
+  ];
+  for (const [what, options, reason] of refusals) {
+    const run = runRead(options);
+    assert.equal(run.code, 0, `${what}: ${run.out}`);
+    assert.equal(run.outputs, "", `${what}: nothing may reach the outputs`);
+    assert.match(run.out, /::notice::not auto-declared: /, what);
+    assert.match(run.out, reason, what);
+  }
+});
+
+test("A11-536: the policy mints only for main's copy of this file, on `workflow_run`, as dependabot[bot]", () => {
+  assert.equal(POLICY.subject, "repo:a11ign@320310787/a11ign@1280353940:ref:refs/heads/main");
+  assert.equal(POLICY.subject_pattern, undefined, "a subject pattern could admit another ref");
+  assert.deepEqual(POLICY.claim_pattern, {
+    job_workflow_ref: "a11ign/a11ign/\\.github/workflows/dependency-pr-body\\.yml@refs/heads/main",
+    event_name: "workflow_run",
+    actor_id: "49699333",
+    actor: "dependabot\\[bot\\]",
+  });
+  assert.deepEqual(POLICY.permissions, { pull_requests: "write" });
+  const eventPattern = new RegExp(`^(?:${POLICY.claim_pattern.event_name})$`);
+  assert.ok(eventPattern.test("workflow_run"), "the control: the event the job runs on is admitted");
+  for (const refused of ["pull_request_target", "pull_request", "workflow_dispatch"]) assert.doesNotMatch(refused, eventPattern);
 });
