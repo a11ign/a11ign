@@ -1,3 +1,4 @@
+// no-token: gh -- every qualification history is injected, and the row-filing step runs against a FAKE `gh` first on PATH; the real `gh` (`release-reads-qualification.ts`) is never run
 /**
  * A VERSION ON `next` BECOMES `latest` WHEN THE FLEET'S QUALIFICATION IS GREEN, AND `latest` STAYS PUT WHEN IT IS RED
  * (#3947, outcome 3 of #3911, items 2 and 3: release channels and promotion by evidence; #3946 is the publish side).
