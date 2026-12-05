@@ -8,7 +8,7 @@
  *   1. No tracked file is under the fleet's directory, and `pnpm-workspace.yaml`'s globs match no directory of that name or manifest
  *      carrying the package's name. Nothing lays a checkout there any more (ADR 0045 cut 9, #5087), so the workspace carries no exclusion to read.
  *   2. `pnpm-lock.yaml` holds no `link:` to the old path and no importer under it.
- *   3. The `@a11ign/screenreader-fleet` entry is a REGISTRY entry: one version under every importer that declares it, and a `packages:` entry
+ *   3. The `@a11ign/screenreader-fleet` entry is a REGISTRY entry: the version each importer that declares it must resolve, and a `packages:` entry
  *      whose `resolution` carries an `integrity`. A version with no integrity is a version nobody verified.
  *   4. No pending changeset names the package, under either name it has had. `.changeset/README.md` is prose and may name them; an entry's
  *      frontmatter may not, because `changeset version` would then try to version a package this workspace does not have.
@@ -38,7 +38,18 @@ const CONSUMED = "@a11ign/screenreader-fleet";
 /** The lab layer's directory, built from its name as `lab-delete.test.ts` builds it: the scan under test still treats `lab` as a layer. */
 const LAB_LAYER = "lab";
 const LAB_DIR = `packages/${LAB_LAYER}`;
+/**
+ * What the root and the guards resolve: the release control's `deploy-pins.json` deploys, because a guest installs the core's root importer
+ * and runs that copy (control's `layer-pins-core-lock.test.ts`). `.github/dependabot.yml` holds it FROZEN for that reason (A11-205).
+ */
 const CONSUMED_VERSION = "0.11.0";
+/**
+ * What `packages/cli` resolves: the release the published `a11ign` reaches through its range. It must take `@a11ign/judge` as a peer, which
+ * 0.11.0 does not, or every install nests a second judge and evidence (A11-537, ADR 0048). It moves with the CLI's consumers, not with the deploy.
+ */
+const CLI_CONSUMED_VERSION = "0.14.0";
+const VERSION_BY_IMPORTER: Readonly<Record<string, string>> = { "packages/cli": CLI_CONSUMED_VERSION };
+const expectedVersion = (importer: string): string => VERSION_BY_IMPORTER[importer] ?? CONSUMED_VERSION;
 /** Both names the package has carried; a changeset may name neither. BUILT, NOT WRITTEN: a rename test refuses a file that spells the old name whole. */
 const NAMES = [CONSUMED, ["@a11ign", "worker-fleet"].join("/")] as const;
 /** What a pnpm integrity looks like: an algorithm, a dash and base64. Not a hash of anything: a SHAPE, so a placeholder is refused. */
@@ -161,10 +172,12 @@ function registryEntryRefusals(lockfile: string): string[] {
   const parsed = parse(lockfile) as Lockfile;
   const declared = declarations(parsed);
   if (declared.length === 0) return [`no importer declares ${CONSUMED}`];
-  const wrongVersion = declared.filter(({ version }) => versionOf(version) !== CONSUMED_VERSION)
-    .map(({ importer, version }) => `${importer} resolves ${CONSUMED} to ${version}, not the registry's ${CONSUMED_VERSION}`);
-  const integrity = parsed.packages?.[`${CONSUMED}@${CONSUMED_VERSION}`]?.resolution?.integrity;
-  const unverified = integrity !== undefined && INTEGRITY_SHAPE.test(integrity) ? [] : [`${CONSUMED}@${CONSUMED_VERSION} has no sha512 integrity in packages:`];
+  const wrongVersion = declared.filter(({ importer, version }) => versionOf(version) !== expectedVersion(importer))
+    .map(({ importer, version }) => `${importer} resolves ${CONSUMED} to ${version}, not the registry's ${expectedVersion(importer)}`);
+  const unverified = [...new Set(declared.map(({ importer }) => expectedVersion(importer)))].filter((expected) => {
+    const integrity = parsed.packages?.[`${CONSUMED}@${expected}`]?.resolution?.integrity;
+    return integrity === undefined || !INTEGRITY_SHAPE.test(integrity);
+  }).map((expected) => `${CONSUMED}@${expected} has no sha512 integrity in packages:`);
   return [...wrongVersion, ...unverified];
 }
 
@@ -180,7 +193,7 @@ test("pnpm-lock.yaml holds no link: to the departed directory and no importer un
   assert.deepEqual(linkRefusals(read(REPO_ROOT, "pnpm-lock.yaml")), []);
 });
 
-test("pnpm-lock.yaml holds @a11ign/screenreader-fleet at the registry's version with an integrity, under every importer that declares it", () => {
+test("pnpm-lock.yaml holds @a11ign/screenreader-fleet at the registry's version each importer must resolve, with an integrity, under every importer that declares it", () => {
   const lockfile = read(REPO_ROOT, "pnpm-lock.yaml");
   assert.deepEqual(registryEntryRefusals(lockfile), []);
   // Derived a second way: the manifests that declare it are the importers the lockfile must resolve, so a lockfile that lost one is not "enough".
@@ -207,6 +220,13 @@ test("POSITIVE CONTROL: a registry entry passes, with the peers pnpm resolved af
   assert.deepEqual(registryEntryRefusals(lockfileWith({ version: CONSUMED_VERSION, integrity: "sha512-placeholder" })), [missing]);
   assert.deepEqual(registryEntryRefusals(lockfileWith({ version: "0.2.0", integrity: REAL_INTEGRITY })), [`. resolves ${CONSUMED} to 0.2.0, not the registry's ${CONSUMED_VERSION}`]);
   assert.deepEqual(registryEntryRefusals("lockfileVersion: '9.0'\nimporters:\n  .: {}\n"), [`no importer declares ${CONSUMED}`]);
+});
+
+test("POSITIVE CONTROL: the CLI resolving the deployed fleet, as it did before A11-537, is refused; at its own version it passes", () => {
+  const cliAt = (version: string) => lockfileWith({ version: CONSUMED_VERSION, integrity: REAL_INTEGRITY, extra: `\n  packages/cli:\n    dependencies:\n      '${CONSUMED}':\n        specifier: ^0.11.0\n        version: ${version}\n` })
+    + `\n  '${CONSUMED}@${CLI_CONSUMED_VERSION}':\n    resolution: {integrity: ${REAL_INTEGRITY}}\n`;
+  assert.deepEqual(registryEntryRefusals(cliAt(CONSUMED_VERSION)), [`packages/cli resolves ${CONSUMED} to ${CONSUMED_VERSION}, not the registry's ${CLI_CONSUMED_VERSION}`]);
+  assert.deepEqual(registryEntryRefusals(cliAt(`${CLI_CONSUMED_VERSION}(@a11ign/judge@packages+judge)`)), []);
 });
 
 // ---- 4. no changeset names the package ------------------------------------------------------------------------------
