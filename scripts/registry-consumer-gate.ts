@@ -63,9 +63,11 @@ export const isOurs = (/** @type {string} */ name: string) => name === ENTRY_PAC
 
 /**
  * Packages of which exactly ONE copy may be installed. Two copies of the evidence contract are two contracts:
- * a document identity or a verdict signed by one is not the other's.
+ * a document identity or a verdict signed by one is not the other's. The judge is a contract in the same sense (a verdict
+ * is the judge's), and the scorer is the judge's exact peer, so a second scorer is a second model scoring verdicts
+ * (A11-537: `a11ign@0.10.20` installed judge 0.5.12 at the root and 0.5.1 under the fleet, and this list saw only evidence).
  */
-const SINGLE_COPY = ["@a11ign/evidence"];
+const SINGLE_COPY = ["@a11ign/evidence", "@a11ign/judge", "@a11ign/scorer"];
 
 /** Every rule this gate can refuse under. `--self-check` refuses to pass unless a fixture trips each. */
 export const RULES = [
@@ -376,12 +378,30 @@ export function readInstalledTree(dir: string): InstalledPackage[] {
 }
 
 /**
+ * What the install and everything it runs may NOT see (A11-537). Installing `a11ign` runs every transitive dependency's lifecycle
+ * scripts, and the CLI and import probes run their code. Since `release-promote.ts` asks this gate from release.yml's `decide` job,
+ * whose `$GITHUB_OUTPUT` is the list the `promote` job moves `latest` for, a dependency that could write it could name any version.
+ * So no child gets a token or a runner file-command path: the install needs neither, and the gate reads only what the children print.
+ */
+export const WITHHELD_FROM_CHILDREN = [
+  "GH_TOKEN", "GITHUB_TOKEN", "NODE_AUTH_TOKEN", "NPM_TOKEN",
+  "ACTIONS_RUNTIME_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_URL",
+  "GITHUB_OUTPUT", "GITHUB_ENV", "GITHUB_PATH", "GITHUB_STATE", "GITHUB_STEP_SUMMARY",
+];
+
+/** This process's environment with `WITHHELD_FROM_CHILDREN` removed and `CI` set. @param {NodeJS.ProcessEnv} [env] */
+export function childEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const kept = Object.fromEntries(Object.entries(env).filter(([name]) => !WITHHELD_FROM_CHILDREN.includes(name)));
+  return { ...kept, CI: "1" };
+}
+
+/**
  * Run an `npm`/`npx` invocation from `npmCliInvocation`, which never spawns a `.cmd` (see `npm-cli-executable.ts`).
  * @param {{ command: string, args: string[] }} invocation @param {string} cwd
  * @returns {CliOutput}
  */
 function runInvocation({ command, args }: { command: string; args: string[]; }, cwd: string): CliOutput {
-  const result = spawnSync(command, args, { cwd, encoding: "utf8", timeout: 600_000, env: { ...process.env, CI: "1" } });
+  const result = spawnSync(command, args, { cwd, encoding: "utf8", timeout: 600_000, env: childEnv() });
   return { exitCode: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? (result.error ? String(result.error) : "") };
 }
 
@@ -397,7 +417,7 @@ const IMPORT_PROBE = "import(process.argv[1]).then(() => process.exit(0), (e) =>
  */
 function probeImport(dir: string, name: string): ImportOutcome {
   const result = spawnSync(process.execPath, ["--input-type=module", "-e", IMPORT_PROBE, name],
-    { cwd: dir, encoding: "utf8", timeout: 60_000 });
+    { cwd: dir, encoding: "utf8", timeout: 60_000, env: childEnv() });
   if (result.status === 0) return { name, ok: true };
   try {
     return { name, ok: false, ...JSON.parse(result.stdout.trim().split("\n").pop() ?? "") };
@@ -468,6 +488,26 @@ export function installFromRegistry(dir: string, spec: string): void {
     ["install", `${ENTRY_PACKAGE}@${spec}`, "--no-audit", "--no-fund", "--cache", join(dir, ".npm-cache")]), dir);
   if (out.exitCode !== 0) {
     throw new Error(`npm install ${ENTRY_PACKAGE}@${spec} exited ${out.exitCode}:\n${out.stderr.trim().split("\n").slice(-INSTALL_TAIL_LINES).join("\n")}`);
+  }
+}
+
+/**
+ * THE PROMOTION'S QUESTION (A11-537): what this gate refuses in a fresh install of `a11ign@<version>` from the registry.
+ * `release-promote.ts` asks it about the exact version on `next` before that version may become `latest`, because the
+ * scheduled run of this gate reads `latest` only, after the fact. Imports are not required (the asking job runs on Linux,
+ * where the worker refuses the platform by design) and the layers are not asked about: neither changes what is REFUSED,
+ * only what is UNCHECKED. An install that cannot be made or read THROWS, so it can never read as nothing refused.
+ * @param {string} version an exact x.y.z of the entry package
+ * @param {{ install: typeof installFromRegistry, read: typeof readInstall }} [steps] the impure halves, replaceable by a test
+ * @returns {{ refused: Refusal[] }}
+ */
+export function consumerRefusals(version: string, steps = { install: installFromRegistry, read: readInstall }): { refused: Refusal[] } {
+  const dir = mkdtempSync(join(tmpdir(), "registry-consumer-gate-"));
+  try {
+    steps.install(dir, version);
+    return { refused: decide(steps.read(dir, { offline: true })).refused };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 }
 

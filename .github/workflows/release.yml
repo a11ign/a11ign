@@ -90,6 +90,11 @@
 #             `QUALIFICATION_WRITER_APP` (the managers App, `a11ign-managers[bot]`), and from no other creator, the user account
 #             `a11ign-ai-leads` included (#5473). It never moves `latest` backwards, and a `regression` or an
 #             overdue `wait` files ONE row (`promotion-row`).
+#             `latest` ALSO NEEDS THE REGISTRY CONSUMER GATE TO BE CLEAN FOR THAT EXACT VERSION (A11-537). For a group that would
+#             `proceed` and holds `a11ign`, `decide` installs `a11ign@<version>` from the registry into an empty directory and applies
+#             `scripts/registry-consumer-gate.ts`'s decision to it (two copies of evidence, judge or scorer, an unsatisfied range, a CLI
+#             that will not run...). A refusal promotes nothing in the group and files ONE row; an install that cannot be made or read
+#             blocks the group. The scheduled `registry-consumer-gate.yml` reads `latest` only, after it moved, so it could not stop one.
 #
 # WHAT STARTS THE PROMOTION: the `release` job's own push run, once the publish is done, and every `status` event, narrowed by the job's
 # `if` to the context the lab posts (`qualification`, #3289). A `status` event runs this file as it stands on `main`, never on a branch,
@@ -537,7 +542,9 @@ jobs:
       # THE DECISION, which moves nothing: the registry's `next` against its `latest`, each version's release sha, and the decider's
       # outcome for it. A wait, a rerun and a regression leave `promote` empty; a status that cannot be read leaves it empty and counts in
       # `blocked`. A version whose tag is not cut yet waits and is not counted. The log names every outcome and sha, on every run, and
-      # every `qualification` status it ignored for coming from anyone but the lab.
+      # every `qualification` status it ignored for coming from anyone but the lab. A group that would `proceed` with `a11ign` in it is
+      # first installed from the registry and read by the registry consumer gate (A11-537), which needs only `setup-node`'s npm above:
+      # a refusal holds the group and files its row, and the log names the check's verdict either way.
       - name: Decide with release-reads-qualification's qualificationDecision which versions on next may become latest
         id: plan
         env:
