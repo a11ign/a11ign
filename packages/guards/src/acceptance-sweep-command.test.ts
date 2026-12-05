@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { sandboxGitEnv } from "./git-env.ts";
 import { tempDir } from "./test-tmp.ts";
+import { problemWith, sweptPaths } from "../../../scripts/acceptance-sweep-gone.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 type Step = { name?: string; run?: string; env?: Record<string, string> };
@@ -207,4 +208,32 @@ test("NEGATIVE: a missing acceptance file fails", () => {
   const run = runLine(theSweep().work, "node scripts/acceptance-sweep-gone.ts --file=.acceptance/no-such-file.md");
   assert.equal(run.code, 1, run.out);
   assert.match(run.out, /does not exist/);
+});
+
+// THE PARSER'S EDGES, called directly (the mutation reading on #5753 found them unpinned): each refusal below is the accepted list with
+// ONE thing changed, and the first test is its positive control.
+const ACCEPTED = "## What\n\nx\n\n## Swept\n\n- .acceptance/a.md\n* .acceptance/b.md\n\n## Acceptance\n\nnode x\n";
+
+test("sweptPaths reads `-` and `*` bullets up to the next heading, and only under `## Swept`", () => {
+  assert.deepEqual(sweptPaths(ACCEPTED), { ok: true, paths: [".acceptance/a.md", ".acceptance/b.md"] });
+  assert.deepEqual(sweptPaths(ACCEPTED.replace("## Swept", "## Not Swept")), { ok: false, problem: "it has no `## Swept` section" });
+  assert.deepEqual(sweptPaths(ACCEPTED.replace("## Swept", "## Swept files")), { ok: false, problem: "it has no `## Swept` section" });
+  assert.deepEqual(sweptPaths(ACCEPTED.replace("## Swept", "see ## Swept")), { ok: false, problem: "it has no `## Swept` section" });
+});
+
+test("sweptPaths refuses a line under `## Swept` that is not one bullet naming one path, naming the line", () => {
+  for (const line of ["- .acceptance/a.md extra", "x - .acceptance/a.md", ".acceptance/a.md", "text # not a heading"]) {
+    const list = sweptPaths(ACCEPTED.replace("- .acceptance/a.md", line));
+    assert.deepEqual(list, { ok: false, problem: `the \`## Swept\` line '${line}' is not one bullet naming one path` }, line);
+  }
+});
+
+test("problemWith refuses a path that is not directly under `.acceptance/`, naming it", () => {
+  const gone = () => false;
+  assert.equal(problemWith({ path: ".acceptance/a.md", file: ".acceptance/self.md", exists: gone }), null, "control: a sweepable path that is gone");
+  for (const path of ["x/.acceptance/a.md", ".acceptance/a.md.bak", ".acceptance/sub/a.md", ".acceptance/a.txt"]) {
+    assert.equal(problemWith({ path, file: ".acceptance/self.md", exists: gone }), `'${path}' is not a file directly under .acceptance/`, path);
+  }
+  assert.equal(problemWith({ path: ".acceptance/self.md", file: "./.acceptance/self.md", exists: gone }),
+    "'.acceptance/self.md' is this acceptance file itself, which the pull request adds");
 });
