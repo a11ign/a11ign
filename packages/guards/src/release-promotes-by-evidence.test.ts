@@ -114,7 +114,7 @@ const TWO_JUDGES = { refused: [{ rule: "duplicate-copy", package: "@a11ign/judge
 
 /** As the command does it: the consumer gate is asked only for the version `consumerCheckFor` names, and here it refuses nothing. */
 const real: Decide = (input) => decidePromotion({ releaseSha: SHA, registryLatest: LATEST, ...input,
-  consumer: consumerCheckFor({ releaseSha: SHA, ...input }) === null ? null : CLEAN_INSTALL });
+  consumer: consumerCheckFor({ releaseSha: SHA, registryLatest: LATEST, ...input }) === null ? null : CLEAN_INSTALL });
 
 /** What the table demands of ANY implementation of the decision. Returns the names of the rows it refuses. */
 function checkTable(decide: Decide): string[] {
@@ -217,7 +217,8 @@ test("a row names the whole sha, is idempotent by that title, and says latest st
 // ---- the registry consumer gate holds `a11ign` too (A11-537) ------------------------------------------------------------------
 
 const SUCCESS = history({ state: "success" });
-const consumerInput = (released: typeof GATED[], statuses: History) => ({ releaseSha: SHA, registryLatest: LATEST, released, history: statuses, waitedMinutes: 0 });
+const consumerInput = (released: typeof GATED[], statuses: History) =>
+  ({ releaseSha: SHA, registryLatest: LATEST as Record<string, string | undefined>, released, history: statuses, waitedMinutes: 0 });
 
 test("a proceed whose `a11ign` the registry consumer gate REFUSES promotes nothing in the group and files ONE row naming every refusal", () => {
   const got = decidePromotion({ ...consumerInput(BOTH, SUCCESS), consumer: TWO_JUDGES });
@@ -226,7 +227,8 @@ test("a proceed whose `a11ign` the registry consumer gate REFUSES promotes nothi
   assert.deepEqual(got.consumerRefused, TWO_JUDGES.refused);
   assert.equal(got.rows.length, 1);
   const row = got.rows[0] as { title: string; labels: string[]; body: string };
-  assert.equal(row.title, `promotion ${SHA}: registry consumer gate refused a11ign@0.3.0, latest stays`);
+  assert.equal(row.title, `promotion ${SHA}: registry consumer gate refused a11ign 0.3.0, latest stays`);
+  assert.doesNotMatch(row.title, /@/, "the filing job finds the row by a quoted-phrase title search");
   assert.deepEqual(row.labels, ["answer:orchestrator"]);
   assert.match(row.body, /- \[duplicate-copy\] @a11ign\/judge: 2 copies installed \(0\.5\.12 at node_modules\/@a11ign\/judge; 0\.5\.1 at /);
   assert.match(row.body, /`latest` stays/);
@@ -266,6 +268,25 @@ test("a group without `a11ign` is not consumer-checked: no install is asked for,
   const got = decidePromotion({ ...consumerInput([GATED], SUCCESS), consumer: TWO_JUDGES });
   assert.deepEqual(got.promote.map((p) => p.name), ["@a11ign/evidence"]);
   assert.deepEqual(got.rows, []);
+});
+
+test("a version OLDER than latest is still refused as before, even when the consumer gate would also refuse: no install is asked for", () => {
+  const older = { ...consumerInput(BOTH, SUCCESS), registryLatest: { ...LATEST, "@a11ign/evidence": "0.9.0" } };
+  assert.equal(consumerCheckFor(older), null);
+  const got = decidePromotion({ ...older, consumer: TWO_JUDGES });
+  assert.deepEqual(got.refused.map((r) => r.name), ["@a11ign/evidence"], "`refused` is what main counts in `blocked`");
+  assert.deepEqual(got.promote, []);
+  assert.deepEqual(got.consumerRefused, []);
+});
+
+test("a missing registry reading throws CANNOT_TELL before any install, as before", () => {
+  const unread = { ...consumerInput(BOTH, SUCCESS), registryLatest: { "@a11ign/evidence": "0.2.0" } };
+  assert.throws(() => consumerCheckFor(unread), /CANNOT_TELL: no registry reading of a11ign/);
+  assert.throws(() => decidePromotion({ ...unread, consumer: TWO_JUDGES }), /CANNOT_TELL: no registry reading of a11ign/);
+});
+
+test("an `a11ign` already on latest is not moved, so it is not installed either", () => {
+  assert.equal(consumerCheckFor({ ...consumerInput(BOTH, SUCCESS), registryLatest: { ...LATEST, a11ign: "0.3.0" } }), null);
 });
 
 test("the version the consumer gate is asked about is the group's `a11ign`, exactly, and only on a proceed", () => {

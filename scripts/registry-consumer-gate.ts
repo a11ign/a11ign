@@ -378,12 +378,30 @@ export function readInstalledTree(dir: string): InstalledPackage[] {
 }
 
 /**
+ * What the install and everything it runs may NOT see (A11-537). Installing `a11ign` runs every transitive dependency's lifecycle
+ * scripts, and the CLI and import probes run their code. Since `release-promote.ts` asks this gate from release.yml's `decide` job,
+ * whose `$GITHUB_OUTPUT` is the list the `promote` job moves `latest` for, a dependency that could write it could name any version.
+ * So no child gets a token or a runner file-command path: the install needs neither, and the gate reads only what the children print.
+ */
+export const WITHHELD_FROM_CHILDREN = [
+  "GH_TOKEN", "GITHUB_TOKEN", "NODE_AUTH_TOKEN", "NPM_TOKEN",
+  "ACTIONS_RUNTIME_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_URL",
+  "GITHUB_OUTPUT", "GITHUB_ENV", "GITHUB_PATH", "GITHUB_STATE", "GITHUB_STEP_SUMMARY",
+];
+
+/** This process's environment with `WITHHELD_FROM_CHILDREN` removed and `CI` set. @param {NodeJS.ProcessEnv} [env] */
+export function childEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const kept = Object.fromEntries(Object.entries(env).filter(([name]) => !WITHHELD_FROM_CHILDREN.includes(name)));
+  return { ...kept, CI: "1" };
+}
+
+/**
  * Run an `npm`/`npx` invocation from `npmCliInvocation`, which never spawns a `.cmd` (see `npm-cli-executable.ts`).
  * @param {{ command: string, args: string[] }} invocation @param {string} cwd
  * @returns {CliOutput}
  */
 function runInvocation({ command, args }: { command: string; args: string[]; }, cwd: string): CliOutput {
-  const result = spawnSync(command, args, { cwd, encoding: "utf8", timeout: 600_000, env: { ...process.env, CI: "1" } });
+  const result = spawnSync(command, args, { cwd, encoding: "utf8", timeout: 600_000, env: childEnv() });
   return { exitCode: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? (result.error ? String(result.error) : "") };
 }
 
@@ -399,7 +417,7 @@ const IMPORT_PROBE = "import(process.argv[1]).then(() => process.exit(0), (e) =>
  */
 function probeImport(dir: string, name: string): ImportOutcome {
   const result = spawnSync(process.execPath, ["--input-type=module", "-e", IMPORT_PROBE, name],
-    { cwd: dir, encoding: "utf8", timeout: 60_000 });
+    { cwd: dir, encoding: "utf8", timeout: 60_000, env: childEnv() });
   if (result.status === 0) return { name, ok: true };
   try {
     return { name, ok: false, ...JSON.parse(result.stdout.trim().split("\n").pop() ?? "") };

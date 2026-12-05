@@ -27,7 +27,7 @@ const gate = await import(pathToFileURL(join(REPO_ROOT, "scripts/registry-consum
 const {
   ENTRY_PACKAGE, RULES, FIXTURES_DIR, isOurs, isLoaderFailure, protocolFindings, duplicateFindings, lookupPaths, rangeFindings,
   versionFindings, importFindings, layerFindings, decide, formatDecision, readInstalledTree, repositoryLayers, readInstall,
-  installFromRegistry, loadFixtures, selfCheckProblems, main, consumerRefusals,
+  installFromRegistry, loadFixtures, selfCheckProblems, main, consumerRefusals, childEnv, WITHHELD_FROM_CHILDREN,
 } = gate;
 
 const EXIT_REFUSED = 1;
@@ -481,6 +481,40 @@ test("consumerRefusals: a package whose own code throws on import is NOT refused
     read: () => cleanReading(),
   }), /npm install a11ign@1\.2\.3 exited 1/);
   assert.equal(existsSync(dir), false, "the directory is removed even when the install throws");
+});
+
+test("childEnv: no token and no runner file-command path reaches the install or what it runs; everything else does, and CI is set (A11-537)", () => {
+  const parent = { PATH: "/usr/bin", HOME: "/home/x", npm_config_registry: "https://registry.npmjs.org/",
+    GH_TOKEN: "t", GITHUB_TOKEN: "t", ACTIONS_ID_TOKEN_REQUEST_TOKEN: "t", ACTIONS_ID_TOKEN_REQUEST_URL: "u",
+    GITHUB_OUTPUT: "/runner/_temp/set_output", GITHUB_ENV: "/runner/_temp/set_env", GITHUB_PATH: "/runner/_temp/add_path",
+    GITHUB_STEP_SUMMARY: "/runner/_temp/summary", GITHUB_STATE: "/runner/_temp/state" };
+  const env = childEnv(parent);
+  assert.deepEqual(Object.keys(env).sort(), ["CI", "HOME", "PATH", "npm_config_registry"]);
+  assert.equal(env.CI, "1");
+  for (const name of ["GH_TOKEN", "GITHUB_TOKEN", "GITHUB_OUTPUT", "GITHUB_ENV", "ACTIONS_ID_TOKEN_REQUEST_TOKEN"]) assert.ok(WITHHELD_FROM_CHILDREN.includes(name), name);
+});
+
+test("readInstall: the CLI and the import probes run without the parent's GITHUB_OUTPUT or GH_TOKEN (A11-537)", () => {
+  withTempDir((dir) => {
+    writeManifest(dir, "node_modules/a11ign", { name: "a11ign", version: "1.2.3", main: "index.mjs", type: "module" });
+    // The entry point throws what it can see, so the probe's message reports the child's environment.
+    writeFileSync(join(dir, "node_modules/a11ign/index.mjs"), "throw new Error(`seen ${process.env.GITHUB_OUTPUT ?? '-'} ${process.env.GH_TOKEN ?? '-'}`);\n");
+    mkdirSync(join(dir, "node_modules/.bin"), { recursive: true });
+    const bin = join(dir, "node_modules/.bin/a11ign");
+    writeFileSync(bin, "#!/bin/sh\necho \"${GITHUB_OUTPUT:-none} ${GH_TOKEN:-none}\"\n");
+    chmodSync(bin, EXECUTABLE);
+    const saved = { out: process.env.GITHUB_OUTPUT, token: process.env.GH_TOKEN };
+    process.env.GITHUB_OUTPUT = join(dir, "outputs");
+    process.env.GH_TOKEN = "secret";
+    try {
+      const reading = readInstall(dir, { offline: true });
+      assert.equal(reading.version.stdout.trim(), "none none");
+      assert.equal((reading.imports[0] as { message: string }).message, "seen - -");
+    } finally {
+      if (saved.out === undefined) delete process.env.GITHUB_OUTPUT; else process.env.GITHUB_OUTPUT = saved.out;
+      if (saved.token === undefined) delete process.env.GH_TOKEN; else process.env.GH_TOKEN = saved.token;
+    }
+  });
 });
 
 /** An install holding `a11ign` whose bin prints `output`, and a second layer whose import throws at evaluation. */
