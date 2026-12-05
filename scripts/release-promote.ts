@@ -23,6 +23,12 @@
 // WHERE IT RUNS (#3969): in the `decide` job, which holds no `id-token`, because this script imports the `agent-org` tool cloned from
 // another repository. The job that can mint an npm token receives only the validated `name@x.y.z` list and checks it again.
 //
+// THE REGISTRY CONSUMER GATE HOLDS `a11ign` TOO (A11-537): a group that would `proceed` and holds `a11ign` is installed from the
+// registry at that exact version into an empty directory (`consumerRefusals`, the registry consumer gate's own check), and anything
+// the gate refuses holds the whole group and files ONE row. The scheduled gate reads `latest` only, after it has moved, so it could
+// report a version with two judges and two evidence contracts but never stop one. Only a group that would otherwise `proceed` is
+// installed: a wait costs no install. A check that throws blocks the group, as an unreadable registry does.
+//
 // `latest` NEVER MOVES BACKWARDS: `promotionPlan` refuses a version older than the registry's latest for any package of the group,
 // and holds the whole group with it. A candidate is newer by construction; the refusal is for the day the registry changed between
 // the reading and the move.
@@ -32,10 +38,17 @@ import { execFileSync } from "node:child_process";
 import { refuseUnknownFlags } from "./cli-flags.ts";
 import { sandboxGitEnv } from "../packages/guards/src/git-env.ts";
 import { qualificationDecision, gatherHistory, WAIT_BOUND_MINUTES, QUALIFICATION_CONTEXT } from "./release-reads-qualification.ts";
+import { consumerRefusals, ENTRY_PACKAGE, type Refusal } from "./registry-consumer-gate.ts";
 
 type Released = { name: string, version: string, directory: string };
 type Decision = { outcome: "proceed" | "wait" | "rerun" | "regression", reason: string, overdue: boolean };
 type Row = { title: string, labels: string[], body: string };
+/** What the registry consumer gate refused in a fresh install of the group's `a11ign`, or null when it was not asked. */
+type ConsumerCheck = { refused: Refusal[] } | null;
+type PromotionInput = {
+  releaseSha: string; released: Released[]; history: Parameters<typeof qualificationDecision>[0]["history"];
+  waitedMinutes: number; registryLatest: Record<string, string | undefined>; runUrl?: string;
+};
 
 const REGISTRY = "https://registry.npmjs.org";
 const PLAIN_VERSION = /^(\d+)\.(\d+)\.(\d+)$/;
@@ -107,18 +120,59 @@ function promotionRow({ outcome, reason, overdue }: Decision, releaseSha: string
   return null;
 }
 
+/** The `a11ign` of a group whose decision is `proceed`: the one version the registry consumer gate must pass first. */
+function entryToCheck(decision: Decision, released: Released[]): Released | null {
+  if (decision.outcome !== "proceed") return null;
+  return released.find((r) => r.name === ENTRY_PACKAGE) ?? null;
+}
+
 /**
- * Does this release promote? The decider's outcome, then the plan, then the row. PURE: `history` is gathered by the caller.
- * @param {{ releaseSha: string, released: Released[], history: Parameters<typeof qualificationDecision>[0]["history"],
- *   waitedMinutes: number, registryLatest: Record<string, string | undefined>, runUrl?: string }} input
+ * Which `a11ign` version the caller must put through the registry consumer gate before `decidePromotion` can decide, or null when
+ * none: the group would not `proceed`, or holds no `a11ign`. PURE, so a group that waits costs no install.
+ * @param {Omit<PromotionInput, "registryLatest" | "runUrl">} input
+ * @returns {string | null}
  */
-export function decidePromotion({ releaseSha, released, history, waitedMinutes, registryLatest, runUrl }: {
-        releaseSha: string; released: Released[]; history: Parameters<typeof qualificationDecision>[0]["history"];
-        waitedMinutes: number; registryLatest: Record<string, string | undefined>; runUrl?: string;
-    }) {
+export function consumerCheckFor({ releaseSha, released, history, waitedMinutes }: Omit<PromotionInput, "registryLatest" | "runUrl">): string | null {
   const decision = qualificationDecision({ releaseSha, packages: released.map((r) => r.directory), history, waitedMinutes });
+  return entryToCheck(decision, released)?.version ?? null;
+}
+
+/**
+ * The ONE row a refusal by the registry consumer gate files. Its title carries the whole sha, as the other rows' do, so a later
+ * status re-reading the same refusal files none.
+ * @param {string} releaseSha @param {Released} entry @param {Refusal[]} refused @param {string} [runUrl]
+ * @returns {Row}
+ */
+function consumerRow(releaseSha: string, entry: Released, refused: Refusal[], runUrl?: string): Row {
+  const spec = `${entry.name}@${entry.version}`;
+  const lines = refused.map((r) => `- [${r.rule}] ${r.package}: ${r.detail}`).join("\n");
+  return { title: `promotion ${releaseSha}: registry consumer gate refused ${spec}, latest stays`, labels: ["answer:orchestrator"],
+    body: `Release sha: ${releaseSha}\n${runUrl ? `Run: ${runUrl}\n` : ""}\n`
+      + `A fresh install of \`${spec}\` from the registry, in an empty directory, was refused by the registry consumer gate:\n\n${lines}\n\n`
+      + "`latest` stays on the last version that passed, which is the rollback: the move never happened. Fix forward with a release the "
+      + `gate passes. Reproduce: \`node scripts/registry-consumer-gate.ts --spec=${entry.version}\`.\n` };
+}
+
+/**
+ * Does this release promote? The decider's outcome, then the registry consumer gate for a group holding `a11ign`, then the plan, then
+ * the row. PURE: `history` and `consumer` are gathered by the caller, `consumer` only where `consumerCheckFor` names a version. A group
+ * that would `proceed` with an `a11ign` the gate was not asked about THROWS: `latest` never moves for a version nobody installed.
+ * @param {PromotionInput & { consumer: ConsumerCheck }} input
+ */
+export function decidePromotion({ releaseSha, released, history, waitedMinutes, registryLatest, runUrl, consumer }: PromotionInput & { consumer: ConsumerCheck }) {
+  const decision = qualificationDecision({ releaseSha, packages: released.map((r) => r.directory), history, waitedMinutes });
+  const entry = entryToCheck(decision, released);
+  if (entry !== null) {
+    if (consumer === null) {
+      throw new Error(`CANNOT_TELL: the registry consumer gate was not asked about ${entry.name}@${entry.version}, so whether a consumer can install it is unknown`);
+    }
+    if (consumer.refused.length > 0) {
+      return { decision, promote: [], refused: [], already: [], consumerRefused: consumer.refused,
+        rows: [consumerRow(releaseSha, entry, consumer.refused, runUrl)] };
+    }
+  }
   const row = promotionRow(decision, releaseSha, released, runUrl);
-  return { decision, ...promotionPlan({ decision, released, registryLatest }), rows: row ? [row] : [] };
+  return { decision, ...promotionPlan({ decision, released, registryLatest }), consumerRefused: [], rows: row ? [row] : [] };
 }
 
 // ---- the registry's side ----------------------------------------------------------------------------------------------------
@@ -266,11 +320,24 @@ async function candidateGroups(): Promise<{ groups: Group[]; waiting: Candidate[
   return groupBySha(candidatesFrom(readings), (name, version) => releaseShaOf(name, version));
 }
 
+/** The registry consumer gate on `a11ign@<version>`, logged either way. It THROWS when the install cannot be made or read.
+ * @param {string} version @returns {{ refused: Refusal[] }} */
+function checkConsumer(version: string): { refused: Refusal[] } {
+  const check = consumerRefusals(version);
+  const verdict = check.refused.length === 0 ? "nothing refused" : `${check.refused.length} REFUSED`;
+  process.stdout.write(`release-promote: registry consumer gate on ${ENTRY_PACKAGE}@${version}: ${verdict}\n`);
+  for (const r of check.refused) process.stdout.write(`release-promote:   [${r.rule}] ${r.package}: ${r.detail}\n`);
+  return check;
+}
+
 /** @param {{ sha: string, released: Released[], latest: Record<string, string | undefined> }} group */
 function decideGroup(group: { sha: string; released: Released[]; latest: Record<string, string | undefined>; }) {
-  const result = decidePromotion({ releaseSha: group.sha, released: group.released, registryLatest: group.latest,
-    history: gatherHistory(group.sha), waitedMinutes: minutesSince(group.sha), runUrl: currentRunUrl() });
-  process.stdout.write(`release-promote: outcome=${result.decision.outcome} sha=${group.sha} packages=${group.released.map((r) => `${r.name}@${r.version}`).join(",")} -- ${result.decision.reason}\n`);
+  const input = { releaseSha: group.sha, released: group.released, registryLatest: group.latest,
+    history: gatherHistory(group.sha), waitedMinutes: minutesSince(group.sha), runUrl: currentRunUrl() };
+  const version = consumerCheckFor(input);
+  const result = decidePromotion({ ...input, consumer: version === null ? null : checkConsumer(version) });
+  const held = result.consumerRefused.length > 0 ? " -- HELD: the registry consumer gate refused it, latest stays" : "";
+  process.stdout.write(`release-promote: outcome=${result.decision.outcome} sha=${group.sha} packages=${group.released.map((r) => `${r.name}@${r.version}`).join(",")} -- ${result.decision.reason}${held}\n`);
   for (const refused of result.refused) process.stderr.write(`::error::release-promote: ${refused.name}@${refused.version} is OLDER than latest ${refused.latest} on the registry: latest never moves backwards\n`);
   return { sha: group.sha, ...result };
 }

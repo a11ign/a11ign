@@ -9,6 +9,8 @@
  *    statuses must yield: `proceed` promotes every released package, `wait`, `rerun` and `regression` promote none, `regression`
  *    (and an overdue `wait`) raise ONE row, a version older than the registry's latest is refused, and a status that is missing or
  *    cannot be read is never `proceed`.
+ *    A group that would `proceed` with `a11ign` in it ALSO needs the registry consumer gate's install of that exact version to be
+ *    clean (A11-537): a refusal holds the whole group and files ONE row, and a group it was not asked about is CANNOT_TELL.
  * 2. THE WORKFLOW, by PARSING `release.yml`: the job that moves the tag, what it holds, what starts it, and that nothing it
  *    added widens the publish path. A step that echoes the same words must not satisfy a property.
  *
@@ -28,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import { parse, stringify } from "yaml";
 import {
   candidatesFrom,
+  consumerCheckFor,
   decidePromotion,
   groupBySha,
   promotionLine,
@@ -104,7 +107,14 @@ const TABLE: Row[] = [
 type Decide = (input: { released: typeof GATED[]; history: History; waitedMinutes: number }) =>
   { decision: { outcome: string }; promote: { name: string; version: string }[]; rows: { labels: string[] }[] };
 
-const real: Decide = (input) => decidePromotion({ releaseSha: SHA, registryLatest: LATEST, ...input });
+/** The registry consumer gate's answer for a fresh install that it refuses nothing in, and one where it finds two judges (A11-537). */
+const CLEAN_INSTALL = { refused: [] };
+const TWO_JUDGES = { refused: [{ rule: "duplicate-copy", package: "@a11ign/judge",
+  detail: "2 copies installed (0.5.12 at node_modules/@a11ign/judge; 0.5.1 at node_modules/@a11ign/screenreader-fleet/node_modules/@a11ign/judge) -- two copies is two contracts" }] };
+
+/** As the command does it: the consumer gate is asked only for the version `consumerCheckFor` names, and here it refuses nothing. */
+const real: Decide = (input) => decidePromotion({ releaseSha: SHA, registryLatest: LATEST, ...input,
+  consumer: consumerCheckFor({ releaseSha: SHA, ...input }) === null ? null : CLEAN_INSTALL });
 
 /** What the table demands of ANY implementation of the decision. Returns the names of the rows it refuses. */
 function checkTable(decide: Decide): string[] {
@@ -162,7 +172,7 @@ test("a status in a state nobody defined is never `proceed`: the decision throws
 });
 
 test("a history that does not begin at the release sha is never `proceed`", () => {
-  assert.throws(() => decidePromotion({ releaseSha: SHA, registryLatest: LATEST, released: BOTH, waitedMinutes: 0,
+  assert.throws(() => decidePromotion({ releaseSha: SHA, registryLatest: LATEST, released: BOTH, waitedMinutes: 0, consumer: null,
     history: [{ sha: OLDER_SHA, changedPaths: [], statuses: [{ state: "success" }] }] }), /CANNOT_TELL/);
 });
 
@@ -202,6 +212,65 @@ test("a row names the whole sha, is idempotent by that title, and says latest st
   assert.deepEqual(row.labels, ["regression", "answer:orchestrator"]);
   assert.match(row.body, /`latest` stays/);
   assert.equal(real({ released: BOTH, history: history({ state: "failure" }, { state: "failure" }), waitedMinutes: 0 }).rows[0].labels[0], "regression");
+});
+
+// ---- the registry consumer gate holds `a11ign` too (A11-537) ------------------------------------------------------------------
+
+const SUCCESS = history({ state: "success" });
+const consumerInput = (released: typeof GATED[], statuses: History) => ({ releaseSha: SHA, registryLatest: LATEST, released, history: statuses, waitedMinutes: 0 });
+
+test("a proceed whose `a11ign` the registry consumer gate REFUSES promotes nothing in the group and files ONE row naming every refusal", () => {
+  const got = decidePromotion({ ...consumerInput(BOTH, SUCCESS), consumer: TWO_JUDGES });
+  assert.equal(got.decision.outcome, "proceed");
+  assert.deepEqual(got.promote, [], "not even @a11ign/evidence, released beside it");
+  assert.deepEqual(got.consumerRefused, TWO_JUDGES.refused);
+  assert.equal(got.rows.length, 1);
+  const row = got.rows[0] as { title: string; labels: string[]; body: string };
+  assert.equal(row.title, `promotion ${SHA}: registry consumer gate refused a11ign@0.3.0, latest stays`);
+  assert.deepEqual(row.labels, ["answer:orchestrator"]);
+  assert.match(row.body, /- \[duplicate-copy\] @a11ign\/judge: 2 copies installed \(0\.5\.12 at node_modules\/@a11ign\/judge; 0\.5\.1 at /);
+  assert.match(row.body, /`latest` stays/);
+  assert.match(row.body, /node scripts\/registry-consumer-gate\.ts --spec=0\.3\.0/);
+});
+
+test("POSITIVE CONTROL: the same proceed with a CLEAN consumer install promotes the whole group, as before, and files no row", () => {
+  const got = decidePromotion({ ...consumerInput(BOTH, SUCCESS), consumer: CLEAN_INSTALL });
+  assert.deepEqual(got.promote.map((p) => `${p.name}@${p.version}`), specs(...BOTH));
+  assert.deepEqual(got.consumerRefused, []);
+  assert.deepEqual(got.rows, []);
+});
+
+test("a proceed holding `a11ign` that the consumer gate was NOT asked about is CANNOT_TELL, never a promotion", () => {
+  assert.throws(() => decidePromotion({ ...consumerInput(BOTH, SUCCESS), consumer: null }), /CANNOT_TELL: the registry consumer gate was not asked about a11ign@0\.3\.0/);
+});
+
+test("a WAIT is decided as before and the consumer gate is not consulted: no install is asked for, and a refusal handed in changes nothing", () => {
+  const pending = history({ state: "pending" });
+  assert.equal(consumerCheckFor(consumerInput(BOTH, pending)), null);
+  const got = decidePromotion({ ...consumerInput(BOTH, pending), consumer: TWO_JUDGES });
+  assert.equal(got.decision.outcome, "wait");
+  assert.deepEqual(got.promote, []);
+  assert.deepEqual(got.consumerRefused, []);
+  assert.deepEqual(got.rows, []);
+});
+
+test("a regression keeps its own row: the consumer gate is not consulted and adds none", () => {
+  const twice = history({ state: "failure" }, { state: "failure" });
+  assert.equal(consumerCheckFor(consumerInput(BOTH, twice)), null);
+  const got = decidePromotion({ ...consumerInput(BOTH, twice), consumer: TWO_JUDGES });
+  assert.deepEqual(got.rows.map((r) => r.labels[0]), ["regression"]);
+});
+
+test("a group without `a11ign` is not consumer-checked: no install is asked for, and a refusal handed in does not hold it", () => {
+  assert.equal(consumerCheckFor(consumerInput([GATED], SUCCESS)), null);
+  const got = decidePromotion({ ...consumerInput([GATED], SUCCESS), consumer: TWO_JUDGES });
+  assert.deepEqual(got.promote.map((p) => p.name), ["@a11ign/evidence"]);
+  assert.deepEqual(got.rows, []);
+});
+
+test("the version the consumer gate is asked about is the group's `a11ign`, exactly, and only on a proceed", () => {
+  assert.equal(consumerCheckFor(consumerInput(BOTH, SUCCESS)), "0.3.0");
+  assert.equal(consumerCheckFor(consumerInput([{ ...CLI, version: "0.10.21" }, GATED], SUCCESS)), "0.10.21");
 });
 
 // ---- the registry's side: which versions are waiting on `next` ------------------------------------------------------------

@@ -17,7 +17,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -27,7 +27,7 @@ const gate = await import(pathToFileURL(join(REPO_ROOT, "scripts/registry-consum
 const {
   ENTRY_PACKAGE, RULES, FIXTURES_DIR, isOurs, isLoaderFailure, protocolFindings, duplicateFindings, lookupPaths, rangeFindings,
   versionFindings, importFindings, layerFindings, decide, formatDecision, readInstalledTree, repositoryLayers, readInstall,
-  installFromRegistry, loadFixtures, selfCheckProblems, main,
+  installFromRegistry, loadFixtures, selfCheckProblems, main, consumerRefusals,
 } = gate;
 
 const EXIT_REFUSED = 1;
@@ -143,6 +143,22 @@ test("duplicateFindings: a second copy of @a11ign/evidence is refused, naming bo
   assert.equal(found[0].package, "@a11ign/evidence");
   assert.match(found[0].detail, /^2 copies installed \(1\.0\.0 at node_modules\/@a11ign\/evidence; 0\.9\.0 at node_modules\/@a11ign\/judge\/node_modules\/@a11ign\/evidence\)/);
   assert.deepEqual(duplicateFindings([pkg("@a11ign/evidence", "1.0.0"), pkg("left-pad", "1.0.0"), nested("x", "left-pad", "2.0.0")]), []);
+});
+
+test("duplicateFindings: a second judge or a second scorer is refused like a second evidence, each naming its own copies (A11-537)", () => {
+  // The shape of `a11ign@0.10.20`, registry-consumer-gate run 47532079446: the fleet's exact judge pin nested a judge of its own.
+  const found = duplicateFindings([
+    pkg("@a11ign/judge", "0.5.12"),
+    nested("@a11ign/screenreader-fleet", "@a11ign/judge", "0.5.1"),
+    pkg("@a11ign/scorer", "0.3.9"),
+    nested("@a11ign/screenreader-fleet", "@a11ign/scorer", "0.3.7"),
+  ]);
+  assert.deepEqual(found.map((f: { package: string }) => f.package), ["@a11ign/judge", "@a11ign/scorer"]);
+  assert.match(found[0].detail, /^2 copies installed \(0\.5\.12 at node_modules\/@a11ign\/judge; 0\.5\.1 at node_modules\/@a11ign\/screenreader-fleet\/node_modules\/@a11ign\/judge\)/);
+  assert.match(found[1].detail, /^2 copies installed \(0\.3\.9 at node_modules\/@a11ign\/scorer; 0\.3\.7 at /);
+  // One copy each is clean, and a second copy of a layer that is not a contract (the worker) is not this rule's business.
+  assert.deepEqual(duplicateFindings([pkg("@a11ign/judge", "0.5.12"), pkg("@a11ign/scorer", "0.3.9"),
+    pkg("@a11ign/screenreader-worker", "1.0.0"), nested("@a11ign/screenreader-fleet", "@a11ign/screenreader-worker", "0.9.0")]), []);
 });
 
 test("lookupPaths: nearest first, walking out through every enclosing node_modules", () => {
@@ -437,6 +453,34 @@ test("installFromRegistry: a directory that already holds anything is refused be
     assert.equal(readFileSync(join(dir, "stray.txt"), "utf8"), "x");
     assert.throws(() => readFileSync(join(dir, "package.json")), { code: "ENOENT" });
   });
+});
+
+test("consumerRefusals: installs the exact version into a fresh empty directory, decides it offline, returns what is refused, and removes the directory", () => {
+  const seen: { dir?: string; spec?: string; empty?: boolean; offline?: boolean } = {};
+  const refusedReading = { ...cleanReading(), packages: [...cleanReading().packages, nested("@a11ign/screenreader-fleet", "@a11ign/evidence", "0.3.2")] };
+  const got = consumerRefusals("0.10.21", {
+    install: (dir: string, spec: string) => { Object.assign(seen, { dir, spec, empty: readdirSync(dir).length === 0 }); },
+    read: (dir: string, options: { offline?: boolean }) => { assert.equal(dir, seen.dir); seen.offline = options.offline; return refusedReading; },
+  });
+  assert.equal(seen.spec, "0.10.21");
+  assert.equal(seen.empty, true);
+  assert.equal(seen.offline, true, "the layers' registry question changes only what is UNCHECKED, never what is refused");
+  assert.deepEqual(rulesOf(got.refused), ["duplicate-copy"]);
+  assert.equal(got.refused[0].package, "@a11ign/evidence");
+  assert.equal(existsSync(seen.dir as string), false);
+  // Positive control for the emptiness: the clean reading through the same path refuses nothing.
+  assert.deepEqual(consumerRefusals("0.10.22", { install: () => undefined, read: () => cleanReading() }).refused, []);
+});
+
+test("consumerRefusals: a package whose own code throws on import is NOT refused (the asking job is Linux), and an install that fails THROWS, never a pass", () => {
+  const throwing = { ...cleanReading(), imports: [{ name: "a11ign", ok: false as const, code: null, errorName: "Error", message: "no screen reader here" }] };
+  assert.deepEqual(consumerRefusals("1.2.3", { install: () => undefined, read: () => throwing }).refused, []);
+  let dir = "";
+  assert.throws(() => consumerRefusals("1.2.3", {
+    install: (at: string) => { dir = at; throw new Error("npm install a11ign@1.2.3 exited 1"); },
+    read: () => cleanReading(),
+  }), /npm install a11ign@1\.2\.3 exited 1/);
+  assert.equal(existsSync(dir), false, "the directory is removed even when the install throws");
 });
 
 /** An install holding `a11ign` whose bin prints `output`, and a second layer whose import throws at evaluation. */

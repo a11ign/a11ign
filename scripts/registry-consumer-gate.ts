@@ -63,9 +63,11 @@ export const isOurs = (/** @type {string} */ name: string) => name === ENTRY_PAC
 
 /**
  * Packages of which exactly ONE copy may be installed. Two copies of the evidence contract are two contracts:
- * a document identity or a verdict signed by one is not the other's.
+ * a document identity or a verdict signed by one is not the other's. The judge is a contract in the same sense (a verdict
+ * is the judge's), and the scorer is the judge's exact peer, so a second scorer is a second model scoring verdicts
+ * (A11-537: `a11ign@0.10.20` installed judge 0.5.12 at the root and 0.5.1 under the fleet, and this list saw only evidence).
  */
-const SINGLE_COPY = ["@a11ign/evidence"];
+const SINGLE_COPY = ["@a11ign/evidence", "@a11ign/judge", "@a11ign/scorer"];
 
 /** Every rule this gate can refuse under. `--self-check` refuses to pass unless a fixture trips each. */
 export const RULES = [
@@ -468,6 +470,26 @@ export function installFromRegistry(dir: string, spec: string): void {
     ["install", `${ENTRY_PACKAGE}@${spec}`, "--no-audit", "--no-fund", "--cache", join(dir, ".npm-cache")]), dir);
   if (out.exitCode !== 0) {
     throw new Error(`npm install ${ENTRY_PACKAGE}@${spec} exited ${out.exitCode}:\n${out.stderr.trim().split("\n").slice(-INSTALL_TAIL_LINES).join("\n")}`);
+  }
+}
+
+/**
+ * THE PROMOTION'S QUESTION (A11-537): what this gate refuses in a fresh install of `a11ign@<version>` from the registry.
+ * `release-promote.ts` asks it about the exact version on `next` before that version may become `latest`, because the
+ * scheduled run of this gate reads `latest` only, after the fact. Imports are not required (the asking job runs on Linux,
+ * where the worker refuses the platform by design) and the layers are not asked about: neither changes what is REFUSED,
+ * only what is UNCHECKED. An install that cannot be made or read THROWS, so it can never read as nothing refused.
+ * @param {string} version an exact x.y.z of the entry package
+ * @param {{ install: typeof installFromRegistry, read: typeof readInstall }} [steps] the impure halves, replaceable by a test
+ * @returns {{ refused: Refusal[] }}
+ */
+export function consumerRefusals(version: string, steps = { install: installFromRegistry, read: readInstall }): { refused: Refusal[] } {
+  const dir = mkdtempSync(join(tmpdir(), "registry-consumer-gate-"));
+  try {
+    steps.install(dir, version);
+    return { refused: decide(steps.read(dir, { offline: true })).refused };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 }
 
