@@ -437,13 +437,19 @@ function nameForMark(step: FlowStep): string | undefined {
 /** What the loop sees of a page: interactive controls and alerts by accessible name, headings apart, and whether the next `expect:` holds. */
 const SCREEN_ROLES = new Set([...FILL_ROLES, ...CHECK_ROLES, ...PRESS_ROLES, "password", "alert"]);
 
+/** The roles whose subtree carries what was typed into them, so an alert's name is never read from beneath one. */
+const HOLDS_A_TYPED_VALUE = new Set([...FILL_ROLES, "password"]);
+
 /**
  * The text an unnamed alert shows. An alert takes no name from its content, so its words sit on the text nodes beneath it (measured
  * 2026-10-11 on the cross-origin fixture: `alert ""` with a `StaticText "Wrong email or password."` child), and without them a
  * rejected credential reads as an ordinary form. The CLI's `screenOf` reads the page the same way, from this function.
+ *
+ * A field's subtree is never read: the value typed into it sits on a text node beneath it, and an alert's name reaches the auth trail,
+ * which records nothing typed (`auth-trail.ts`).
  */
 export function textUnder(parent: AxNode, nodes: readonly AxNode[]): string {
-  const children = nodes.filter((node) => node.parentId === parent.id && !node.ignored);
+  const children = nodes.filter((node) => node.parentId === parent.id && !node.ignored && !HOLDS_A_TYPED_VALUE.has(node.role));
   return children.map((child) => (child.role === "StaticText" ? child.name : textUnder(child, nodes))).join(" ");
 }
 

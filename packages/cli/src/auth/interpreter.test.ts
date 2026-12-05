@@ -980,6 +980,22 @@ test("NEGATIVE CONTROL: a named alert keeps its own name, text that is not benea
   assert.deepEqual(headings, []);
 });
 
+test("NEGATIVE CONTROL: an unnamed alert around a field is named from its words, never from the value typed into the field (#5704)", async () => {
+  const aroundField: AxNode[] = [
+    { id: "1", role: "alert", name: "", ignored: false },
+    { id: "2", role: "StaticText", name: "Enter a valid email.", parentId: "1", ignored: false },
+    { id: "3", role: "textbox", name: "Email address", parentId: "1", ignored: false },
+    { id: "4", role: "StaticText", name: "typed@example.test", parentId: "3", ignored: false },
+    { id: "5", role: "password", name: "Password", parentId: "1", ignored: false },
+    { id: "6", role: "StaticText", name: "hunter2", parentId: "5", ignored: false },
+  ];
+  const { controls } = await observed(aroundField);
+  assert.deepEqual(controls, [
+    { role: "alert", name: "Enter a valid email." }, { role: "textbox", name: "Email address" }, { role: "password", name: "Password" },
+  ]);
+  assert.deepEqual(screenOf(aroundField).controls, controls, "the CLI's reader names it the same way");
+});
+
 test("THE HELPERS, through both: the loop's observeScreen and the CLI's screenOf read the same controls and headings off an unnamed alert, and off no page", async () => {
   for (const tree of [UNDER_ALERT, []]) {
     const loop = await observed(tree);
