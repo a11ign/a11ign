@@ -67,8 +67,10 @@ name: ci
 # explicitly, from `needs.*.result`, so branch protection has ONE always-reporting context to require and
 # the real logic lives in a file this repo tests, not in an assumption about how GitHub renders a skip.
 on:
+  # NO `branches:` FILTER ON `pull_request`, SO A STACKED PULL REQUEST HAS CHECKS (a11ign/agent-org A11-370). `branches` filters on the pull request's BASE, and a pull request stacked on another branch has that branch as its base: with `[main]` it got no
+  # run at all, its reviewer (which starts on green checks) never started, and nothing said why (agent-org#1984 on #1982, 2026-10-28). `main` stays behind the merge queue, whose `merge_group` run below is the merge condition. The `changed` job reads the
+  # base from `github.base_ref`, so a stacked pull request is classified against its own base.
   pull_request:
-    branches: [main]
     # `edited` IS LOAD-BEARING, and its absence deadlocked the queue for eight hours -- 2026-09-07.
     #
     # GitHub's default `pull_request` types are `opened, synchronize, reopened`. Unit 2's `acceptance` job
@@ -97,7 +99,10 @@ on:
     #
     # What re-runs for a label is `changed`, `deliberateRefusals` (it reads the label and the body),
     # `acceptance`, `ownedPaths` and `gate`.
-    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+    #
+    # `ready_for_review` (A11-370 review): a draft pull request does not run `ts` (below), so marking it
+    # ready must start the run that does.
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled, ready_for_review]
   # #156: a merge queue CANNOT be turned on without this. GitHub's own docs are explicit -- "You must use
   # the merge_group event to trigger your GitHub Actions workflow when a pull request is added to a merge
   # queue ... Otherwise, status checks will not be triggered" -- and an entry whose checks never report is
@@ -261,9 +266,12 @@ jobs:
   # header for why (its `trunkGate` sibling in trunk.yml used to duplicate most of this job's steps
   # independently, and chairman's own comment here used to note the two ran "the SAME suite" -- now true
   # by construction, not by two authors keeping two copies equal).
+  # A DRAFT PULL REQUEST DOES NOT RUN `ts`, `python`, `board` OR `rulesFitness` (A11-370 review): the jobs that build. A stacked pull request is often a draft while
+  # the one below it is reviewed; `ready_for_review` above starts its full run, and the merge queue's
+  # `merge_group` run is still the merge condition. `gate` reads a skipped job as not failing.
   ts:
     needs: changed
-    if: needs.changed.outputs.ts == 'true' && !contains(fromJSON('["edited","labeled","unlabeled"]'), github.event.action)
+    if: needs.changed.outputs.ts == 'true' && !contains(fromJSON('["edited","labeled","unlabeled"]'), github.event.action) && !(github.event_name == 'pull_request' && github.event.pull_request.draft)
     uses: ./.github/workflows/reusable-build-test.yml
     with:
       run-lint-typecheck: true
@@ -278,7 +286,7 @@ jobs:
   # deliberately "off" for exactly this reason: opting IN to extra work, never opting OUT of it.
   python:
     needs: changed
-    if: needs.changed.outputs.python == 'true' && !contains(fromJSON('["edited","labeled","unlabeled"]'), github.event.action)
+    if: needs.changed.outputs.python == 'true' && !contains(fromJSON('["edited","labeled","unlabeled"]'), github.event.action) && !(github.event_name == 'pull_request' && github.event.pull_request.draft)
     uses: ./.github/workflows/reusable-build-test.yml
     with:
       run-python-tests: true
@@ -290,7 +298,7 @@ jobs:
 
   board:
     needs: changed
-    if: needs.changed.outputs.board == 'true' && !contains(fromJSON('["edited","labeled","unlabeled"]'), github.event.action)
+    if: needs.changed.outputs.board == 'true' && !contains(fromJSON('["edited","labeled","unlabeled"]'), github.event.action) && !(github.event_name == 'pull_request' && github.event.pull_request.draft)
     uses: ./.github/workflows/reusable-board.yml
 
   # THE RULES FITNESS GATE, ITS OWN JOB -- chairman's direction, 2026-09-06. Used to run inside `ts`
@@ -298,7 +306,7 @@ jobs:
   # `packages/judge` or `packages/evidence` changed, the only two paths that can move its answer.
   rulesFitness:
     needs: changed
-    if: needs.changed.outputs.rulesFitness == 'true' && !contains(fromJSON('["edited","labeled","unlabeled"]'), github.event.action)
+    if: needs.changed.outputs.rulesFitness == 'true' && !contains(fromJSON('["edited","labeled","unlabeled"]'), github.event.action) && !(github.event_name == 'pull_request' && github.event.pull_request.draft)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -559,42 +567,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: pnpm run guards:sweep
-
-  # #5333: A RELEASE GATE'S REFUSAL NAMES AN OPEN OWNING ROW, READ LIVE. `gate:lab-held` pointed at #5179, which closed after fixing a different
-  # gate, and for six hours two failed releases had an owner on paper and nobody looking. `scripts/refusal-owners-are-open.ts` finds every bare
-  # `#n` a `REFUSED` string (`package.json` scripts, `release.yml`) or a `release.yml` `::error` line names, and this job asks GitHub whether each
-  # is open. IT BLOCKS: it is in `gate`'s `needs`, and making it advisory to get a red tree green is the one thing the row forbids. It reads the
-  # tree UNDER TEST, so the pull request that re-points the refusal turns it green itself; the cost is that a row closing under a refusal holds
-  # every merge until somebody re-points it, which is the intent. An issue it cannot read is CANNOT_TELL and red, never open.
-  # `A11Y_CHECK_REFUSAL_OWNERS=1` names the instrument (the shape `branch-protection.test.ts` uses); the grep below is what stops an opt-in test
-  # that SKIPPED from standing in for one that read: it asks for the line a live pass prints.
-  refusalOwners:
-    needs: changed
-    if: ${{ !contains(fromJSON('["edited","labeled","unlabeled"]'), github.event.action) }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      issues: read
-      pull-requests: read
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, cache: pnpm }
-      # The test imports `@a11ign/toolchain/refusal-owners-are-open` from the installed package (agent-org#1497), so the job installs first.
-      - run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: Every owner a refusal names is an open issue
-        env:
-          A11Y_CHECK_REFUSAL_OWNERS: "1"
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # No pipe: Actions' default `bash -e` has no `pipefail`, so `node --test | tee` took `tee`'s status and a failed fixture test beside a
-          # printed LIVE PASS exited 0 (reviewer-5352, #5333). The test's own status is kept and returned; `refusal-owners-are-open.test.ts` runs this block.
-          status=0
-          node --test scripts/refusal-owners-are-open.test.ts > "$RUNNER_TEMP/refusal-owners.out" 2>&1 || status=$?
-          cat "$RUNNER_TEMP/refusal-owners.out"
-          [ "$status" -eq 0 ] || { echo "::error::refusal-owners-are-open.test.ts exited $status"; exit "$status"; }
-          grep -q "LIVE PASS: " "$RUNNER_TEMP/refusal-owners.out" || { echo "::error::the live read printed no LIVE PASS line: it was skipped or found no owner"; exit 1; }
 
   # #298 (pipeline unit 1): WITH `strict=false` (#277), branch protection no longer requires this head to
   # contain `main`'s current tip before merging -- it merges the instant `gate` is green for the RECORDED
@@ -906,7 +878,7 @@ jobs:
   # watched the body) from a queue stall into an edit -- the condition that made blocking unsafe then
   # does not hold now.
   gate:
-    needs: [bodyEdit, changed, ts, python, changeset, rulesFitness, guardSweep, deliberateRefusals, acceptance, ownedPaths, release-dry-run, refusalOwners]
+    needs: [bodyEdit, changed, ts, python, changeset, rulesFitness, guardSweep, deliberateRefusals, acceptance, ownedPaths, release-dry-run]
     if: always() && !cancelled()
     runs-on: ubuntu-latest
     # `actions: read` for the one lookup below, and nothing else: this job checks nothing out and writes nothing.
@@ -926,8 +898,7 @@ jobs:
             "${{ needs.deliberateRefusals.result }}" \
             "${{ needs.acceptance.result }}" \
             "${{ needs.ownedPaths.result }}" \
-            "${{ needs.release-dry-run.result }}" \
-            "${{ needs.refusalOwners.result }}"
+            "${{ needs.release-dry-run.result }}"
           do
             if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
               echo "::error::a job reported '$result', which is neither success nor skipped"

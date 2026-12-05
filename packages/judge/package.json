@@ -44,7 +44,7 @@
   },
   "peerDependencies": {
     "@a11ign/scorer": "0.2.1",
-    "@anthropic-ai/sdk": ">=0.106.0 <0.134.0",
+    "@anthropic-ai/sdk": ">=0.106.0",
     "@huggingface/transformers": ">=3.0.0"
   },
   "peerDependenciesMeta": {
@@ -80,6 +80,6 @@
     "judge"
   ],
   "devDependencies": {
-    "@a11ign/toolchain": "0.10.2"
+    "@a11ign/toolchain": "0.15.0"
   }
 }

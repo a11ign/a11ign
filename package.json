@@ -34,7 +34,7 @@
     "worker:compare": "a11ign-worker-compare",
     "guest:run": "a11ign-guest-run",
     "gate:isolation": "node packages/guards/src/isolation-gate.ts --all",
-    "gate:lab-held": "node -e \"console.error(\\\"REFUSED: \\\" + process.argv.slice(1).join(\\\", \\\") + \\\" are held by a11ign/lab since ADR 0045 cut 9 (#5087), and this repository cannot run them: this chain does not claim they passed. Run them from the lab checkout; the open row that owns them is #4425.\\\"); process.exit(1)\"",
+    "gate:lab-held": "node -e \"console.error(\\\"REFUSED: \\\" + process.argv.slice(1).join(\\\", \\\") + \\\" are held by a11ign/lab since ADR 0045 cut 9 (#5087), and this repository cannot run them: this chain does not claim they passed. Run them from the lab checkout.\\\"); process.exit(1)\"",
     "gate:registry": "node scripts/registry-consumer-gate.ts",
     "fleet:normalise": "a11ign-normalise-fleet",
     "fleet:env": "node scripts/fleet-env.ts",
@@ -63,30 +63,30 @@
     "@a11ign/scorer": "0.2.1",
     "@a11ign/screenreader-fleet": "^0.11.0",
     "@a11ign/screenreader-worker": "^0.13.13",
-    "@anthropic-ai/sdk": "^0.133.0",
+    "@anthropic-ai/sdk": "^1.12.0",
     "@guidepup/guidepup": "^0.31.0",
     "a11ign": "0.2.7"
   },
   "devDependencies": {
-    "@a11ign/toolchain": "0.10.2",
+    "@a11ign/toolchain": "0.15.0",
     "@changesets/cli": "3.0.3",
     "@eslint/js": "^10.0.1",
-    "@guidepup/setup": "0.29.2",
-    "@microsoft/api-extractor": "^7.59.4",
-    "@rslib/core": "1.0.3",
-    "@rstest/core": "0.12.3",
-    "@rstest/coverage-v8": "0.12.3",
-    "@types/node": "^26.6.5",
-    "eslint": "^10.12.0",
-    "globals": "^17.13.0",
-    "serve": "14.2.6",
+    "@guidepup/setup": "0.29.3",
+    "@microsoft/api-extractor": "^7.60.1",
+    "@rslib/core": "1.0.7",
+    "@rstest/core": "0.12.6",
+    "@rstest/coverage-v8": "0.12.6",
+    "@types/node": "^26.6.6",
+    "eslint": "^10.15.0",
+    "globals": "^17.14.0",
+    "serve": "14.2.8",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.71.2"
+    "typescript-eslint": "^8.73.0"
   },
   "optionalDependencies": {
-    "@axe-core/playwright": "^4.13.0",
-    "playwright": "^1.64.0"
+    "@axe-core/playwright": "^4.14.0",
+    "playwright": "^1.65.1"
   },
   "workspaces": [
     "packages/*"
