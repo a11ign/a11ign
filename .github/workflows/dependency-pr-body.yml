@@ -26,11 +26,13 @@ name: dependency-pr-body
 #
 # A GROUPED title ("deps: bump the pip-minor-and-patch group across 2 directories with 3 updates", A11-269; "... across 1 directory with 4 updates",
 # A11-421: Dependabot writes the singular when the group spans one directory) names no package and
-# no version, so the group's name is never trusted to mean "minor and patch": each update is read from the diff of the
+# no version, so the group's name is never trusted to mean "minor and patch". A SINGLE update Dependabot writes INSIDE a group
+# ("deps: bump transformers from 5.23.0 to 5.24.0 in /packages/scorer in the pip-minor-and-patch group across 1 directory",
+# A11-517) is read the same way: its package and versions are not trusted either. Each update is read from the diff of the
 # pip requirement files (`requirements-ci.txt`, `packages/<name>/requirements.txt`; the files API's `patch`, so still nothing
 # checked out) and every one must be a minor or patch move of a plain `name==x.y.z` pin (a `0.0.x` move counts as breaking here, as
 # it does in `scripts/dependency-changeset.ts`). A group is declared only over those files; one that changes a `package.json` or the
-# lockfile waits, because those diffs do not say which section a range sits in. A single-package title is declared only over
+# lockfile waits, because those diffs do not say which section a range sits in. A plain single-package title (no group) is declared only over
 # `package.json` and the lockfile, as before: nothing reads its requirements diff. The fragment names the updates the DIFF holds. Dependabot's
 # original body (release notes quoting `Closes #123` lines of OTHER projects) is deliberately dropped: kept, it could
 # close a row here or duplicate the `Acceptance:` section.
@@ -91,7 +93,9 @@ jobs:
           set -euo pipefail
           title_pattern='^deps: [Bb]ump ([@A-Za-z0-9._/-]+) from (([0-9]+)\.([0-9]+)[0-9A-Za-z.+-]*) to (([0-9]+)\.([0-9]+)[0-9A-Za-z.+-]*)( in /[A-Za-z0-9._/-]*)?$'
           group_title_pattern='^deps: [Bb]ump the ([A-Za-z0-9._-]+) group( in /[A-Za-z0-9._/-]*| across [0-9]+ director(y|ies))? with [0-9]+ updates?$'
+          group_single_title_pattern='^deps: [Bb]ump ([@A-Za-z0-9._/-]+) from ([0-9][0-9A-Za-z.+-]*) to ([0-9][0-9A-Za-z.+-]*)( in /[A-Za-z0-9._/-]*)? in the ([A-Za-z0-9._-]+) group( across [0-9]+ director(y|ies))?$'
           requirements_files='^(requirements-ci\.txt|packages/[^/]+/requirements\.txt)$'
+          requirements_what="the pip requirement files, whose updates can be read one by one from the diff"
           manifest_files='^(package\.json|packages/[^/]+/package\.json|pnpm-lock\.yaml)$'
           pin_line='^([A-Za-z0-9][A-Za-z0-9._-]*)==([0-9]+)\.([0-9]+)\.([0-9]+)$'
           # A group's title names no package and no version, so each update is read from the diff of the requirements files
@@ -147,9 +151,13 @@ jobs:
             allowed_files="$manifest_files"; allowed_what="the manifests and the lockfile"
           elif [[ "$PR_TITLE" =~ $group_title_pattern ]]; then
             subject="the ${BASH_REMATCH[1]} group"
-            allowed_files="$requirements_files"; allowed_what="the pip requirement files, whose updates can be read one by one from the diff"
+            allowed_files="$requirements_files"; allowed_what="$requirements_what"
+          elif [[ "$PR_TITLE" =~ $group_single_title_pattern ]]; then
+            # one update inside a group: its package and versions are not trusted, so its updates are read from the diff as a group's are
+            subject="the ${BASH_REMATCH[5]} group"
+            allowed_files="$requirements_files"; allowed_what="$requirements_what"
           else
-            echo "::notice::not auto-declared: the title is not 'deps: [Bb]ump <package> from <x.y.z> to <x.y.z>' or 'deps: [Bb]ump the <group> group ... with <n> updates', so it waits like any other pull request"
+            echo "::notice::not auto-declared: the title is not 'deps: [Bb]ump <package> from <x.y.z> to <x.y.z>' or 'deps: [Bb]ump the <group> group ... with <n> updates' or 'deps: [Bb]ump <package> from <x.y.z> to <x.y.z> ... in the <group> group ...', so it waits like any other pull request"
             exit 0
           fi
           pr_files="$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files")"

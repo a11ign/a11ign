@@ -128,6 +128,60 @@ test("A11-421: a one-directory group holding a major writes nothing, and the log
   writesNothing(runWriter({ title: "deps: bump the pip-minor-and-patch group across 1 directory with 2 updates", files }), /the group holds a major \(torch goes from 2\.14\.1 to 3\.0\.0, a major bump\)/);
 });
 
+/** a11ign/a11ign#5747's title: ONE update that Dependabot wrote inside a group, which matched neither shape before A11-517. */
+const GROUP_SINGLE_TITLE = "deps: bump transformers from 5.23.0 to 5.24.0 in /packages/scorer in the pip-minor-and-patch group across 1 directory";
+const transformersMove = (to: string): ChangedFile => ({ filename: "packages/scorer/requirements.txt", patch: patchOf(["transformers==5.23.0", `transformers==${to}`]) });
+
+test("A11-517: one update inside a group is declared like a group, from the requirements diff", () => {
+  const run = runWriter({ title: GROUP_SINGLE_TITLE, files: [transformersMove("5.24.0")] });
+  assert.equal(run.code, 0, run.out);
+  assert.match(run.body ?? run.out, /^Dependency update by dependabot\[bot\] \(ADR 0041\): bump the pip-minor-and-patch group: transformers 5\.23\.0 -> 5\.24\.0\.$/m);
+  assert.equal(run.body?.match(/^Acceptance:$/gm)?.length, 1);
+  assert.match(run.body ?? "", /^Closes: none -- dependency update by dependabot\[bot\] \(ADR 0041\)$/m);
+  assert.equal(run.token, "token=edit-token\n");
+});
+
+test("A11-517: the same title in its other spellings (no directory, plural directories, `Bump`) is read the same way", () => {
+  for (const title of [
+    "deps: bump transformers from 5.23.0 to 5.24.0 in the pip-minor-and-patch group",
+    "deps: Bump transformers from 5.23.0 to 5.24.0 in /packages/scorer in the pip-minor-and-patch group",
+    "deps: bump transformers from 5.23.0 to 5.24.0 in the pip-minor-and-patch group across 2 directories",
+  ]) {
+    const run = runWriter({ title, files: [transformersMove("5.24.0")] });
+    assert.match(run.body ?? run.out, /bump the pip-minor-and-patch group: transformers 5\.23\.0 -> 5\.24\.0\./, title);
+  }
+});
+
+test("A11-517: the same title over a major move writes nothing, and the log says the group holds a major", () => {
+  writesNothing(runWriter({ title: GROUP_SINGLE_TITLE, files: [transformersMove("6.0.0")] }), /the group holds a major \(transformers goes from 5\.23\.0 to 6\.0\.0, a major bump\)/);
+});
+
+test("A11-517: the diff decides, not the title: a minor title over a diff holding a major writes nothing", () => {
+  const files = [{ filename: "packages/scorer/requirements.txt", patch: patchOf(["transformers==5.23.0", "transformers==5.24.0"], ["torch==2.14.1", "torch==3.0.0"]) }];
+  writesNothing(runWriter({ title: GROUP_SINGLE_TITLE, files }), /the group holds a major \(torch goes from 2\.14\.1 to 3\.0\.0, a major bump\)/);
+});
+
+test("A11-517: the same title over a package.json or the lockfile writes nothing", () => {
+  const manifest = { filename: "package.json", patch: '@@ -1 +1 @@\n-    "yaml": "^2.9.0"\n+    "yaml": "^2.9.1"' };
+  writesNothing(runWriter({ title: GROUP_SINGLE_TITLE, files: [manifest] }), /the pip-minor-and-patch group touches something other than the pip requirement files/);
+  writesNothing(runWriter({ title: GROUP_SINGLE_TITLE, files: [transformersMove("5.24.0"), { filename: "pnpm-lock.yaml", patch: null }] }), /something other than the pip requirement files/);
+});
+
+test("A11-517: the same title over an owned path writes nothing", () => {
+  writesNothing(runWriter({ title: GROUP_SINGLE_TITLE, files: [transformersMove("5.24.0")], owned: ["packages/scorer/"] }), /touches an owned path \(packages\/scorer\/\)/);
+});
+
+test("A11-517: a title that only looks like one update inside a group is not auto-declared", () => {
+  for (const title of [
+    "deps: bump transformers from 5.23.0 to 5.24.0 in the pip group and more",
+    "deps: bump transformers to 5.24.0 in the pip-minor-and-patch group",
+    "chore: bump transformers from 5.23.0 to 5.24.0 in the pip-minor-and-patch group",
+    "deps: bump transformers from 5.23.0 to 5.24.0 in /packages/scorer in the pip group across directories",
+  ]) {
+    writesNothing(runWriter({ title, files: [transformersMove("5.24.0")] }), /the title is not/);
+  }
+});
+
 test("a pin name is read the way pip reads it: case and `_` `.` `-` do not make a second package", () => {
   const files = [{ filename: "requirements-ci.txt", patch: patchOf(["Foo_Bar==1.0.0", "foo.-bar==1.0.1"]) }];
   assert.match(runWriter({ title: GROUP_TITLE, files }).body ?? "", /: foo-bar 1\.0\.0 -> 1\.0\.1\.$/m);
