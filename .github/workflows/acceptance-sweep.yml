@@ -16,8 +16,13 @@ name: acceptance-sweep
 # conflict with the first. The branch is dated (`automation/acceptance-sweep-YYYY-MM-DD`) so its `.acceptance/` file is a NEW path every
 # run, never a modification of a file already on `main` (CI reads the file the pull request ADDS).
 #
-# THE SWEEP PULL REQUEST CARRIES ITS OWN ACCEPTANCE FILE, like any other: `test ! -e <path>` for each file it deletes, so CI runs the claim
-# that the files are gone. That file is itself swept 14 days after it merges.
+# THE SWEEP PULL REQUEST CARRIES ITS OWN ACCEPTANCE FILE, like any other. It lists every file it deletes under `## Swept`, and its
+# `## Acceptance`, the LAST section, holds ONE command: `node scripts/acceptance-sweep-gone.ts --file=<that file>`, which fails, naming the
+# path, if a listed file still exists or the list is empty or names anything outside `.acceptance/`. It used to write `test ! -e <path>` per
+# file, and the acceptance job refuses a line whose first token is `test` (its exit code says nothing about the claim), so every line was
+# refused, the job EXECUTED NOTHING and no sweep pull request could merge (a11ign#5719, A11-518). `## Swept` comes BEFORE `## Acceptance`, so
+# no path is ever read as a command; `acceptance-sweep-command.test.ts` runs this step and pins that. This job only WRITES the script's name:
+# the acceptance job runs it. That file is itself swept 14 days after it merges.
 #
 # THE TOKEN: pushes and pull requests made with `GITHUB_TOKEN` fire no workflow, so the sweep pull request would have no `ci.yml` run and
 # never become mergeable (#416). It is written with an Octo STS token (`.github/chainguard/acceptance-sweep.sts.yaml`), bound to this
@@ -91,8 +96,9 @@ jobs:
           mkdir -p .acceptance
           {
             printf '## What\n\nDeletes the %s `.acceptance/` files whose last commit is older than %s days (ADR 0044 decision 4, #4570). Nothing reads one after its pull request closes.\n\n' "$count" "$MAX_AGE_DAYS"
-            printf '## Acceptance\n\n'
-            while IFS= read -r path; do printf 'test ! -e %s\n' "$path"; done < "$stale"
+            printf '## Swept\n\n'
+            while IFS= read -r path; do printf -- '- %s\n' "$path"; done < "$stale"
+            printf '\n## Acceptance\n\nnode scripts/acceptance-sweep-gone.ts --file=%s\n' "$acceptance"
           } > "$acceptance"
           git add -- "$acceptance"
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
