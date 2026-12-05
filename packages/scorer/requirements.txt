@@ -27,7 +27,7 @@ numpy==2.5.5
 onnxruntime==1.32.0
 safetensors==0.8.0
 torch==2.15.0
-transformers==5.23.0
+transformers==5.24.0
 
 # Test runner. Added 2026-08-23, and the reason is worth recording: `packages/nvda-speech/tests/
 # test_symbols.py` was written in pytest style, pytest was never installed, and `npm test` globbed
