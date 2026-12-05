@@ -331,6 +331,24 @@ test("A11-536: the job runs only for a pull-request `ci` run of a `dependabot/` 
   assert.doesNotMatch(condition, /\|\|/, "every clause must hold: no `||` may open a way round one");
 });
 
+test("A11-536: `read` takes only the number, the head commit and the run from the `ci` run; the writer takes its pull request from `read`", () => {
+  assert.deepEqual(READ?.env, {
+    REPO: "${{ github.repository }}",
+    RUN_ID: "${{ github.event.workflow_run.id }}",
+    PR_FROM_EVENT: "${{ github.event.workflow_run.pull_requests[0].number }}",
+    HEAD_SHA: "${{ github.event.workflow_run.head_sha }}",
+    GH_TOKEN: "${{ github.token }}",
+  });
+  assert.deepEqual(STEPS.find((step) => step.env?.PR_TITLE !== undefined)?.env, {
+    PR_TITLE: "${{ steps.read.outputs.title }}",
+    PR_NUMBER: "${{ steps.read.outputs.pr }}",
+    REPO: "${{ github.repository }}",
+    BASE_SHA: "${{ steps.read.outputs.base-sha }}",
+    GH_TOKEN: "${{ github.token }}",
+    EDIT_TOKEN: "${{ steps.octo-sts.outputs.token }}",
+  });
+});
+
 test("A11-536: `read` runs first; the mint and the writer run only when `read` found the pull request", () => {
   assert.equal(STEPS[0]?.id, "read");
   const mint = STEPS.find((step) => /^octo-sts\/action@/.test(step.uses ?? ""));
