@@ -484,14 +484,16 @@ test("consumerRefusals: a package whose own code throws on import is NOT refused
 });
 
 test("childEnv: no token and no runner file-command path reaches the install or what it runs; everything else does, and CI is set (A11-537)", () => {
+  // Every name a GitHub runner or npm uses for a token or a file-command path, spelled here independently of the source's list, so a
+  // misspelt entry there leaves its variable in the child's environment and fails the key comparison below.
+  const secrets = ["GH_TOKEN", "GITHUB_TOKEN", "NODE_AUTH_TOKEN", "NPM_TOKEN", "ACTIONS_RUNTIME_TOKEN", "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
+    "ACTIONS_ID_TOKEN_REQUEST_URL", "GITHUB_OUTPUT", "GITHUB_ENV", "GITHUB_PATH", "GITHUB_STATE", "GITHUB_STEP_SUMMARY"];
   const parent = { PATH: "/usr/bin", HOME: "/home/x", npm_config_registry: "https://registry.npmjs.org/",
-    GH_TOKEN: "t", GITHUB_TOKEN: "t", ACTIONS_ID_TOKEN_REQUEST_TOKEN: "t", ACTIONS_ID_TOKEN_REQUEST_URL: "u",
-    GITHUB_OUTPUT: "/runner/_temp/set_output", GITHUB_ENV: "/runner/_temp/set_env", GITHUB_PATH: "/runner/_temp/add_path",
-    GITHUB_STEP_SUMMARY: "/runner/_temp/summary", GITHUB_STATE: "/runner/_temp/state" };
+    ...Object.fromEntries(secrets.map((name) => [name, `withheld:${name}`])) };
   const env = childEnv(parent);
   assert.deepEqual(Object.keys(env).sort(), ["CI", "HOME", "PATH", "npm_config_registry"]);
   assert.equal(env.CI, "1");
-  for (const name of ["GH_TOKEN", "GITHUB_TOKEN", "GITHUB_OUTPUT", "GITHUB_ENV", "ACTIONS_ID_TOKEN_REQUEST_TOKEN"]) assert.ok(WITHHELD_FROM_CHILDREN.includes(name), name);
+  assert.deepEqual([...WITHHELD_FROM_CHILDREN].sort(), [...secrets].sort(), "the source's list and this one name the same variables");
 });
 
 test("readInstall: the CLI and the import probes run without the parent's GITHUB_OUTPUT or GH_TOKEN (A11-537)", () => {
