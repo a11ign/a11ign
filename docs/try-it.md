@@ -53,8 +53,8 @@ jobs:
       pull-requests: write       # for the PR comment below; omit it and the report still runs, only quieter
     steps:
       - uses: actions/checkout@v7
-      - uses: a11ign/a11ign@1292aea00e06b50bdba79c6e2d1ac4c9c3c48d42   # the commit of the release tagged a11ign@0.10.19
-        # Pinned to the full 40-character commit of release 0.10.19, so your CI does not move when a newer
+      - uses: a11ign/a11ign@d34dc7fac780d2c439e223f32a76422a981719d4   # the commit of the release tagged a11ign@0.10.20
+        # Pinned to the full 40-character commit of release 0.10.20, so your CI does not move when a newer
         # one is published -- GitHub refuses an abbreviated SHA outright, it does not just discourage it.
         # To take a newer release, read `npm view a11ign dist-tags` for its number and
         # `git ls-remote https://github.com/a11ign/a11ign 'refs/tags/a11ign@*'` for its commit.
@@ -351,7 +351,7 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@v7
-      - uses: a11ign/a11ign@1292aea00e06b50bdba79c6e2d1ac4c9c3c48d42   # the commit of the release tagged a11ign@0.10.19
+      - uses: a11ign/a11ign@d34dc7fac780d2c439e223f32a76422a981719d4   # the commit of the release tagged a11ign@0.10.20
         id: a11ign
         env:                                     # the credential enters HERE, on the step that calls the Action
           APP_TEST_USER: ${{ secrets.APP_TEST_USER }}
