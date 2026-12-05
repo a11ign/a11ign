@@ -17,3 +17,13 @@ bash -c 'set -uo pipefail; out=$(node scripts/registry-consumer-gate.ts --spec=0
 bash -c 'set -euo pipefail; npm view @a11ign/screenreader-fleet@0.14.0 dependencies peerDependencies --json | node -e "const m=JSON.parse(require(\"fs\").readFileSync(0,\"utf8\")); if (\"@a11ign/judge\" in (m.dependencies??{}) || m.peerDependencies?.[\"@a11ign/judge\"] !== \"^0.5.12\") process.exit(1); console.log(\"fleet 0.14.0: judge is a peer, ^0.5.12\")"'
 bash -c 'set -euo pipefail; range=$(node -p "require(\"./packages/cli/package.json\").dependencies[\"@a11ign/screenreader-fleet\"]"); pins=$(npm view a11ign@next dependencies --json | node -e "const d=JSON.parse(require(\"fs\").readFileSync(0,\"utf8\")); console.log([\"@a11ign/evidence\",\"@a11ign/judge\",\"@a11ign/scorer\"].map((n) => n + \"@\" + d[n]).join(\" \"))"); d=$(mktemp -d); trap "rm -rf \"\${d:?}\"" EXIT; echo "consumer: $pins @a11ign/screenreader-fleet@$range"; cd "$d"; npm init -y >/dev/null; npm i $pins "@a11ign/screenreader-fleet@$range" >/dev/null 2>&1; npm ls @a11ign/evidence @a11ign/judge @a11ign/scorer --all; paths=$(npm ls @a11ign/evidence @a11ign/judge @a11ign/scorer --all --parseable); for n in evidence judge scorer; do c=$(printf "%s\n" "$paths" | grep -c "/node_modules/@a11ign/$n\$" || true); echo "@a11ign/$n: $c installed"; test "$c" -eq 1; done'
 ```
+
+Each mutation command applies one mutant the CI mutation comment reported as a survivor, runs the guard test, restores the file from a copy, and passes only when the test went red:
+
+Mutation:
+
+```bash
+bash -c 'set -uo pipefail; f=packages/cli/package.json; d=$(mktemp -d); cp "$f" "$d/orig"; trap "cp \"\$d/orig\" $f; rm -rf \"\${d:?}\"" EXIT; sed -i "s|\"@a11ign/screenreader-fleet\": \"^0.14.0\"|\"@a11ign/screenreader-fleet\": \"\"|" "$f"; ! pnpm exec rstest run --config scripts/rstest/rstest.config.ts packages/guards/src/cli-fleet-takes-contracts-as-peers.test.ts >/dev/null 2>&1'
+bash -c 'set -uo pipefail; f=scripts/registry-consumer-gate.ts; d=$(mktemp -d); cp "$f" "$d/orig"; trap "cp \"\$d/orig\" $f; rm -rf \"\${d:?}\"" EXIT; sed -i "s|^export const SINGLE_COPY = \[\"@a11ign/evidence\"|export const SINGLE_COPY = [\"\"|" "$f"; ! pnpm exec rstest run --config scripts/rstest/rstest.config.ts packages/guards/src/cli-fleet-takes-contracts-as-peers.test.ts >/dev/null 2>&1'
+bash -c 'set -uo pipefail; f=scripts/registry-consumer-gate.ts; d=$(mktemp -d); cp "$f" "$d/orig"; trap "cp \"\$d/orig\" $f; rm -rf \"\${d:?}\"" EXIT; sed -i "s|\"@a11ign/judge\", \"@a11ign/scorer\"\];|\"@a11ign/judge\", \"\"];|" "$f"; ! pnpm exec rstest run --config scripts/rstest/rstest.config.ts packages/guards/src/cli-fleet-takes-contracts-as-peers.test.ts >/dev/null 2>&1'
+```
