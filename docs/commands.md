@@ -15,6 +15,7 @@ Regenerate with `node scripts/run.ts docs-commands`. Checked by `commands-docume
 - `node packages/guards/src/piped-exit-status-guard.ts` — detect a piped command whose exit status was read from the wrong side of the pipe
 - `node packages/guards/src/test-memory-cap.ts` — run a test runner under a per-process memory cap (systemd-run MemoryMax) and say what the cap did
 - `node packages/guards/src/tree-wide-guards.ts` — every tracked *.test.ts file that DECLARES ITSELF a TREE-WIDE GUARD by importing and calling
+- `node scripts/acceptance-sweep-gone.ts` — check that every file a sweep pull request lists under `## Swept` is gone from the checkout (acceptance-sweep.yml, A11-518)
 - `node scripts/agent-org-newest-tag.ts` — resolve the newest stable release tag of agent-org and put that checkout where the CI steps below can run it
 - `node scripts/auth-artifact-scan.ts` — prove no credential is in what a REAL run produced -- scans every text file under a path (markdown, comment, log, JSON, whatever the extension) for the values of two environment variables. Exit 0 clean, 1 a leak, 2 could not examine.
 - `node scripts/auth-leak-check.ts` — prove a login's credential never reaches what a run writes (ADR 0038) -- drives a real capture on THIS machine's worker with a fake credential, then searches for it. Exit 0 clean, 1 a leak, 2 could not examine.
