@@ -1,4 +1,4 @@
-Closes: none — step 2 of 4 of A11-546 (the ticket stays open until step 4).
+Closes: none — this is step 2 of 4 and closes no GitHub issue row; the ticket stays open until step 4.
 
 Moves `release.yml`'s `release` job call to a11ign/toolchain's step-1 merge commit `f9ee32011360acdc62160adf8bd12fef7f50489e` (the called workflow now builds, checks, attaches and attests a CycloneDX SBOM per published package), grants the job `attestations: write` (a called workflow can keep or reduce a permission and never gain one), and passes `python-requirements: packages/scorer/requirements.txt` so the scorer's pinned Python requirements get their own SBOM.
 
