@@ -16,7 +16,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { problemWithReading } from "./reading-contract-fixture.ts";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -431,4 +432,64 @@ test("ci-health.yml uploads the board-reading artifact, holds no issues: write, 
 test("ci-health.yml uploads the folder the script writes the reading into, and runs the read under pipefail so a failed read fails the job", () => {
   assert.match(WORKFLOW, /path: \$\{\{ runner\.temp \}\}\/reading\s*$/m); // the same folder as `$RUNNER_TEMP/reading/reading.json`
   assert.match(WORKFLOW, /shell: bash\n\s+run: node scripts\/ci-health\.ts .*\| tee -a "\$GITHUB_STEP_SUMMARY"/);
+});
+
+// ---- the script end to end, over a `gh` that reads an empty week (A11-548) ----------------------------------
+
+const EXECUTABLE = 0o755;
+const SCRIPT = join(import.meta.dirname, "../../../scripts/ci-health.ts");
+
+/** A `gh` on PATH that answers every `gh api -i <path>` with an empty page of runs, so `main` reads no GitHub and no run. */
+function fakeGh(dir: string) {
+  writeFileSync(join(dir, "gh"), `#!/bin/sh
+printf 'HTTP/2 200\\r\\nx-ratelimit-remaining: 4999\\r\\nx-ratelimit-limit: 5000\\r\\nx-ratelimit-resource: core\\r\\n\\r\\n{"total_count":0,"workflow_runs":[],"jobs":[]}'
+`);
+  chmodSync(join(dir, "gh"), EXECUTABLE);
+}
+
+function runScript(dir: string, args: string[]) {
+  return spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } });
+}
+
+test("ci-health.ts --reading=<path> writes the week's reading, its folder made, and still prints the table", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "ci-health-main-"));
+  try {
+    fakeGh(dir);
+    const file = join(dir, "out", "reading", "reading.json");
+    const out = runScript(dir, ["--since=2026-09-30", "--until=2026-10-07T00:00:00Z", `--reading=${file}`]);
+    assert.equal(out.status, 0, out.stderr);
+    assert.match(out.stdout, /^## CI health, week of 2026-09-30\n/);
+    assert.match(out.stdout, new RegExp(`ci-health: wrote the reading for the week of 2026-09-30 to ${file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.`));
+    const reading = JSON.parse(readFileSync(file, "utf8"));
+    assert.equal(problemWithReading(reading), null);
+    assert.deepEqual({ name: reading.name, period: reading.period, cadenceDays: reading.cadenceDays, misses: reading.misses }, { name: "ci-health", period: "2026-09-30", cadenceDays: 7, misses: [] });
+    assert.match(reading.text, /^Runs of ci\.yml created from 2026-09-30T00:00:00Z to 2026-10-07T00:00:00Z \(UTC, end exclusive\), read by scripts\/ci-health\.ts at /);
+    assert.match(reading.text, /\na11ign\/a11ign\nFirst-run pass rate: no reading \(target at least 80\.0%\) UNREAD\n/); // an empty week is UNREAD, and so no miss
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("ci-health.ts without --reading writes no file and posts nothing, and --post is refused as an unknown flag (control: the same read with --reading writes)", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "ci-health-main-"));
+  try {
+    fakeGh(dir);
+    const window = ["--since=2026-09-30", "--until=2026-10-07T00:00:00Z"];
+    const plain = runScript(dir, window);
+    assert.equal(plain.status, 0, plain.stderr);
+    assert.doesNotMatch(plain.stdout, /ci-health: wrote the reading/);
+    const post = runScript(dir, [...window, "--post"]);
+    assert.notEqual(post.status, 0);
+    assert.match(post.stderr, /--post/);
+    const file = join(dir, "reading.json");
+    assert.equal(runScript(dir, [...window, `--reading=${file}`]).status, 0);
+    assert.equal(existsSync(file), true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("rows carry the key of the target they read, which the board finds the same miss by in two weeks", () => {
+  const reading = ci.readRepository({ repository: "r", runs: [], failedRuns: [], targets: TARGETS });
+  assert.deepEqual(reading.rows.map((row) => row.key), ["firstRunPassRate", "mergeQueueFailureRate", "ciRunsPerPullRequest", "callsPerMergedPullRequest", "dollarsPerMergedPullRequest"]);
 });

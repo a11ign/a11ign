@@ -18,7 +18,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { problemWithReading } from "./reading-contract-fixture.ts";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -775,6 +775,12 @@ test("renderReadingText: ends with a line that says what a call and a dollar are
   assert.match(text.split("\n").at(-1) ?? "", /^A call is one model request, counted once by its message id.*Definitions: docs\/token-cost\.md/);
 });
 
+test("renderReadingText: a call with no price is named, and a week with none says nothing of it (control for each)", () => {
+  const odd = tc.renderReadingText(readingInputs({ calls: [call({ id: "a", model: "mystery" })], merged: 2 }));
+  assert.match(odd, /\n1 calls ran on a model with no price and are in no dollar figure\.\n/);
+  assert.doesNotMatch(tc.renderReadingText(readingInputs({ calls: [call({ id: "a" })], merged: 2 })), /no price/);
+});
+
 test("handToBoard: the reading is handed to `agent-org reading:put` as a file, and the file is gone after", () => {
   const reading = tc.renderReading(readingInputs({ calls: [call({ id: "a" })], merged: 2 }));
   const seen: { file: string, body: unknown }[] = [];
@@ -838,6 +844,90 @@ test("the weekly unit names the week its timer's day closed, under a pinned cloc
       const out = spawnSync("/bin/sh", ["-c", unitArgument()], { encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, PINNED_NOW: pinned } });
       assert.equal(out.stdout.trim(), `scripts/token-cost.ts --post --week=${week}`, `pinned at ${pinned}: ${out.stderr}`);
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---- the script end to end, over a `gh` that finds no merged pull request and an `agent-org` that records (A11-548) ----
+
+const SCRIPT = join(import.meta.dirname, "../../../scripts/token-cost.ts");
+
+/** A `gh` that answers every `gh api -i` with an empty list, and an `agent-org` that logs its arguments and keeps the file `reading:put` is given. */
+function fakeTools(dir: string) {
+  writeFileSync(join(dir, "gh"), `#!/bin/sh
+printf 'HTTP/2 200\\r\\nx-ratelimit-remaining: 4999\\r\\nx-ratelimit-limit: 5000\\r\\nx-ratelimit-resource: core\\r\\n\\r\\n[]'
+`);
+  writeFileSync(join(dir, "agent-org"), `#!/bin/sh
+echo "$@" >> "$FAKE_LOG"
+cp "\${2#--file=}" "$FAKE_LOG.reading"
+echo "reading queued for the board"
+`);
+  chmodSync(join(dir, "gh"), EXECUTABLE);
+  chmodSync(join(dir, "agent-org"), EXECUTABLE);
+}
+
+function runScript(dir: string, args: string[]) {
+  const transcripts = join(dir, "transcripts");
+  mkdirSync(transcripts, { recursive: true });
+  return spawnSync(process.execPath, [SCRIPT, `--transcripts=${transcripts}`, ...args], {
+    encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, FAKE_LOG: join(dir, "agent-org.log") },
+  });
+}
+
+test("token-cost.ts --post --week=<Monday> hands the week's reading to `agent-org reading:put` and prints what it said", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "token-cost-main-"));
+  try {
+    fakeTools(dir);
+    const out = runScript(dir, ["--post", "--week=2026-10-05"]);
+    assert.equal(out.status, 0, out.stderr);
+    assert.match(readFileSync(join(dir, "agent-org.log"), "utf8"), /^reading:put --file=\S+reading\.json\n$/);
+    const reading = JSON.parse(readFileSync(join(dir, "agent-org.log.reading"), "utf8"));
+    assert.equal(problemWithReading(reading), null);
+    assert.deepEqual({ name: reading.name, period: reading.period, cadenceDays: reading.cadenceDays }, { name: "token-cost", period: "2026-10-05", cadenceDays: 7 });
+    assert.match(out.stdout, /reading queued for the board\n$/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("token-cost.ts without --post hands nothing to the board (control: with it, the command runs)", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "token-cost-main-"));
+  try {
+    fakeTools(dir);
+    assert.equal(runScript(dir, ["--week=2026-10-05"]).status, 0);
+    assert.equal(existsSync(join(dir, "agent-org.log")), false);
+    assert.equal(runScript(dir, ["--week=2026-10-05", "--post"]).status, 0);
+    assert.equal(existsSync(join(dir, "agent-org.log")), true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("token-cost.ts --post refuses a window that is not the week's before it reads or hands anything over", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "token-cost-main-"));
+  try {
+    fakeTools(dir);
+    const band = runScript(dir, ["--post", "--week=2026-10-05", "--hours=14-20"]);
+    assert.notEqual(band.status, 0);
+    assert.match(band.stderr, /--hours=14-20 reads a band of each day/);
+    const days = runScript(dir, ["--post", "--since=2026-09-25", "--until=2026-09-26T00:00:00Z"]);
+    assert.notEqual(days.status, 0);
+    assert.match(days.stderr, /is not a whole week from a Monday/);
+    assert.equal(existsSync(join(dir, "agent-org.log")), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("token-cost.ts --post fails, naming the command, when `agent-org reading:put` does (control: the same run with it working succeeds above)", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "token-cost-main-"));
+  try {
+    fakeTools(dir);
+    writeFileSync(join(dir, "agent-org"), "#!/bin/sh\necho 'reading:put: not a reading' >&2\nexit 2\n");
+    const out = runScript(dir, ["--post", "--week=2026-10-05"]);
+    assert.notEqual(out.status, 0);
+    assert.match(out.stderr, /`agent-org reading:put` failed, so the board has not been handed this week/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
