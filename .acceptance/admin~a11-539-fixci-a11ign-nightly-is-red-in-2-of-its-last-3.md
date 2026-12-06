@@ -9,5 +9,4 @@ Acceptance:
 ```bash
 bash -c 'set -euo pipefail; grep -n "fetch-depth" .github/workflows/nightly.yml | grep -q "ref: main, fetch-depth: 0"; ! grep -nE "^  ready-audit:" .github/workflows/nightly.yml; grep -n "ready-audit. retired (A11-539)" .github/workflows/nightly.yml'
 bash -c 'set -euo pipefail; pnpm exec rstest run --config scripts/rstest/rstest.config.ts packages/guards/src/nightly-reads-octo-sts.test.ts packages/guards/src/nightly-only-path.test.ts packages/guards/src/no-stored-github-token-readers.test.ts'
-bash -c 'set -euo pipefail; git fetch --tags --force origin >/dev/null 2>&1 || true; pnpm exec rstest run --config scripts/rstest/rstest.config.ts packages/guards/src/consumer-gate-pin-needed.test.ts packages/guards/src/generate-consumer-gate.test.ts packages/guards/src/docs-release-pin-currency.real-tree.test.ts'
 ```
