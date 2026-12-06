@@ -104,15 +104,29 @@ name: auto-arm
 # NO FALLBACK TO `GITHUB_TOKEN`, deliberately. The PAT version fell back with a warning so the pipeline kept
 # arming before the token existed (#382: say which path was taken). A fallback that arms with the token that
 # fires nothing is #416's defect restored quietly, and a failed mint is a red step that names itself, so
-# `arm` fails and `sweep` annotates (`continue-on-error`) instead of arming the wrong way. A policy is read
+# `arm-approved` fails and `sweep` annotates (`continue-on-error`) instead of arming the wrong way. A policy is read
 # from the DEFAULT branch (octo-sts/app v0.11.2, `octosts.go` `GetContents` with empty options), so the
 # pull request that ADDS or CHANGES the policy does not alter what the next run can mint until it merges.
 #
-# THE MINTING JOBS RUN `main`'s COPY OF THIS FILE, NEVER THE BRANCH'S (#4287 review, `ceo`). `pull_request` runs the file as it is on the
-# branch's merge ref (`job_workflow_ref` = `...@refs/pull/N/merge`, measured on #4191), so no policy can bind that trigger to `main` and a
-# branch editing `arm` could mint a write token. `arm` therefore rides `pull_request_target` (the workflow as on `main`, `actions/checkout`
-# at the base), `sweep` refuses `pull_request` outright, and the policy pins `job_workflow_ref` to `@refs/heads/main`. `arm` reads only
-# the event's number, draft flag and base. A change to this file takes effect for arming when it MERGES, which is also when its policy does.
+# ONLY `main`'s COPY OF THIS FILE MINTS (#4287 review, `ceo`; A11-536). `pull_request` runs the file as it is on the branch's merge ref
+# (`job_workflow_ref` = `...@refs/pull/N/merge`, measured on #4191), so no policy can bind that trigger to `main` and a branch editing a
+# minting job could mint a write token. So every pull-request event reaches `relay`, which mints nothing and dispatches `main`'s copy with the
+# number; `arm-approved` mints as that dispatched run, re-reads the pull request and arms it only when it is approved, open, same-repository,
+# against `main` and unheld. `sweep` mints too, and refuses `pull_request` outright: it runs on `push` to `main` and on a dispatch that names no
+# pull request. The policy pins `job_workflow_ref` to `@refs/heads/main` and the event to `push|workflow_dispatch`. A change to this file takes
+# effect for arming when it MERGES, which is also when its policy does.
+#
+# WHY NOT `pull_request_target` ANY MORE. It ran `main`'s copy on a pull-request event, so a minting job could run there and arm a pull request the
+# moment it opened. Since 2026-12-04 18:29Z GitHub refuses to start it on a public repository unless an Actions policy allows it ("GitHub
+# restricts `pull_request_target` on public repositories by default", https://gh.io/securely-using-pull_request_target): every run since ended
+# `startup_failure` with no job, so nothing armed a pull request except an approving review, a push to `main` and a dispatch. The chairman
+# chose to leave GitHub's default on (2026-12-05), and this file follows a11ign/agent-org#2162, which did the same to agent-org's. The `arm` job
+# is deleted rather than moved: arming before approval bought nothing, because GitHub withholds the merge until the approving review is
+# present, and that review is itself a relay event. The older paragraphs above that say `arm` (#415, #404, #344) record why each event is listened for;
+# `relay` now takes those events and `arm-approved` does the arming. No test may bring the trigger back: `no-pull-request-target.test.ts` reads every workflow.
+#
+# `unlabeled` IS AN ARMING EVENT. A pull request approved while it held a `hold:` label was refused by `arm-approved` at its approval, and no
+# other event came when the hold was lifted: agent-org#2158 and #2105 sat approved and CLEAN, unarmed, on 2026-12-05. Lifting a `hold:` label relays.
 #
 # THE TOKEN IS NEVER ECHOED, NEVER AN ARGUMENT, NEVER LOGGED -- it goes from the action's `token` output
 # through an `env:` mapping into `GH_TOKEN`, so `gh`'s own CLI reads it and the value never appears on a
@@ -132,21 +146,22 @@ name: auto-arm
 # `push: [main]` stays for `sweep` and `stalled`: both ask what the queue just left behind, and `stalled`
 # REPORTS a PR that has drifted into a real conflict (`queue-stalled.mjs`), which is the one case that needs a person.
 on:
-  # `pull_request_target` runs THIS FILE AS IT IS ON `main`, whatever the branch edits, and checks out `main` rather than the branch: that is
-  # what lets Octo STS bind the minting jobs to `refs/heads/main` (#4287 review; #4191 measured that `pull_request` presents
-  # `...@refs/pull/N/merge`, the branch's copy). `arm` and `sweep` run on it and on nothing that runs the branch's file; `stalled` keeps
-  # `pull_request`, because `queue-stalled` reads the PR heads with git, mints nothing and holds only `github.token`.
-  pull_request_target:
-    types: [opened, ready_for_review, reopened, synchronize, auto_merge_enabled]
+  # `pull_request` runs THE BRANCH'S copy of this file, so it reaches only `relay` (mints nothing) and `stalled` (reads with `github.token`): the jobs that
+  # mint, `arm-approved` and `sweep`, run `main`'s copy on `workflow_dispatch` and `push` (#4287 review; #4191 measured that `pull_request` presents
+  # `...@refs/pull/N/merge`, the branch's copy). See the header.
   pull_request:
-    # #1094: `auto_merge_enabled` is the event on which a PR becomes armed, whoever armed it -- the arm job,
-    # pr:open at creation, or a hand `gh pr merge --auto`. `arm` excludes it; `sweep` and `stalled` read it.
-    types: [opened, ready_for_review, reopened, synchronize, auto_merge_enabled]
+    branches: [main]
+    # #1094: `auto_merge_enabled` is the event on which a PR becomes armed, whoever armed it -- pr:open at creation, or a hand `gh pr merge --auto`.
+    # `stalled` reads it; `relay` excludes it, since being armed is no reason to arm.
+    # `edited` for a BASE change only (the `relay` job's `if:`): the board moves a stacked pull request's base to `main` once the one below it merges, and one
+    # left alone by an unstack is then armed by nothing else (agent-org#2057 sat approved and green until armed by hand, 2026-11-16).
+    # `unlabeled` for a `hold:` label only (the `relay` job's `if:`), see the header.
+    types: [opened, ready_for_review, reopened, synchronize, auto_merge_enabled, edited, unlabeled]
   push:
     branches: [main]
   # #1103: `ci` completing IS a PR's gate concluding (`gate` lives in ci.yml), so this is the event, not a
   # clock. `workflows:` matches the workflow's NAME (ci.yml's `name: ci`), never its filename; the test pins
-  # the two equal. Only `stalled` admits this event (#1633); `arm` and `sweep` exclude it below.
+  # the two equal. Only `stalled` admits this event (#1633); `relay` and `sweep` exclude it.
   workflow_run:
     workflows: [ci]
     types: [completed]
@@ -186,98 +201,48 @@ permissions:
   issues: write
 
 jobs:
-  arm:
-    # ## A TOKEN THAT IS SET IS NOT A TOKEN THAT WORKS -- #1969, measured 2026-09-22
-    #
-    # The (former, #4198) `A11IGN_BOT_TOKEN` section above, and `auto-arm-token.test.ts` with it, ask ONE question of the
-    # secret: is it SET? On 2026-09-22 that was the wrong question. The secret was set, this step took the
-    # PAT path, and the PAT identity's GRAPHQL pool was exhausted from 18:45:53Z to 19:13:44Z -- 28
-    # minutes. Every `pull_request`- and `push`-triggered run of this workflow failed, both jobs, and what
-    # `arm-pr.mjs` printed was `could not read this PR's labels -- REFUSING to arm. Unreadable is not
-    # unheld`: a sentence that is TRUE, COMPLETE, and INDISTINGUISHABLE from the same refusal on one
-    # unreadable pull request. #1958 and #1949 were approved, convinced, green on every job and
-    # `MERGEABLE` throughout, and nothing in this repository could arm either, because the only two things
-    # that arm -- this job and `sweep` -- read the one refused credential. They were found because a
-    # session was woken about an unrelated red check and read the log.
-    #
-    # `sweep` DOES NOT COVER IT, though its own comment below argues it is the catch-all. That argument
-    # holds for a PR-specific failure; it fails here because `sweep` reads the SAME credential, so the two
-    # failure paths are perfectly correlated. Measured: the sweep failed on all six runs, beside `arm`.
-    #
-    # THE RED CHECK HERE STAYS RED, and #1970's de-redding of `sweep` deliberately does not transfer --
-    # `ceo`'s ruling of 2026-09-22 23:15:12Z. #1970's own reasoning is why: `sweep`'s exit 2 is "a claim
-    # about the API, with no PR in it", while this job's exit 2 HAS a PR in it -- it was handed one PR
-    # number, it read that PR, and the refusal is a true and complete statement about it. Annotating and
-    # exiting 0 here would convert a true statement into silence, which is the defect rather than the cure.
-    #
-    # WHAT CHANGED IS THE SENTENCE, NEVER THE BEHAVIOUR. `arm-pr.mjs` now prints a `SCOPE` line after the
-    # refusal saying whether it is about this pull request or about the credential, and -- when the pool
-    # says so -- the minute the pool returns, read from `X-Ratelimit-Reset` on the 403 itself rather than
-    # inferred. `labels === null` still refuses and still exits 2 either way: `ceo`'s constraint is that NO
-    # ARMING BEHAVIOUR MAY BRANCH ON MATCHED TEXT, and `auto-arm-token.test.ts` drives both messages and
-    # pins the exit code and the absence of any merge call as identical across them.
-    #
-    # AND THE REPORT LIVES WHERE THE CREDENTIAL CANNOT KILL IT. A watcher sharing a credential with the
-    # thing it watches cannot see that credential fail, so the report is NOT here: `work-gate.mjs`'s
-    # `pr-green-unarmed` names every green, unheld, UNARMED pull request, read on the agent host under its
-    # own `gh` identity. `queue-stalled.mjs` names ARMED PRs that cannot merge; that is its mirror, and it
-    # did not exist until #1969.
-    #
-    # #1103 clause 7: `github.event_name == 'pull_request_target'` is stated, not left to `base.ref` being absent on
-    # every other event -- GitHub coerces an absent `draft` to 0 == false, so without this the base clause
-    # alone was keeping arm off push and workflow_run.
-    if: github.event_name == 'pull_request_target' && github.event.pull_request.draft == false && github.event.pull_request.base.ref == 'main' && github.event.action != 'auto_merge_enabled'
-    # THE JOB'S OWN `GITHUB_TOKEN` IS REDUCED to `contents: read` (checkout) plus `id-token: write` (the request Octo STS needs); the
-    # writes come from the minted token, whose grant is `auto-arm.sts.yaml`'s. A job-level `permissions` REPLACES the workflow-level one.
-    permissions:
-      contents: read
-      id-token: write
-    runs-on: ubuntu-latest
-    steps:
-      # #645: this step ran `gh pr merge --auto` UNCONDITIONALLY, so a PR held by a ruling was re-armed by
-      # its own next event -- `auto-arm-sweep.mjs` refused a held PR and this path did not. Both now read
-      # one predicate (`pr-hold-state.mjs`); a second correct copy would have been the same shape with a
-      # longer fuse. It needs a checkout, which this job did not previously have.
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with: { node-version: 22 }
-      - name: The tool at the newest release tag, cloned for this run, with `agent-org` on PATH (#3534)
-        run: node scripts/agent-org-newest-tag.ts --dest="$RUNNER_TEMP/agent-org"
-      - name: Mint the arming token (Octo STS, `auto-arm.sts.yaml`) -- no fallback to `GITHUB_TOKEN`, see the header (#4198)
-        id: octo-sts
-        uses: octo-sts/action@f603d3be9d8dd9871a265776e625a27b00effe05 # v1.1.1
-        with:
-          scope: ${{ github.repository }}
-          identity: auto-arm
-      - name: Enable auto-merge (merge commit) -- unless held. GitHub still withholds until `gate` is green
-        env:
-          GH_TOKEN: ${{ steps.octo-sts.outputs.token }}
-        run: agent-org arm-pr --pr="${{ github.event.pull_request.number }}" --repo="${{ github.repository }}"
-
-  # ## An approving review marks a draft ready and arms it, with no worker turn (#4969, chairman 2026-10-11)
+  # ## Every pull-request event and every review reaches arming only through `relay` (#4969, chairman 2026-10-11; A11-536)
   #
   # Measured on the last 40 merged PRs: approval to queue is 0-1 minute when the PR is ready, and a draft approved while still a draft waited
-  # until a worker marked it ready (19-34 minutes on 10-10 night), each wait a worker turn spent on a flip. `arm` ignores drafts and no
-  # event of its own fires on a review, so the review itself is the trigger.
+  # until a worker marked it ready (19-34 minutes on 10-10 night), each wait a worker turn spent on a flip. `relay` ignores drafts on a pull-request
+  # event, so the approving review itself is the trigger for one.
   #
-  # TWO JOBS, BECAUSE THE EVENT RUNS THE BRANCH'S FILE. `relay` is the only job `pull_request_review` runs: it holds `actions: write` on
-  # `GITHUB_TOKEN`, mints nothing and sends the PR number to `main`'s copy (`gh workflow run --ref main`; a dispatch made with `GITHUB_TOKEN` is
-  # one of the two events that DOES start a run). A branch that edits `relay` gains nothing it did not have: any branch workflow could already
-  # dispatch. `arm-approved` then runs as `workflow_dispatch` on `refs/heads/main`, which the policy already accepts, so `auto-arm.sts.yaml`
-  # needs no new claim in this repository and the #4287 binding is untouched.
+  # TWO JOBS, BECAUSE THE EVENTS RUN THE BRANCH'S FILE. `relay` is the only job `pull_request` and `pull_request_review` run that could arm: it holds
+  # `actions: write` on `GITHUB_TOKEN`, mints nothing and sends the PR number to `main`'s copy (a dispatch with `--ref main`; a dispatch made with
+  # `GITHUB_TOKEN` is one of the two events that DOES start a run). A branch that edits `relay` gains nothing it did not have: any branch workflow could
+  # already dispatch. `arm-approved` then runs as `workflow_dispatch` on `refs/heads/main`, which the policy accepts, so a branch's edit of this file
+  # cannot mint (#4287 review).
   #
   # THE DISPATCH IS NOT TRUSTED FOR THE DECISION. `arm-approved` re-reads the PR as the minted token and acts only on `reviewDecision ==
   # APPROVED` (what branch protection itself waits on, so a stale or forged dispatch can ask for nothing the review state does not grant), an
-  # open PR against `main`, a head in this repository and no `hold:` label (`pr-hold-state`'s prefix, mirrored as `arm`'s sibling in
-  # agent-org does). A `CHANGES_REQUESTED` or `COMMENTED` review never reaches it (`relay` needs `approved`), and a held or fork-headed PR is
-  # left untouched: nothing marks it ready either.
+  # open PR against `main`, a head in this repository and no `hold:` label (`pr-hold-state`'s prefix, mirrored as agent-org's `arm-approved`
+  # does). So a relay on a pull request nobody has approved is a no-op run, and a `CHANGES_REQUESTED` or `COMMENTED` review never reaches it
+  # (`relay` needs `approved`). A held or fork-headed PR is left untouched: nothing marks it ready either.
   relay:
-    if: github.event_name == 'pull_request_review' && github.event.review.state == 'approved' && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.repo.full_name == github.repository
+    # REVIEW: an APPROVED review only; CHANGES_REQUESTED and COMMENTED do nothing, nor does a base other than `main` (`pull_request_review` has no
+    # `branches:` filter). PULL REQUEST: not a draft (an approved draft is handed over by its approval), not `auto_merge_enabled` (being armed is no reason
+    # to arm; `stalled` reads that event), `edited` only for a base change, `unlabeled` only for a `hold:` label. Either way a fork's head does nothing:
+    # its run gets a read-only token, and a fork's change is armed by a maintainer.
+    # A pull-request event that DEPENDABOT started is relayed like any other (the plan's expression, unchanged). Its run may get a read-only token that cannot dispatch, which would
+    # show as a failed `relay` run and nothing else: `dependabot-auto.yml`'s `approve` job (A11-534) hands those pull requests to `arm-approved` too, and a human review relays.
+    # The event name is checked first, as `github.event.pull_request` is null on any other event and `null == false` is TRUE in an Actions expression.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository && (
+        (github.event_name == 'pull_request_review' && github.event.review.state == 'approved' && github.event.pull_request.base.ref == 'main')
+        || (github.event_name == 'pull_request' && github.event.pull_request.draft == false
+            && github.event.action != 'auto_merge_enabled'
+            && (github.event.action != 'edited' || github.event.changes.base != null)
+            && (github.event.action != 'unlabeled' || startsWith(github.event.label.name, 'hold:'))))
+    # ONE RELAY PER PULL REQUEST, THE NEWEST: a burst of pushes or label changes cancels the runs it supersedes. Cancelling one loses nothing, because the run
+    # left standing dispatches too, and `arm-approved` decides from its own read of the pull request at that moment, not from the event that relayed it.
+    concurrency:
+      group: auto-arm-relay-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     permissions:
       actions: write
     runs-on: ubuntu-latest
     steps:
-      - name: Hand the approved pull request to `main`'s copy of this workflow (#4969)
+      - name: Hand the pull request to `main`'s copy of this workflow, which arms it only if it is approved and unheld (#4969)
         env:
           GH_TOKEN: ${{ github.token }}
           PULL_REQUEST: ${{ github.event.pull_request.number }}
@@ -341,10 +306,10 @@ jobs:
           agent-org arm-pr --pr="$PULL_REQUEST" --repo="$REPOSITORY"
 
   sweep:
-    # ARM EVERY PR THE `arm` JOB ABOVE CANNOT SEE -- the ones already open, #344.
+    # ARM EVERY PR THE `relay` AND `arm-approved` PAIR CANNOT SEE -- the ones already open, #344.
     #
-    # It runs on EVERY event this workflow takes, including the `pull_request` that just armed one PR, so
-    # it is the same question asked of the STANDING QUEUE rather than of the event's own PR. Arming is
+    # It asks the STANDING QUEUE, not the event's own PR, so it runs when `main` moves (`push`) and when somebody kicks it (a `workflow_dispatch` that names no
+    # pull request): the two events that run `main`'s copy of this file and carry nothing a branch wrote. Arming is
     # idempotent, so re-running it costs one list call and nothing else.
     #
     # The decision lives in `packages/agent-org/src/auto-arm-sweep.mjs` -- which PRs it refuses and why is documented and
@@ -398,7 +363,7 @@ jobs:
     # finding stays a non-zero exit with the `SWEEP: could not arm` line in the log, `auto-arm-sweep.test.ts`
     # keeps asserting both, and nothing here is a `|| true`. What moves is who is CHARGED. The loud
     # channel is `pr-green-unarmed` in `work-gate.mjs`, which runs under the agent host's own identity,
-    # names every green unheld unarmed PR and wakes a session -- and `arm` above, whose red stays red
+    # names every green unheld unarmed PR and wakes a session -- and `arm-approved` above, whose red stays red
     # because it was handed ONE PR and its refusal is a complete statement about it.
     #
     # A `push` to `main` has no triggering PR at all, so the same shield covers it with no special case.
@@ -412,11 +377,11 @@ jobs:
     # OTHER producer entirely: an unset `GITHUB_REPOSITORY`, a misconfigured job rather than a credential
     # outage. That case is annotated and non-red here too, on the same argument -- it is not a claim about
     # the triggering PR either -- and it stays exit 2 from the script, so every other caller still sees it.
-    # `pull_request` (the branch's copy of this file) is excluded: the sweep arms every open PR, so it has no business on a branch event, and
-    # it is the minting job. `pull_request_target`, `push` and `workflow_dispatch` all run `main`'s copy.
-    if: github.event_name != 'workflow_run' && github.event_name != 'pull_request' && github.event_name != 'pull_request_review' && github.event.inputs.pr == ''
+    # Only `push` to `main` and a `workflow_dispatch` that names no pull request: both run `main`'s copy of this file, and the sweep is a minting job. A
+    # `pull_request` or `pull_request_review` run is the branch's copy and reaches `relay` alone, and a `workflow_run` changes nothing this job reads.
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.event.inputs.pr == '')
     continue-on-error: true
-    # Reduced to checkout plus the OIDC request, as `arm` is; the writes come from the minted token (#4198).
+    # Reduced to checkout plus the OIDC request, as `arm-approved` is; the writes come from the minted token (#4198).
     permissions:
       contents: read
       id-token: write
@@ -462,8 +427,8 @@ jobs:
     # header has the full derivation, the incident, and why `git merge-tree` rather than GitHub's own
     # (lazily-computed, and read `UNKNOWN` on both real PRs at the moment of measurement) `mergeable`.
     #
-    # RIDES THE SAME `pull_request` TRIGGER `sweep` DOES, for the identical reason: a scheduled sweep
-    # fails by going quiet after GitHub disables it for 60 days of repo inactivity, and a stall reporter
+    # RIDES THE SAME TRIGGERS `sweep` DOES, plus `pull_request` and `workflow_run`: it reports and never mints, so it holds only `github.token` and may run the branch's copy. The reason
+    # it is not scheduled is the same as the sweep's: a scheduled job fails by going quiet after GitHub disables it for 60 days of repo inactivity, and a stall reporter
     # that fails by going quiet has the disease it watches for.
     #
     # `fetch-depth: 0` (full history), THEN an explicit fetch of every branch tip -- `actions/checkout@v7`
@@ -471,7 +436,7 @@ jobs:
     # other open PR's head, which a shallow clone cannot supply. `queue-stalled.mjs`'s own `main()` does
     # the branch-tip fetch; this step only needs enough history depth for `git merge-tree` to find a
     # common ancestor at all.
-    # #1633: ADMITS workflow_run (unlike `sweep` and `arm`, which stay off it) -- #1103's own exclusion
+    # #1633: ADMITS workflow_run (unlike `relay` and `sweep`, which stay off it) -- #1103's own exclusion
     # reasoned that a gate completing changes nothing this job reads, and #1623 is exactly the case where
     # that stops being true: a PR held BLOCKED by a newer cancelled `ci` run beside an older success at the
     # same head exists only AFTER that `ci` run completes, which is precisely a `workflow_run` event. Without
@@ -487,8 +452,9 @@ jobs:
     # (workflow_run for #1132) was posted as a follow-up comment on the already-closed issue, not held up
     # front. This row follows the identical order -- merge on the code and mutation evidence below, then
     # name the first real run on #1633 once it fires.
-    # The `pull_request_target` copy of this event belongs to `arm` and `sweep`; running the report twice per PR event would be noise.
-    if: github.event_name != 'pull_request_target' && github.event_name != 'pull_request_review' && github.event.inputs.pr == ''
+    # `edited` and `unlabeled` are `relay`'s events (a base change, a lifted hold): a retitle or a label moves no head, which is all this report reads, so it skips them.
+    # `pull_request_review` is the branch's copy, and a dispatch that names a pull request belongs to `arm-approved`.
+    if: github.event_name != 'pull_request_review' && github.event.inputs.pr == '' && github.event.action != 'edited' && github.event.action != 'unlabeled'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

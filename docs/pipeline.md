@@ -11,7 +11,7 @@ the machinery that merges everything else.
 
 | | what it does | where |
 |---|---|---|
-| **1** | auto-arm every non-draft PR against `main` on `opened`/`ready_for_review` | `.github/workflows/auto-arm.yml` |
+| **1** | auto-arm every PR against `main` once it is approved (an approving review, a lifted `hold:` label, or a push to `main`'s sweep): `relay` dispatches `main`'s copy, whose `arm-approved` mints (A11-536; `pull_request_target` no longer starts) | `.github/workflows/auto-arm.yml` |
 | **1c** | sweep the PRs unit 1 structurally cannot see — the ones already open when it shipped | `agent-org/src/auto-arm-sweep.mjs`, same workflow |
 | **1d** | close the rows a merged PR declared, because GitHub does not do it for a bot merge | `trunk.yml`'s `closeRows` job (#909; `close-rows.yml` until 2026-09-12), `agent-org/src/close-rows-sweep.mjs`, `agent-org/src/close-rows-for-merged-pr.mjs` |
 | **2** | run the `Acceptance:`/`Mutation:` commands out of a PR body (#353) | not built |
