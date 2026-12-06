@@ -11,7 +11,7 @@ name: CI health
 #
 # THE ACTIONS JOB'S OWN TOKEN, so the org's API pool is untouched (both repositories are public; nothing broader is
 # needed to read their runs). `schedule` AND `workflow_dispatch` ONLY: no `pull_request`, so nothing in this file can be
-# tripped by a change, and a dispatch is idempotent (a second run of the same week writes the same period, which the board announces once).
+# tripped by a change, and a dispatch is idempotent (a second run on the same UTC day writes the same period, which the board announces once; a dispatch on another day reads another week and so is another period).
 on:
   schedule:
     # Monday, OFF THE HOUR (#965: the :00 starts were ~5 h late four days running), after weekly-review's 06:17.
