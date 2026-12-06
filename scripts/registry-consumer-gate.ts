@@ -67,7 +67,7 @@ export const isOurs = (/** @type {string} */ name: string) => name === ENTRY_PAC
  * is the judge's), and the scorer is the judge's exact peer, so a second scorer is a second model scoring verdicts
  * (A11-537: `a11ign@0.10.20` installed judge 0.5.12 at the root and 0.5.1 under the fleet, and this list saw only evidence).
  */
-const SINGLE_COPY = ["@a11ign/evidence", "@a11ign/judge", "@a11ign/scorer"];
+export const SINGLE_COPY = ["@a11ign/evidence", "@a11ign/judge", "@a11ign/scorer"];
 
 /** Every rule this gate can refuse under. `--self-check` refuses to pass unless a fixture trips each. */
 export const RULES = [
