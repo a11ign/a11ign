@@ -2,7 +2,7 @@
 // @ts-check
 // command: print the nightly doc cross-reference report -- every doc-to-doc and doc-to-tree check, as markdown
 //
-// #905: FOURTEEN checks that ask whether one document still agrees with another, or with the tree, used to run
+// #905: FOURTEEN checks (sixteen today) that ask whether one document still agrees with another, or with the tree, used to run
 // only as pull-request tests -- so a doc could drift out from under them between PRs and nobody heard until the
 // next unrelated PR went red for it. Each check now lives ONCE, in `scripts/doc-checks/<name>.mjs`: the test
 // that used to hold it asserts on that module, and this report runs the same module. There is no second copy

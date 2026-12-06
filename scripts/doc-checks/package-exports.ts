@@ -14,7 +14,7 @@ const PUBLISHED_HEADER = /^\|\s*package\s*\|\s*new scope\s*\|\s*licen[cs]e\s*\|\
 export const METADATA_SUBPATH = "./package.json";
 
 /** A code span that is a whole subpath: `.`, `./verify`. `.mjs` and `./dist/x.mjs`-style prose do not match. */
-const SUBPATH_SPAN = /^\.(\/[A-Za-z0-9._-]+)*$/;
+const SUBPATH_SPAN = /^\.(\/[A-Za-z0-9._*-]+)*$/;
 
 export type PackageRow = { first: string, subpaths: string[] };
 export type PublishedPackage = { dir: string, name: string, subpaths: string[] };
@@ -64,6 +64,18 @@ export function readmeSource(root: string): string {
 }
 
 /**
+ * The subpaths an `exports` field declares. A string, or a map of conditions with no `.`-keys (`import`, `default`),
+ * is Node's shorthand for the root subpath alone; reading its keys as subpaths would report `default` as one.
+ * @param {unknown} exportsField @returns {string[] | undefined} undefined when the manifest exports nothing
+ */
+export function subpathsExported(exportsField: unknown): string[] | undefined {
+  if (typeof exportsField === "string") return ["."];
+  if (typeof exportsField !== "object" || exportsField === null) return undefined;
+  const keys = Object.keys(exportsField);
+  return keys.some((key) => key.startsWith(".")) ? keys : ["."];
+}
+
+/**
  * Every workspace package that is not private and has an object `exports` map.
  * @param {string} root @returns {PublishedPackage[]}
  */
@@ -75,9 +87,9 @@ export function publishedPackages(root: string): PublishedPackage[] {
     const manifestPath = join(packagesDir, dir, "package.json");
     if (!existsSync(manifestPath)) continue;
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-    const exportsMap = manifest.exports;
-    if (manifest.private === true || typeof exportsMap !== "object" || exportsMap === null) continue;
-    found.push({ dir, name: manifest.name, subpaths: Object.keys(exportsMap) });
+    const subpaths = subpathsExported(manifest.exports);
+    if (manifest.private === true || !subpaths) continue;
+    found.push({ dir, name: manifest.name, subpaths });
   }
   return found;
 }

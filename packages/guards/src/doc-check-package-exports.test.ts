@@ -15,7 +15,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { check, publishedRows, subpathsNamed } from "../../../scripts/doc-checks/package-exports.ts";
+import { check, publishedRows, subpathsExported, subpathsNamed } from "../../../scripts/doc-checks/package-exports.ts";
 import { CHECKS, runChecks } from "../../../scripts/doc-cross-reference-report.ts";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -105,6 +105,20 @@ test("a row maps to its package by directory name or by manifest name", () => {
 test("subpathsNamed finds exactly the subpath spans, not `.mjs` or prose", () => {
   assert.deepEqual(subpathsNamed("ships `.mjs` verbatim, `.`, the verifiers (`./verify`), `./act-rules`, `judge()` and `./a/b`"),
     [".", "./verify", "./act-rules", "./a/b"]);
+});
+
+test("a string or conditions-only exports is the root subpath, and a wildcard subpath can be named", () => {
+  assert.deepEqual(subpathsExported("./index.js"), ["."]);
+  assert.deepEqual(subpathsExported({ import: "./a.mjs", default: "./a.cjs" }), ["."]);
+  assert.deepEqual(subpathsExported({ ".": "./a.mjs", "./features/*": "./f/*.mjs" }), [".", "./features/*"]);
+  assert.equal(subpathsExported(undefined), undefined);
+  withTree({ str: { name: "@a11ign/str", exports: "./index.js" }, cond: { name: "@a11ign/cond", exports: { import: "./a.mjs", default: "./a.cjs" } },
+      wild: { name: "@a11ign/wild", exports: { ".": "./a.mjs", "./features/*": "./f/*.mjs" } } },
+    [row("str", "`.`"), row("cond", "`.`"), row("wild", "`.` and `./features/*`")], (root) => {
+      const result = check(root);
+      assert.equal(result.examined, 3);
+      assert.deepEqual(result.disagreements, []);
+    });
 });
 
 test("publishedRows reads the published table only, not the private one below it", () => {
