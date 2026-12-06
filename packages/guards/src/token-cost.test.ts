@@ -760,6 +760,21 @@ test("renderReading: calls over the target are a miss under their own id, beside
   assert.equal(problemWithReading(over), null);
 });
 
+test("refusalToPost: only a whole week from a Monday may be handed to the board, because a reading replaces the week's", () => {
+  const tuesday = new Date("2026-10-13T01:00:00Z");
+  assert.equal(tc.refusalToPost(tc.windowFor(["--week=2026-10-05"], tuesday)), null); // the unit's own form, from a start after 00:00Z Tuesday
+  assert.equal(tc.refusalToPost(tc.windowFor([], new Date("2026-10-12T12:13:00Z"))), null); // no flag, on the Monday the week closes
+  assert.match(tc.refusalToPost(tc.windowFor([], tuesday)) ?? "", /is not a whole week from a Monday/); // no flag, a day later: the week of a Tuesday
+  assert.match(tc.refusalToPost(tc.windowFor(["--week=2026-10-05", "--hours=14-20"], tuesday)) ?? "", /--hours=14-20 reads a band of each day/);
+  assert.match(tc.refusalToPost(tc.windowFor(["--since=2026-09-25", "--until=2026-09-26T00:00:00Z"], tuesday)) ?? "", /is not a whole week/); // a one-day reproduction
+  assert.match(tc.refusalToPost(tc.windowFor(["--since=2026-10-06", "--until=2026-10-13T00:00:00Z"], tuesday)) ?? "", /is not a whole week/); // seven days, but from a Tuesday
+});
+
+test("renderReadingText: ends with a line that says what a call and a dollar are and where the definitions are", () => {
+  const text = tc.renderReadingText(readingInputs({ calls: [call({ id: "a" })], merged: 2 }));
+  assert.match(text.split("\n").at(-1) ?? "", /^A call is one model request, counted once by its message id.*Definitions: docs\/token-cost\.md/);
+});
+
 test("handToBoard: the reading is handed to `agent-org reading:put` as a file, and the file is gone after", () => {
   const reading = tc.renderReading(readingInputs({ calls: [call({ id: "a" })], merged: 2 }));
   const seen: { file: string, body: unknown }[] = [];

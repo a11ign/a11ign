@@ -1,16 +1,16 @@
 [Unit]
 # THE CLOCK BEHIND `token-cost.ts --post` -- #3690, the host half of #3217. See a11ign-token-cost-weekly.service, which
 # holds the retry and the late-start evidence this hour rests on.
-Description=Weekly (Monday) append of the calls-and-dollars reading to the CI-health comment (#3690)
+Description=Weekly (Monday) hand-over of the calls-and-dollars reading to the agent-org board (#3690, A11-548)
 
 [Timer]
 # MONDAY 12:13 UTC, in UTC: the script reckons the week in UTC days, so a fixed UTC hour reads the same week all year and
-# does not drift at a BST boundary. The comment is due 06:43Z and has appeared up to 8h44m late (15:27Z on 2026-10-05), so
-# the first attempt is 5.5h after the slot and the service retries every 70 minutes, the last start at 23:53Z on a hang and
-# about 22:04Z on a read that fails at its end (see the service header). :13 keeps it off the top of the hour (#965).
+# does not drift at a BST boundary. The hour was chosen when the reading waited for the CI-health comment (due 06:43Z, up to 8h44m late);
+# it no longer does, and the hour is kept. The service retries every 70 minutes, the last start at 23:53Z on a hang and about 22:04Z
+# on a read that fails at its end (see the service header). :13 keeps it off the top of the hour (#965).
 OnCalendar=Mon *-*-* 12:13:00 UTC
 
-# A HOST ASLEEP AT THE HOUR STILL RUNS ON WAKING. Idempotent per week, so a late catch-up cannot post twice. A catch-up
+# A HOST ASLEEP AT THE HOUR STILL RUNS ON WAKING. Idempotent per week (the board announces a period once), so a late catch-up cannot announce twice. A catch-up
 # AFTER MONDAY reads the week that Monday closed (the service's `--week=`), as the timer's own run would have (#5399).
 Persistent=true
 AccuracySec=1min

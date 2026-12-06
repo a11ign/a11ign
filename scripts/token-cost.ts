@@ -697,6 +697,7 @@ export function renderReadingText({ whole, targets, prices, window, minimum }: {
     `Counted over ${whole.calls} calls and ${whole.merged} merged pull requests, both repositories.${enough ? "" : ` UNREAD: ${whole.merged} merged pull requests is under the ${minimum} a rate needs.`}`,
     `Calls that belong to no merged pull request: ${whole.unattributed} of ${whole.calls} (${pct(whole.unattributed, whole.calls)}%), ${usd(whole.unattributedDollars)} of ${usd(whole.dollars)}.`,
     ...(whole.unpriced > 0 ? [`${whole.unpriced} calls ran on a model with no price and are in no dollar figure.`] : []),
+    "A call is one model request, counted once by its message id, over every Claude Code session on the host; dollars are list price. Definitions: docs/token-cost.md in a11ign/a11ign.",
   ].join("\n");
 }
 
@@ -714,6 +715,18 @@ export function renderReading({ whole, targets, prices, window, minimum }: { who
     name: READING_NAME, title: READING_TITLE, period: window.since.slice(0, DATE_LENGTH), cadenceDays: DAYS_PER_WEEK,
     text: renderReadingText({ whole, targets, prices, window, minimum }), misses,
   });
+}
+
+/**
+ * WHY A WINDOW MAY NOT BE HANDED TO THE BOARD, or null when it may. The old `--post` found the week's CI-health comment, which refused a window that was not
+ * the week's by accident; a reading is replaced by the newer one of its name, so the refusal is made here: only a whole Monday-to-Monday week, with no `--hours` band, is the week's reading.
+ * @param {Window} window @returns {string | null}
+ */
+export function refusalToPost(window: Window): string | null {
+  const start = Date.parse(window.since);
+  const wholeWeek = new Date(start).getUTCDay() === MONDAY && Date.parse(window.until) - start === MS_PER_WEEK;
+  if (window.hours !== undefined) return `token-cost: --post hands the board the week's reading, and --hours=${window.hours.from}-${window.hours.to} reads a band of each day, which is not that; nothing was read.`;
+  return wholeWeek ? null : `token-cost: --post hands the board the week's reading, and ${window.since} to ${window.until} is not a whole week from a Monday (name one with --week=<Monday>); nothing was read.`;
 }
 
 /** What runs `agent-org reading:put --file=<path>`: it throws when the command fails, with the command's own words. */
@@ -750,6 +763,8 @@ function main() {
   }
   const { targets } = file;
   const window = windowFor(argv, new Date());
+  const refusal = argv.includes("--post") ? refusalToPost(window) : null;
+  if (refusal !== null) throw new Error(refusal);
   const transcripts = readTranscripts(flagValue(argv, "--transcripts") ?? join(homedir(), ".claude/projects"), window);
   const pulls = targets.repositories.flatMap((repository) => readPulls(repository, targets.workflow, window));
   const { byPull, noPull } = attributeCalls({ calls: transcripts.calls, pulls });
