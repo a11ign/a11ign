@@ -1,8 +1,10 @@
 # Calls and dollars per merged pull request
 
 The chairman's other two targets, **at most 70 calls and under $2.50 per merged pull request** (`docs/ci-targets.json`),
-read from the host's Claude Code session transcripts by `scripts/token-cost.ts` and appended to the week's
-`## CI health, week of <date>` comment on #928 (row #3217). A figure without its definition is the defect this reading
+read from the host's Claude Code session transcripts by `scripts/token-cost.ts` and handed to the agent-org board as a reading
+(row #3217; A11-548). The board announces it to the chairman's announcements channel beside the CI-health table of the same week, as
+`Calls and dollars, week of <date>`, and a target missed two weeks running becomes a needs-attention item. It is not appended to an issue:
+#928 is closed and the chairman reads no GitHub issue. A figure without its definition is the defect this reading
 exists to avoid, so each definition is one line below, and the first six are printed at the top of every reading.
 
 ## Definitions
@@ -54,9 +56,9 @@ The chairman's figures are on #928 (`ceo`'s relay of 2026-10-04, comment 5980190
 ```bash
 node --import tsx scripts/token-cost.ts                       # last week's window, to stdout
 node --import tsx scripts/token-cost.ts --since=2026-09-25 --until=2026-09-26T00:00:00Z --hours=14-20   # a reproduction
-node --import tsx scripts/token-cost.ts --post                # append to this week's CI-health comment on #928
+node --import tsx scripts/token-cost.ts --post                # hand the week to the board (`agent-org reading:put`), which announces it
 ```
 
 It spends one REST call per merged pull request (its reviews), a few pages of pull requests and of `ci.yml` runs, and prints the rate-limit header it saw. It reads transcripts and merged-pull-request metadata only.
 
-**It runs on the HOST, never in a model turn**, because the transcripts are there. `--post` edits the comment `.github/workflows/ci-health.yml` posts on Mondays at 06:43Z (one comment, one table, #3212's window), so it must run after that comment exists. It exits non-zero and changes nothing when the comment is not there yet (a scheduled Actions run can start hours late, #965), and does nothing when the comment already carries the reading. A week with no reading is a finding for `product-manager`. The unit that runs it weekly is this repository's own pair, `.agent-org/units/a11ign-token-cost-weekly.{service,timer}` (#3690, listed under `units.own`), installed by `host:install`: Mondays 12:13Z, then `Restart=on-failure` every 70 minutes, at most eight starts. The last start is 23:53Z when a read hangs to its 30-minute timeout, and about 22:04Z when the read fails at its end (the comment absent after the 14m29s read, #3217). A comment that lands after the last check is a known gap: at 22:53Z (the 10-05 16:43 slot) it is missed on the failure path, and no retry can cover it under the one-day window. **The window ends inside Monday UTC on purpose:** the script reads the week of today's UTC day, so a start after 00:00Z asks for a different week's comment. The eighth failure leaves the unit FAILED, and a comment that arrives after that is a week with no reading. The unit runs as the workers account, which holds `write` and edited a scratch comment of its own on 2026-10-06; editing the `github-actions[bot]` comment itself is untested until the first run.
+**It runs on the HOST, never in a model turn**, because the transcripts are there. `--post` writes the week as a reading (the contract is `src/ticket-mode/readings/reading.ts` in agent-org: name `token-cost`, the week's first UTC day as its period, plain text, and the figures MISSED) and runs `agent-org reading:put --file=<it>`, which checks it and queues it for the board; the board announces it at its next read, once for the week. It needs no CI-health comment to exist first and does not wait for one. It exits non-zero and queues nothing when `agent-org reading:put` fails (the command's own words are in the error), so the unit's retry runs it again; a second run in the same week queues the same period again and the board announces it once. A week with no reading is a finding for `product-manager`. The unit that runs it weekly is this repository's own pair, `.agent-org/units/a11ign-token-cost-weekly.{service,timer}` (#3690, listed under `units.own`), installed by `host:install`: Mondays 12:13Z, then `Restart=on-failure` every 70 minutes, at most eight starts. **The window ends inside Monday UTC on purpose:** the script reads the week of today's UTC day, so a start after 00:00Z asks for a different week. The eighth failure leaves the unit FAILED, which is a week with no reading.

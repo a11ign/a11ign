@@ -1,4 +1,4 @@
-// no-token: Call -- every test passes injected transcript lines, pulls, targets or argv; the `gh` and `ghGet` callers in token-cost.ts (the pull, run, review and comment reads and the PATCH) are never reached, the import only defines them. Nothing reaches GitHub.
+// no-token: Call -- every test passes injected transcript lines, pulls, targets or argv; the `gh` and `ghGet` callers in token-cost.ts (the pull, run and review reads) are never reached, the import only defines them, and `agent-org reading:put` is an injected runner. Nothing reaches GitHub and nothing is queued for a board.
 /**
  * `scripts/token-cost.ts` reads calls and dollars per merged pull request from the host's session transcripts. Every definition is a pure
  * function over injected transcript lines and a merged-pull-request list, so this pins them with no network, no real transcript and no clock.
@@ -10,12 +10,13 @@
  *   4. ATTRIBUTION IS ORDERED AND REFUSES AMBIGUITY: branch, then `reviewer-<n>`, then `worker-<n>`; a key two repositories claim reaches none.
  *   5. EACH CALL IS COUNTED IN ONE CONTRIBUTOR, in a fixed order, and a tie names the earlier category.
  *   6. A MERGED PULL REQUEST WITH NO CALL IS UNREAD, out of the denominators, never a $0.00 that pulls the average down.
- *   7. A MISSING TARGETS FILE IS A STATE (UNREAD, no marker), any other read failure is an error.
+ *   7. A MISSING TARGETS FILE IS A STATE (UNREAD), any other read failure is an error.
  *
  * THE POSITIVE CONTROLS: each emptiness or null assertion sits beside a case that yields the non-empty answer from the same function.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { problemWithReading } from "./reading-contract-fixture.ts";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -508,7 +509,7 @@ test("readWindow: groups sort by size then name, and an empty window has no rati
 // ---- the section ----------------------------------------------------------------------------------------
 
 const TARGETS: Targets = {
-  workflow: "ci.yml", reportOn: { repository: "a11ign/a11ign", issue: 928 }, repositories: ["a11ign/a11ign"], minimumPullRequests: MIN_PULLS,
+  workflow: "ci.yml", repositories: ["a11ign/a11ign"], minimumPullRequests: MIN_PULLS,
   targets: {
     firstRunPassRate: { label: "First", unit: "ratio", atLeast: 0.8 },
     mergeQueueFailureRate: { label: "Queue", unit: "ratio", below: 0.05 },
@@ -525,13 +526,12 @@ function sectionFor({ window = DAY, calls, pulls, byPull }: { window?: Window; c
   return tc.renderSection({ readings, whole, targets: TARGETS, prices: tc.PRICE_LIST, window, commit: "abc123def456", rateLimit: "4999 of 5000", minimum: MIN_PULLS });
 }
 
-test("renderSection: opens with the marker, states the definitions once, and reads the verdicts against the targets", () => {
+test("renderSection: opens with its heading, states the definitions once, and reads the verdicts against the targets", () => {
   const cheap = call({ id: "a", tokens: { output: MILLION / 10 }, name: "worker-1" }); // $1.00
   const pulls = [pull({ number: 1 }), pull({ number: 2 })];
   const text = sectionFor({ calls: [cheap], pulls, byPull: new Map([["a11ign/a11ign#1", [cheap]]]) });
   const lines = text.split("\n");
-  assert.equal(lines[0], tc.MARKER);
-  assert.equal(lines[1], "### Calls and dollars per merged pull request");
+  assert.equal(lines[0], "### Calls and dollars per merged pull request");
   assert.match(text, /Window: 2026-10-01T00:00:00Z to 2026-10-02T00:00:00Z \(UTC, end exclusive\)\./);
   assert.match(text, /list read 2026-10-05/);
   assert.match(text, /Script: `scripts\/token-cost\.ts` at `abc123def456`\. Rate limit seen: 4999 of 5000\./);
@@ -679,12 +679,10 @@ test("readTargetsFile: a missing file is a state, a good one is read, a broken o
   });
 });
 
-test("unreadSection: says UNREAD and why, and carries no marker so a later run can still post", () => {
+test("unreadSection: says UNREAD and why", () => {
   const text = tc.unreadSection("docs/ci-targets.json");
   assert.match(text, /^### Calls and dollars per merged pull request\n\n\*\*UNREAD\*\*: `docs\/ci-targets\.json` is missing/);
   assert.match(text, /Nothing was measured\.$/);
-  assert.equal(text.includes(tc.MARKER), false);
-  assert.equal(tc.MARKER, "<!-- token-cost -->");
 });
 
 test("windowFor: --week= reads the week of that Monday from a start after 00:00Z Tuesday, and no flag reads as today (control: the flag moves it)", () => {
@@ -708,52 +706,96 @@ const EXEC_START = "ExecStart=/usr/bin/sh -c '";
 const EXECUTABLE = 0o755;
 
 /** The unit's ExecStart with systemd's escapes undone and its node call replaced by echo, so the shell prints the argument the unit would pass. */
-// ---- the week's CI-health comment is found past the first page of #928 (#5432) -----------------------
+// ---- the reading the board announces (A11-548) ------------------------------------------------------------
 
-const CI_ON = { repository: "a11ign/a11ign", issue: 928 };
-const CI_WEEK = "2026-10-05";
-const CI_HEADING = "## CI health, week of 2026-10-05";
-const COMMENTS_PAGE = 100; // the endpoint's per_page, as token-cost.ts asks for it
+/** A private LAN address, which the leak check refuses; spelled out at run time so this file holds none for the tree-wide leak scan to find. */
+const LAN_ADDRESS = ["192", "168", "1", "20"].join(".");
 
-/** A page reader over `comments`, COMMENTS_PAGE to a page as the endpoint returns them; `asked` keeps each path it was given. */
-function pagedReader(comments: { id: number, body: string }[]) {
-  const asked: string[] = [];
-  const readPage = (path: string) => {
-    asked.push(path);
-    const page = Number(new URL(path, "https://api.github.com/").searchParams.get("page"));
-    return comments.slice((page - 1) * COMMENTS_PAGE, page * COMMENTS_PAGE);
-  };
-  return { asked, readPage };
+/** The whole-window reading and the reading's inputs for `calls` over `merged` pull requests. */
+function readingInputs({ calls, merged, window = DAY }: { calls: ReturnType<typeof call>[]; merged: number; window?: Window }) {
+  const whole = tc.readWindow({ calls, noPull: calls, merged, prices: tc.PRICE_LIST });
+  return { whole, targets: TARGETS, prices: tc.PRICE_LIST, window, minimum: MIN_PULLS };
 }
-const fillerComments = (count: number, from = 1) => Array.from({ length: count }, (_, i) => ({ id: from + i, body: `ordinary comment ${from + i}` }));
 
-test("findCiHealthComment: the week's heading on the SECOND page is found, and its id is the one the PATCH names (#5432)", () => {
-  const heading = { id: 9001, body: `${CI_HEADING}\n\nthe table` };
-  const { asked, readPage } = pagedReader([...fillerComments(COMMENTS_PAGE), heading]);
-  const target = tc.findCiHealthComment(CI_ON, CI_WEEK, readPage);
-  assert.equal(target.id, 9001);
-  assert.equal(asked.length, 2, "a full first page is followed by the second, and the short second page stops the read");
-  assert.match(asked[1], /page=2/);
-  assert.match(asked[0], /since=2026-10-05T00:00:00\.000Z/);
+test("renderReadingText: plain text, one line per figure with the value, the target and the verdict, and no table", () => {
+  const cheap = call({ id: "a", tokens: { output: MILLION / 10 } }); // $1.00 over two merged pull requests
+  const text = tc.renderReadingText(readingInputs({ calls: [cheap], merged: 2 }));
+  assert.doesNotMatch(text, /\|/);
+  const lines = text.split("\n");
+  assert.equal(lines[0], "Window: 2026-10-01T00:00:00Z to 2026-10-02T00:00:00Z (UTC, end exclusive); list prices read 2026-10-05.");
+  assert.equal(lines[1], "Calls per merged pull request (all calls, both repositories): 0.5 (target at most 70) MET");
+  assert.equal(lines[2], "Dollars per merged pull request (all calls, both repositories; list price as reported): $0.50 (target under $2.50) MET");
+  assert.match(lines[3], /^Same dollars, cache writes at the 5-minute rate \(comparison, not the verdict\): \$0\.50 \(target under \$2\.50\) MET$/);
+  assert.equal(lines[4], "Counted over 1 calls and 2 merged pull requests, both repositories.");
+  assert.match(text, /Calls that belong to no merged pull request: 1 of 1 \(100\.0%\), \$1\.00 of \$1\.00\./);
 });
 
-test("findCiHealthComment: a heading on the first page is found without a second read (control: the page loop does not over-read)", () => {
-  const { asked, readPage } = pagedReader([{ id: 7, body: `${CI_HEADING}\n\nthe table` }, ...fillerComments(3)]);
-  assert.equal(tc.findCiHealthComment(CI_ON, CI_WEEK, readPage).id, 7);
-  assert.equal(asked.length, 1);
+test("renderReading: a reading of the contract's version 1, named token-cost, whose period is the window's first day and cadence a week", () => {
+  const reading = tc.renderReading(readingInputs({ calls: [call({ id: "a" })], merged: 2 }));
+  assert.equal(problemWithReading(reading), null);
+  assert.deepEqual({ schema: reading.schema, name: reading.name, title: reading.title, period: reading.period, cadenceDays: reading.cadenceDays },
+    { schema: 1, name: "token-cost", title: "Calls and dollars", period: "2026-10-01", cadenceDays: 7 });
+  assert.notEqual(problemWithReading({ ...reading, text: "| a | b |" }), null); // control: the fixture does refuse a table
 });
 
-test("findCiHealthComment: a heading on no page is refused, naming the issue (control: the same reader finds it when it is there)", () => {
-  const absent = pagedReader(fillerComments(COMMENTS_PAGE + 20));
-  assert.throws(() => tc.findCiHealthComment(CI_ON, CI_WEEK, absent.readPage), /is not on #928 yet/);
-  const present = pagedReader([...fillerComments(COMMENTS_PAGE + 20), { id: 5, body: CI_HEADING }]);
-  assert.equal(tc.findCiHealthComment(CI_ON, CI_WEEK, present.readPage).id, 5);
+test("renderReading: misses lists a figure only when its verdict is MISSED, and never an UNREAD one", () => {
+  const dear = call({ id: "a", tokens: { output: MILLION } }); // $10 a pull request over one, $5 over two
+  const missed = tc.renderReading(readingInputs({ calls: [dear], merged: 2 }));
+  assert.deepEqual(missed.misses, [{ id: "org dollarsPerMergedPullRequest", label: "Dollars", value: "$5.00", target: "under $2.50" }]);
+  assert.match(missed.text, /\(target under \$2\.50\) MISSED/);
+  const unread = tc.renderReading(readingInputs({ calls: [dear], merged: 1 })); // one merged pull request is under the minimum of two
+  assert.deepEqual(unread.misses, []);
+  assert.match(unread.text, /\(target under \$2\.50\) UNREAD/);
+  assert.match(unread.text, /UNREAD: 1 merged pull requests is under the 2 a rate needs\./);
+  const met = tc.renderReading(readingInputs({ calls: [call({ id: "a" })], merged: 2 }));
+  assert.deepEqual(met.misses, []); // control: a met week lists none
 });
 
-test("readComments: a page of exactly COMMENTS_PAGE reads on, and the first short page ends the read", () => {
-  const { asked, readPage } = pagedReader(fillerComments(COMMENTS_PAGE));
-  assert.equal(tc.readComments(CI_ON, CI_WEEK, readPage).length, COMMENTS_PAGE);
-  assert.equal(asked.length, 2, "page 2 is empty, so the read stops there");
+test("renderReading: calls over the target are a miss under their own id, beside the dollars", () => {
+  const many = Array.from({ length: 71 }, (_, i) => call({ id: `c${i}` }));
+  const reading = tc.renderReading(readingInputs({ calls: many, merged: 2 })); // 35.5 calls per pull request: MET
+  assert.deepEqual(reading.misses, []);
+  const over = tc.renderReading(readingInputs({ calls: Array.from({ length: 141 }, (_, i) => call({ id: `c${i}` })), merged: 2 })); // 70.5: over 70
+  assert.deepEqual(over.misses.map((miss) => miss.id), ["org callsPerMergedPullRequest"]);
+  assert.equal(problemWithReading(over), null);
+});
+
+test("handToBoard: the reading is handed to `agent-org reading:put` as a file, and the file is gone after", () => {
+  const reading = tc.renderReading(readingInputs({ calls: [call({ id: "a" })], merged: 2 }));
+  const seen: { file: string, body: unknown }[] = [];
+  const said = tc.handToBoard(reading, (file) => {
+    seen.push({ file, body: JSON.parse(readFileSync(file, "utf8")) });
+    return "reading token-cost 2026-10-01 queued for the board\n";
+  });
+  assert.equal(said, "reading token-cost 2026-10-01 queued for the board");
+  assert.equal(seen.length, 1);
+  assert.deepEqual(seen[0].body, reading);
+  assert.throws(() => readFileSync(seen[0].file, "utf8"), /ENOENT/);
+});
+
+test("handToBoard: a failing `reading:put` fails the run, naming the command and its words, and the file is still removed", () => {
+  const reading = tc.renderReading(readingInputs({ calls: [call({ id: "a" })], merged: 2 }));
+  let file = "";
+  assert.throws(() => tc.handToBoard(reading, (path) => {
+    file = path;
+    throw new Error("reading:put: name must be lower-case words");
+  }), /`agent-org reading:put` failed, so the board has not been handed this week: reading:put: name must be lower-case words/);
+  assert.throws(() => readFileSync(file, "utf8"), /ENOENT/);
+});
+
+test("handToBoard: a reading whose text carries a leak is refused before the command runs (control: a clean one runs it)", () => {
+  const reading = tc.renderReading(readingInputs({ calls: [call({ id: "a" })], merged: 2 }));
+  let ran = 0;
+  assert.throws(() => tc.handToBoard({ ...reading, text: `the worker is at ${LAN_ADDRESS}` }, () => { ran += 1; return ""; }));
+  assert.equal(ran, 0);
+  tc.handToBoard(reading, () => { ran += 1; return ""; });
+  assert.equal(ran, 1);
+});
+
+test("token-cost.ts no longer reads or edits a GitHub issue comment: no #928, no comment reader, no PATCH", () => {
+  const source = readFileSync(join(import.meta.dirname, "../../../scripts/token-cost.ts"), "utf8");
+  for (const gone of ["reportOn", "readComments", "findCiHealthComment", "appendToCiHealthComment", "PATCH", "issues/comments"]) assert.equal(source.includes(gone), false, gone);
+  assert.match(source, /"reading:put"/);
 });
 
 function unitArgument(): string {
