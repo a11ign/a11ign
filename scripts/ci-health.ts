@@ -1,10 +1,16 @@
 #!/usr/bin/env node
 // @ts-check
-// command: read CI health per repository against docs/ci-targets.json and, with --post, comment the table on #928
+// command: read CI health per repository against docs/ci-targets.json and, with --reading=<path>, write the board's weekly reading of it
 //
 // A TARGET NOBODY RE-READS IS DECORATION (chairman, 2026-10-03, #928, row #3212). The first reading was taken once, by
 // hand; this makes the reading a schedule's work and puts the target beside the number. `.github/workflows/ci-health.yml`
 // runs it weekly with the Actions job's own token, so the org's API pool is untouched.
+//
+// THE TABLE REACHES THE CHAIRMAN THROUGH THE BOARD, NOT THROUGH A GITHUB ISSUE (A11-548). #928 has been closed since 2026-09-12 and the
+// chairman reads no GitHub issue, so a comment there reached nobody. `--reading=<path>` writes the week as a READING (version 1 of the
+// contract in agent-org's `src/ticket-mode/readings/reading.ts`: name, period, cadenceDays, plain text, and the targets MISSED); the
+// workflow publishes it as the `board-reading` artifact, and the agent-org board announces its text to the announcements channel once a
+// week and raises a needs-attention item for a target missed two weeks running. Nothing here holds a chat token or posts anywhere.
 //
 // EVERY DEFINITION IS A PURE FUNCTION OVER A RUN LIST, so the test needs no network and a later reader gets the same
 // number from the same runs. `main` only reads GitHub, hands the runs on, and posts what comes back.
@@ -18,12 +24,10 @@
 // a11ign's `ci.yml` is about 1,800. So the window is read one UTC day at a time, and a day that reports more than the
 // cap is REFUSED rather than read short: a truncated list is a plausible number that is wrong.
 import { execFileSync } from "node:child_process";
-import { readFileSync, mkdtempSync, rmSync, writeFileSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync, realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { refuseUnknownFlags } from "@a11ign/screenreader-fleet/cli-flags";
-import { readComments } from "./token-cost.ts";
 import { toolExport } from "./agent-org-newest-tag.ts";
 const { assertNoLeakInArgv, leakRefusalReason } = await toolExport("leak-patterns");
 
@@ -45,7 +49,7 @@ export const JOBS_NOT_READ = "(its jobs could not be read)";
 
 export type Run = { id: number, event: string, conclusion: string | null, head_sha: string, head_branch: string, created_at: string, head_repository?: { full_name?: string } | null };
 export type Target = { label: string, unit: "ratio" | "count" | "dollars", atLeast?: number, atMost?: number, below?: number, readBy?: string };
-export type Targets = { workflow: string, reportOn: { repository: string, issue: number }, repositories: string[], minimumPullRequests: number, targets: Record<string, Target> };
+export type Targets = { workflow: string, repositories: string[], minimumPullRequests: number, targets: Record<string, Target> };
 export type Verdict = "MET" | "MISSED" | "UNREAD";
 
 // ---- the definitions: pure functions over a run list ---------------------------------------------------
@@ -181,20 +185,20 @@ export function targetsFrom(parsed: unknown): Targets {
 
 // ---- one repository's reading --------------------------------------------------------------------------
 
-export type Row = { measure: string, target: string, reading: string, count: string, verdict: Verdict };
+export type Row = { key: string, measure: string, target: string, reading: string, count: string, verdict: Verdict };
 
-/** @param {Target} target @param {number | null} value @param {boolean} enough @param {string} count @returns {Row} */
-function rowOf(target: Target, value: number | null, enough: boolean, count: string): Row {
+/** @param {{ key: string, target: Target, value: number | null, enough: boolean, count: string }} input @returns {Row} */
+function rowOf({ key, target, value, enough, count }: { key: string; target: Target; value: number | null; enough: boolean; count: string; }): Row {
   return {
-    measure: target.label, target: targetText(target),
+    key, measure: target.label, target: targetText(target),
     reading: value === null ? "no reading" : formatValue(value, target.unit),
     count, verdict: verdictOf({ value, target, enough }),
   };
 }
 
 /** The two targets another row measures, printed rather than left out so the table is the whole target set. @param {Target} target @returns {Row} */
-const notReadHere = (target: Target): Row => ({
-  measure: target.label, target: targetText(target), reading: "not read here",
+const notReadHere = (key: string, target: Target): Row => ({
+  key, measure: target.label, target: targetText(target), reading: "not read here",
   count: `read by ${target.readBy ?? "another row"}`, verdict: "UNREAD",
 });
 
@@ -210,13 +214,14 @@ export function readRepository({ repository, runs, failedRuns, targets }: { repo
   const enoughPullRequests = per.pullRequests >= targets.minimumPullRequests;
   const enoughQueueRuns = queue.completed >= targets.minimumPullRequests;
   const rows = [
-    rowOf(t.firstRunPassRate, first.rate, enoughPullRequests,
-      `${first.passed} of ${first.counted} pull requests with a completed run passed first (${per.pullRequests} pull requests in the window)`),
-    rowOf(t.mergeQueueFailureRate, queue.rate, enoughQueueRuns, `${queue.failed} of ${queue.completed} completed merge_group runs failed`),
-    rowOf(t.ciRunsPerPullRequest, per.perPullRequest, enoughPullRequests,
-      `${per.runs} pull_request runs over ${per.pullRequests} pull requests (${per.cancelled} cancelled, ${per.failed} failed)`),
-    notReadHere(t.callsPerMergedPullRequest),
-    notReadHere(t.dollarsPerMergedPullRequest),
+    rowOf({ key: "firstRunPassRate", target: t.firstRunPassRate, value: first.rate, enough: enoughPullRequests,
+      count: `${first.passed} of ${first.counted} pull requests with a completed run passed first (${per.pullRequests} pull requests in the window)` }),
+    rowOf({ key: "mergeQueueFailureRate", target: t.mergeQueueFailureRate, value: queue.rate, enough: enoughQueueRuns,
+      count: `${queue.failed} of ${queue.completed} completed merge_group runs failed` }),
+    rowOf({ key: "ciRunsPerPullRequest", target: t.ciRunsPerPullRequest, value: per.perPullRequest, enough: enoughPullRequests,
+      count: `${per.runs} pull_request runs over ${per.pullRequests} pull requests (${per.cancelled} cancelled, ${per.failed} failed)` }),
+    notReadHere("callsPerMergedPullRequest", t.callsPerMergedPullRequest),
+    notReadHere("dollarsPerMergedPullRequest", t.dollarsPerMergedPullRequest),
   ];
   const ofEvent = (/** @type {string} */ event: string) => failedJobBreakdown(failedRuns.filter((run) => run.event === event));
   return { repository, rows, per, queueCompleted: queue.completed, minimum: targets.minimumPullRequests,
@@ -274,6 +279,68 @@ export function renderComment({ date, window, commit, rateLimit, readings }: {
   ].join("\n");
 }
 
+// ---- the reading the board announces ---------------------------------------------------------------------
+
+/** The reading's name, title and cadence: the board keys its announcement and its run of misses by the name, and heads the message `<title>, week of <period>`. */
+export const READING_NAME = "ci-health";
+export const READING_TITLE = "CI health";
+export const READING_CADENCE_DAYS = WINDOW_DAYS;
+const READING_SCHEMA = 1;
+
+/** What a reading is made of, besides the fields every reading shares. */
+export type ReadingBody = { name: string, title: string, period: string, cadenceDays: number, text: string, misses: { id: string, label: string, value: string, target: string }[] };
+
+/** THE ONE PLACE A READING IS ASSEMBLED, for this script and for `token-cost.ts`: version 1 of the contract, whose `schema` is not the caller's to say. @param {ReadingBody} body */
+export const readingOf = (body: ReadingBody) => ({ schema: READING_SCHEMA, ...body });
+
+/**
+ * A reading as the text that leaves this repository, after the leak check the old comment's body had: it is an artifact the board reads, or a file `agent-org reading:put` copies.
+ * @param {unknown} reading @returns {string}
+ */
+export function readingJson(reading: unknown): string {
+  const text = `${JSON.stringify(reading, null, 2)}\n`;
+  const leak = leakRefusalReason(text);
+  if (leak) throw new Error(leak);
+  return text;
+}
+
+/** One target's line of the reading: the label, the value, the target and the verdict, which a chat shows as it is (no table). @param {Row} row */
+const readingLine = (row: Row) => `${row.measure}: ${row.reading} (target ${row.target}) ${row.verdict}`;
+
+/**
+ * THE READING'S TEXT: plain text, one line per repository per target, then the window and the commit. A chat shows a markdown table's pipes as
+ * pipes, so `renderComment`'s table is not sent; the board adds the title and the closing line, so neither is written here.
+ * @param {{ window: { since: string, until: string }, commit: string, readings: ReturnType<typeof readRepository>[] }} input
+ */
+export function renderReadingText({ window, commit, readings }: { window: { since: string; until: string; }; commit: string; readings: ReturnType<typeof readRepository>[]; }) {
+  return [
+    `Runs of ci.yml created from ${window.since} to ${window.until} (UTC, end exclusive), read by scripts/ci-health.ts at ${commit}.`,
+    ...readings.flatMap((reading) => ["", reading.repository, ...reading.rows.map(readingLine)]),
+  ].join("\n");
+}
+
+/**
+ * The targets MISSED in this reading, and only those: an UNREAD target (too little behind it, or read by another row) is not a miss, and must not
+ * start or continue a run of two. `id` names the target for good, so the board finds the same target in two weeks.
+ * @param {ReturnType<typeof readRepository>[]} readings
+ */
+export function missesOf(readings: ReturnType<typeof readRepository>[]) {
+  return readings.flatMap((reading) => reading.rows.filter((row) => row.verdict === "MISSED").map((row) => ({
+    id: `${reading.repository} ${row.key}`, label: `${reading.repository}: ${row.measure}`, value: row.reading, target: row.target,
+  })));
+}
+
+/**
+ * THE READING, version 1 of agent-org's contract: the period is the window's first UTC day, so a second slot of the same Monday is the same period and the board announces it once.
+ * @param {{ date: string, window: { since: string, until: string }, commit: string, readings: ReturnType<typeof readRepository>[] }} input
+ */
+export function renderReading({ date, window, commit, readings }: { date: string; window: { since: string; until: string; }; commit: string; readings: ReturnType<typeof readRepository>[]; }) {
+  return readingOf({
+    name: READING_NAME, title: READING_TITLE, period: date, cadenceDays: READING_CADENCE_DAYS,
+    text: renderReadingText({ window, commit, readings }), misses: missesOf(readings),
+  });
+}
+
 // ---- the window ----------------------------------------------------------------------------------------
 
 /** @param {Date} date @returns {string} `YYYY-MM-DD` */
@@ -305,9 +372,6 @@ export function daySlices({ since, until }: { since: string; until: string; }): 
 export const inWindow = (runs: Run[], { since, until }: { since: string; until: string; }) =>
   runs.filter((run) => run.created_at >= since && run.created_at < until);
 
-/** Already posted when a comment under this week's heading exists, so a dispatch re-run posts nothing. @param {string[]} commentBodies @param {string} heading */
-export const alreadyPosted = (commentBodies: string[], heading: string) => commentBodies.some((body) => body.startsWith(heading));
-
 /** The fields of a GitHub API body this script reads: the workflow-runs list and a run's jobs. */
 export type ApiBody = { total_count: number, workflow_runs: Run[], jobs: { conclusion: string | null, name: string }[] };
 
@@ -319,7 +383,7 @@ export function parseInclude(text: string): { headers: Map<string, string>; body
   return { headers, body: JSON.parse(text.slice(split).trim() || "null") };
 }
 
-// ---- reading GitHub and posting ------------------------------------------------------------------------
+// ---- reading GitHub and writing the reading ------------------------------------------------------------
 
 /** @type {string} the last rate-limit header any call saw: the lowest remaining, since each call can only lower it */
 let rateLimitSeen: string = "no call made";
@@ -377,18 +441,11 @@ function readOne(repository: string, targets: Targets, window: { since: string; 
 /** The commit this script ran at: the run's own. A local run has none and says so, rather than guessing from a checkout. */
 const scriptCommit = () => process.env.GITHUB_SHA?.slice(0, SHORT_SHA) ?? "unknown (GITHUB_SHA unset, a local run)";
 
-/** @param {string} body @param {{ repository: string, issue: number }} on */
-function post(body: string, on: { repository: string; issue: number; }) {
-  const leak = leakRefusalReason(body); // `--body-file` is a FILE, which `assertNoLeakInArgv` cannot see, so the text is checked here
-  if (leak) throw new Error(leak);
-  const dir = mkdtempSync(join(tmpdir(), "ci-health-"));
-  try {
-    const file = join(dir, "comment.md");
-    writeFileSync(file, body);
-    gh(["issue", "comment", String(on.issue), "--repo", on.repository, "--body-file", file]);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+/** Write the reading to `file`, its folder made. @param {unknown} reading @param {string} file */
+export function writeReading(reading: unknown, file: string) {
+  const text = readingJson(reading);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text);
 }
 
 /** @param {string} flag @returns {string | undefined} `--flag=value` from argv */
@@ -401,27 +458,18 @@ function windowFromArgv(): { since: string; until: string; } {
   return { since: since ? `${since}T00:00:00Z` : week.since, until: flagValue("--until") ?? week.until };
 }
 
-/** Already posted when this week's heading is on #928, read through every page of its comments (`readComments`, #5441 and #5432). @param {{ repository: string, issue: number }} on @param {string} date @param {(path: string) => { id: number, body: string }[]} [readPage] */
-export function alreadyPostedOn(on: { repository: string; issue: number; }, date: string, readPage?: (path: string) => { id: number, body: string }[]) {
-  return alreadyPosted(readComments(on, date, readPage).map((c) => c.body), commentHeading({ date }));
-}
-
 function main() {
-  refuseUnknownFlags(["--since=", "--until=", "--post"], { entry: import.meta.url, command: "node scripts/ci-health.ts" });
+  refuseUnknownFlags(["--since=", "--until=", "--reading="], { entry: import.meta.url, command: "node scripts/ci-health.ts" });
   const targets = targetsFrom(JSON.parse(readFileSync(TARGETS_FILE, "utf8")));
   const window = windowFromArgv();
   const readings = targets.repositories.map((repository) => readOne(repository, targets, window));
   const date = window.since.slice(0, "YYYY-MM-DD".length);
-  const comment = renderComment({ date, window, commit: scriptCommit(), rateLimit: rateLimitSeen, readings });
-  process.stdout.write(`${comment}\n`);
-  if (!process.argv.includes("--post")) return;
-  const { repository, issue } = targets.reportOn;
-  if (alreadyPostedOn(targets.reportOn, date)) {
-    process.stdout.write(`ci-health: "${commentHeading({ date })}" is already on #${issue}; posting nothing.\n`);
-    return;
-  }
-  post(comment, targets.reportOn);
-  process.stdout.write(`ci-health: posted on ${repository}#${issue}.\n`);
+  const commit = scriptCommit();
+  process.stdout.write(`${renderComment({ date, window, commit, rateLimit: rateLimitSeen, readings })}\n`);
+  const file = flagValue("--reading");
+  if (file === undefined) return;
+  writeReading(renderReading({ date, window, commit, readings }), file);
+  process.stdout.write(`ci-health: wrote the reading for the week of ${date} to ${file}.\n`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {

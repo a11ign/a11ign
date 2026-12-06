@@ -1,4 +1,4 @@
-// no-token: Target -- every test passes injected runs, failed runs, comment lists, page readers and targets; the one file it reads is the committed docs/ci-targets.json. The `gh` and `ghGet` callers are never reached: the default page readers (ci-health.ts's and token-cost.ts's `readComments` default) and `main` are only defined, not run, by these imports. Nothing reaches GitHub.
+// no-token: Target -- every test passes injected runs, failed runs and targets; the files it reads are the committed docs/ci-targets.json and .github/workflows/ci-health.yml, and the one it writes is a reading in a temp folder. The `gh` and `ghGet` callers are never reached: `main` is only defined, not run, by these imports. Nothing reaches GitHub.
 /**
  * `scripts/ci-health.ts` reads CI health per repository against `docs/ci-targets.json`. Its definitions are pure functions over a run list, so
  * this pins them without a network or a clock (every date is passed in).
@@ -15,13 +15,16 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { problemWithReading } from "./reading-contract-fixture.ts";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import type { Target, Targets } from "../../../scripts/ci-health.ts";
 const ci = await import("../../../scripts/ci-health.ts");
 
 const MINIMUM = 2;
-const FULL_PAGE = 100; // the comments endpoint returns this many at most, so a full page means "read the next"
 const RATIO_TARGET: Target = { label: "Pass", unit: "ratio", atLeast: 0.8 };
 const COUNT_TARGET: Target = { label: "Runs", unit: "count", atMost: 2 };
 const DOLLAR_TARGET: Target = { label: "Cost", unit: "dollars", below: 2.5 };
@@ -35,7 +38,6 @@ function run({ id, event = "pull_request", conclusion = "success", branch = "fea
 
 const TARGETS: Targets = {
   workflow: "ci.yml",
-  reportOn: { repository: "a11ign/a11ign", issue: 928 },
   repositories: ["a11ign/a11ign"],
   minimumPullRequests: MINIMUM,
   targets: {
@@ -215,14 +217,14 @@ test("readRepository: builds all five rows, the two other rows' targets printed 
   const reading = ci.readRepository({ repository: "a11ign/a11ign", runs, failedRuns, targets: TARGETS });
   assert.equal(reading.rows.length, 5);
   assert.deepEqual(reading.rows[0], {
-    measure: "Pass", target: "at least 80.0%", reading: "50.0%",
+    key: "firstRunPassRate", measure: "Pass", target: "at least 80.0%", reading: "50.0%",
     count: "1 of 2 pull requests with a completed run passed first (2 pull requests in the window)", verdict: "MISSED",
   });
   assert.equal(reading.rows[1].reading, "0.0%");
   assert.equal(reading.rows[1].verdict, "UNREAD"); // one queue run is under the minimum of two
   assert.equal(reading.rows[2].reading, "1.5");
   assert.equal(reading.rows[2].verdict, "MET");
-  assert.deepEqual(reading.rows[3], { measure: "Calls", target: "at most 70", reading: "not read here", count: "read by the token row", verdict: "UNREAD" });
+  assert.deepEqual(reading.rows[3], { key: "callsPerMergedPullRequest", measure: "Calls", target: "at most 70", reading: "not read here", count: "read by the token row", verdict: "UNREAD" });
   assert.equal(reading.rows[4].count, "read by another row"); // this target carries no readBy
   assert.equal(reading.per.pullRequests, 2);
   assert.equal(reading.queueCompleted, 1);
@@ -244,12 +246,8 @@ test("readRepository: a notReadHere target without readBy falls back to another 
   assert.equal(reading.rows[3].count, "read by another row");
 });
 
-test("commentHeading and alreadyPosted: a re-run of the same week finds its own heading", () => {
-  const heading = ci.commentHeading({ date: "2026-09-30" });
-  assert.equal(heading, "## CI health, week of 2026-09-30");
-  assert.equal(ci.alreadyPosted([`unrelated`, `${heading}\n\nbody`], heading), true);
-  assert.equal(ci.alreadyPosted(["unrelated", `text ${heading}`], heading), false); // must START with it
-  assert.equal(ci.alreadyPosted([], heading), false);
+test("commentHeading: the week's heading, which the job summary opens with", () => {
+  assert.equal(ci.commentHeading({ date: "2026-09-30" }), "## CI health, week of 2026-09-30");
 });
 
 test("renderComment: names the window, commit and rate limit, then each repository's table and breakdowns", () => {
@@ -340,28 +338,158 @@ test("parseInclude: a body that is not JSON throws rather than guessing", () => 
   assert.throws(() => ci.parseInclude("HTTP/2 200\nx-a: b\n\nnot json"), SyntaxError);
 });
 
-test("alreadyPostedOn: the week's heading on page 2 is found, and the read follows the week's Monday (#5441)", () => {
-  const date = "2026-10-05";
-  const heading = ci.commentHeading({ date });
-  const filler = (n: number) => Array.from({ length: n }, (_, i) => ({ id: i, body: `unrelated ${i}` }));
-  const pages = [filler(FULL_PAGE), [{ id: 900, body: `${heading}\n\nbody` }, ...filler(FULL_PAGE - 1)], []];
-  const paths: string[] = [];
-  const readPage = (path: string) => {
-    paths.push(path);
-    return pages[Number(new URLSearchParams(path.split("?")[1]).get("page")) - 1] ?? [];
-  };
-  assert.equal(ci.alreadyPostedOn({ repository: "a11ign/a11ign", issue: 928 }, date, readPage), true);
-  assert.equal(ci.alreadyPosted(pages[0].map((c) => c.body), heading), false); // the first page alone is the old, wrong read
-  assert.deepEqual(paths.map((p) => new URLSearchParams(p.split("?")[1]).get("page")), ["1", "2", "3"]);
-  assert.ok(paths.every((p) => p.endsWith("&since=2026-10-05T00:00:00.000Z")));
+// ---- the reading the board announces (A11-548) -------------------------------------------------------------
+
+/** A private LAN address, which the leak check refuses; spelled out at run time so this file holds none for the tree-wide leak scan to find. */
+const LAN_ADDRESS = ["192", "168", "1", "20"].join(".");
+const WEEK = { since: "2026-09-30T00:00:00Z", until: "2026-10-07T00:00:00Z" };
+
+/** A reading of one repository in which the first-run pass rate is MISSED (1 of 2), the queue UNREAD (no queue runs) and the runs per pull request MET (1). */
+function missedReading() {
+  return ci.readRepository({ repository: "a11ign/a11ign", runs: [run({ id: 1, branch: "a", conclusion: "failure" }), run({ id: 2, branch: "b" })], failedRuns: [], targets: TARGETS });
+}
+
+test("renderReadingText: one line per repository per target, the value, the target and the verdict, and no table", () => {
+  const text = ci.renderReadingText({ window: WEEK, commit: "abc123", readings: [missedReading()] });
+  const lines = text.split("\n");
+  assert.equal(lines[0], "Runs of ci.yml created from 2026-09-30T00:00:00Z to 2026-10-07T00:00:00Z (UTC, end exclusive), read by scripts/ci-health.ts at abc123.");
+  assert.equal(lines[2], "a11ign/a11ign");
+  assert.deepEqual(lines.slice(3), [
+    "Pass: 50.0% (target at least 80.0%) MISSED",
+    "Queue failure: no reading (target under 5.0%) UNREAD",
+    "Runs: 1 (target at most 2) MET",
+    "Calls: not read here (target at most 70) UNREAD",
+    "Cost: not read here (target under $2.50) UNREAD",
+  ]);
+  assert.doesNotMatch(text, /\|/);
 });
 
-test("alreadyPostedOn: a short first page ends the read, with no second request, and a week with no heading is not posted", () => {
-  const paths: string[] = [];
-  const posted = ci.alreadyPostedOn({ repository: "a11ign/a11ign", issue: 928 }, "2026-10-05", (path) => {
-    paths.push(path);
-    return [{ id: 1, body: "only" }];
-  });
-  assert.equal(posted, false);
-  assert.equal(paths.length, 1);
+test("renderReadingText: two repositories are two blocks, so a target is read per repository", () => {
+  const text = ci.renderReadingText({ window: WEEK, commit: "c", readings: [missedReading(), { ...missedReading(), repository: "a11ign/agent-org" }] });
+  assert.equal(text.split("\n").filter((line) => line.startsWith("Pass: ")).length, 2);
+  assert.match(text, /\na11ign\/agent-org\n/);
+});
+
+test("missesOf: only MISSED targets, by repository and target key; UNREAD and not-read-here targets are no miss", () => {
+  assert.deepEqual(ci.missesOf([missedReading()]), [
+    { id: "a11ign/a11ign firstRunPassRate", label: "a11ign/a11ign: Pass", value: "50.0%", target: "at least 80.0%" },
+  ]);
+  const met = ci.readRepository({ repository: "r", runs: [run({ id: 1, branch: "a" }), run({ id: 2, branch: "b" })], failedRuns: [], targets: TARGETS });
+  assert.deepEqual(ci.missesOf([met]), []); // control: a met week lists none
+  const nothing = ci.readRepository({ repository: "r", runs: [], failedRuns: [], targets: TARGETS });
+  assert.deepEqual(ci.missesOf([nothing]), []); // an empty week is UNREAD, never MISSED
+});
+
+test("renderReading: a reading of the contract's version 1, named ci-health, whose period is the window's first day and whose cadence is a week", () => {
+  const reading = ci.renderReading({ date: "2026-09-30", window: WEEK, commit: "abc", readings: [missedReading()] });
+  assert.equal(problemWithReading(reading), null);
+  assert.deepEqual({ schema: reading.schema, name: reading.name, title: reading.title, period: reading.period, cadenceDays: reading.cadenceDays },
+    { schema: 1, name: "ci-health", title: "CI health", period: "2026-09-30", cadenceDays: 7 });
+  assert.equal(reading.misses.length, 1);
+  assert.notEqual(problemWithReading({ ...reading, text: "| a | b |" }), null); // control: the fixture does refuse a table
+  assert.notEqual(problemWithReading({ ...reading, misses: [...reading.misses, ...reading.misses] }), null); // and a repeated id
+});
+
+test("renderReading: the text stays under the contract's limit with every target of two repositories read", () => {
+  const readings = ["a11ign/a11ign", "a11ign/agent-org"].map((repository) => ({ ...missedReading(), repository }));
+  assert.equal(problemWithReading(ci.renderReading({ date: "2026-09-30", window: WEEK, commit: "abc", readings })), null);
+});
+
+test("writeReading: writes the JSON, its folder made, and refuses a reading whose text carries a leak (control: a clean one is written)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ci-health-reading-"));
+  try {
+    const reading = ci.renderReading({ date: "2026-09-30", window: WEEK, commit: "abc", readings: [missedReading()] });
+    const file = join(dir, "nested", "reading.json");
+    ci.writeReading(reading, file);
+    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), reading);
+    assert.throws(() => ci.writeReading({ ...reading, text: `the worker is at ${LAN_ADDRESS}` }, join(dir, "leak.json")));
+    assert.throws(() => readFileSync(join(dir, "leak.json"), "utf8"), /ENOENT/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---- nothing posts to #928 any more (A11-548) --------------------------------------------------------------
+
+const WORKFLOW = readFileSync(join(import.meta.dirname, "../../../.github/workflows/ci-health.yml"), "utf8");
+
+test("docs/ci-targets.json names no issue to report on", () => {
+  const committed = JSON.parse(readFileSync(ci.TARGETS_FILE, "utf8"));
+  assert.equal("reportOn" in committed, false);
+  assert.ok(Object.keys(committed.targets).length > 0); // control: the file is read and still holds the targets
+});
+
+test("ci-health.yml uploads the board-reading artifact, holds no issues: write, and passes no --post", () => {
+  assert.match(WORKFLOW, /^\s+uses: actions\/upload-artifact@v\d+\s*\n\s+with:\s*\n\s+name: board-reading$/m);
+  assert.match(WORKFLOW, /^\s+retention-days: 35$/m);
+  assert.match(WORKFLOW, /^\s+if-no-files-found: error$/m);
+  assert.match(WORKFLOW, /^permissions:\n\s+contents: read\b/m);
+  assert.doesNotMatch(WORKFLOW, /issues:\s*write/);
+  assert.doesNotMatch(WORKFLOW, /--post/);
+  assert.match(WORKFLOW, /node scripts\/ci-health\.ts --reading="\$RUNNER_TEMP\/reading\/reading\.json"/);
+});
+
+test("ci-health.yml uploads the folder the script writes the reading into, and runs the read under pipefail so a failed read fails the job", () => {
+  assert.match(WORKFLOW, /path: \$\{\{ runner\.temp \}\}\/reading\s*$/m); // the same folder as `$RUNNER_TEMP/reading/reading.json`
+  assert.match(WORKFLOW, /shell: bash\n\s+run: node scripts\/ci-health\.ts .*\| tee -a "\$GITHUB_STEP_SUMMARY"/);
+});
+
+// ---- the script end to end, over a `gh` that reads an empty week (A11-548) ----------------------------------
+
+const EXECUTABLE = 0o755;
+const SCRIPT = join(import.meta.dirname, "../../../scripts/ci-health.ts");
+
+/** A `gh` on PATH that answers every `gh api -i <path>` with an empty page of runs, so `main` reads no GitHub and no run. */
+function fakeGh(dir: string) {
+  writeFileSync(join(dir, "gh"), `#!/bin/sh
+printf 'HTTP/2 200\\r\\nx-ratelimit-remaining: 4999\\r\\nx-ratelimit-limit: 5000\\r\\nx-ratelimit-resource: core\\r\\n\\r\\n{"total_count":0,"workflow_runs":[],"jobs":[]}'
+`);
+  chmodSync(join(dir, "gh"), EXECUTABLE);
+}
+
+function runScript(dir: string, args: string[]) {
+  return spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } });
+}
+
+test("ci-health.ts --reading=<path> writes the week's reading, its folder made, and still prints the table", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "ci-health-main-"));
+  try {
+    fakeGh(dir);
+    const file = join(dir, "out", "reading", "reading.json");
+    const out = runScript(dir, ["--since=2026-09-30", "--until=2026-10-07T00:00:00Z", `--reading=${file}`]);
+    assert.equal(out.status, 0, out.stderr);
+    assert.match(out.stdout, /^## CI health, week of 2026-09-30\n/);
+    assert.match(out.stdout, new RegExp(`ci-health: wrote the reading for the week of 2026-09-30 to ${file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\.`));
+    const reading = JSON.parse(readFileSync(file, "utf8"));
+    assert.equal(problemWithReading(reading), null);
+    assert.deepEqual({ name: reading.name, period: reading.period, cadenceDays: reading.cadenceDays, misses: reading.misses }, { name: "ci-health", period: "2026-09-30", cadenceDays: 7, misses: [] });
+    assert.match(reading.text, /^Runs of ci\.yml created from 2026-09-30T00:00:00Z to 2026-10-07T00:00:00Z \(UTC, end exclusive\), read by scripts\/ci-health\.ts at /);
+    assert.match(reading.text, /\na11ign\/a11ign\nFirst-run pass rate: no reading \(target at least 80\.0%\) UNREAD\n/); // an empty week is UNREAD, and so no miss
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("ci-health.ts without --reading writes no file and posts nothing, and --post is refused as an unknown flag (control: the same read with --reading writes)", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "ci-health-main-"));
+  try {
+    fakeGh(dir);
+    const window = ["--since=2026-09-30", "--until=2026-10-07T00:00:00Z"];
+    const plain = runScript(dir, window);
+    assert.equal(plain.status, 0, plain.stderr);
+    assert.doesNotMatch(plain.stdout, /ci-health: wrote the reading/);
+    const post = runScript(dir, [...window, "--post"]);
+    assert.notEqual(post.status, 0);
+    assert.match(post.stderr, /--post/);
+    const file = join(dir, "reading.json");
+    assert.equal(runScript(dir, [...window, `--reading=${file}`]).status, 0);
+    assert.equal(existsSync(file), true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("rows carry the key of the target they read, which the board finds the same miss by in two weeks", () => {
+  const reading = ci.readRepository({ repository: "r", runs: [], failedRuns: [], targets: TARGETS });
+  assert.deepEqual(reading.rows.map((row) => row.key), ["firstRunPassRate", "mergeQueueFailureRate", "ciRunsPerPullRequest", "callsPerMergedPullRequest", "dollarsPerMergedPullRequest"]);
 });

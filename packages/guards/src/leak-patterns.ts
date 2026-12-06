@@ -205,7 +205,7 @@ export const TRACKER_WRITERS: Readonly<string[]> = Object.freeze([
   "npm-token-liveness.ts",
   // #3183: the weekly outsider review files a row and comments on last week's; both bodies are checked before they leave.
   "weekly-review.ts",
-  // #3212: the weekly CI-health reading comments its table on #928; the body is checked before it leaves.
+  // #3212: the weekly CI-health reading is written for the board (A11-548: no longer a comment on #928); the text is checked before it leaves.
   "ci-health.ts",
   // #3184: the outsider verdict job files a `regression` row; its body is checked before it leaves. In a subdirectory, so the name
   // carries it (the walk prefixes `scripts/`).

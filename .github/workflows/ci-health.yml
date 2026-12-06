@@ -1,21 +1,26 @@
 name: CI health
 
-# THE CHAIRMAN'S CI TARGETS, READ WEEKLY AND POSTED ON #928 (chairman's direction 2026-10-03; row #3212). A target nobody
-# re-reads is decoration, so a schedule re-reads it. `scripts/ci-health.ts` says what each figure means and
-# `docs/ci-targets.json` holds the targets as data; this file only runs the one and hands it the token.
+# THE CHAIRMAN'S CI TARGETS, READ WEEKLY AND PUBLISHED FOR THE BOARD (chairman's direction 2026-10-03; row #3212; A11-548). A target
+# nobody re-reads is decoration, so a schedule re-reads it. `scripts/ci-health.ts` says what each figure means and
+# `docs/ci-targets.json` holds the targets as data; this file only runs the one, hands it the token and uploads what it wrote.
+#
+# THE TABLE NO LONGER GOES TO A GITHUB ISSUE (A11-548). #928 was closed on 2026-09-12 and the chairman reads no issue, so a comment there
+# reached nobody. The job writes the week as a READING and uploads it as the `board-reading` artifact; the agent-org board reads that
+# artifact, announces its text to the chairman's announcements channel once a week, and raises a needs-attention item for a target missed
+# two weeks running. The chat token lives on the agents host and is never given to Actions (`docs/messaging.md` in agent-org).
 #
 # THE ACTIONS JOB'S OWN TOKEN, so the org's API pool is untouched (both repositories are public; nothing broader is
 # needed to read their runs). `schedule` AND `workflow_dispatch` ONLY: no `pull_request`, so nothing in this file can be
-# tripped by a change, and a dispatch is idempotent (a second run of the same week posts nothing and says so).
+# tripped by a change, and a dispatch is idempotent (a second run on the same UTC day writes the same period, which the board announces once; a dispatch on another day reads another week and so is another period).
 on:
   schedule:
     # Monday, OFF THE HOUR (#965: the :00 starts were ~5 h late four days running), after weekly-review's 06:17.
     #
     # THREE SLOTS, because GitHub drops or delays scheduled starts here and a weekly cron with one slot has no second
-    # chance: the week of 2026-09-28 produced no run at all (#3678). The script is idempotent per week (a later slot finds
-    # the heading on #928 and posts nothing), and `concurrency` below serializes them. EVERY SLOT STAYS ON MONDAY:
-    # `weeklyWindow` reads the window from the run's own UTC day, so a slot on another day would read another window and post
-    # under another heading. They are spread across the day, the last at 16:43, so a start up to ~7 h late (the lateness
+    # chance: the week of 2026-09-28 produced no run at all (#3678). The reading is idempotent per week (a later slot writes
+    # the same period, and the board announces a period once), and `concurrency` below serializes them. EVERY SLOT STAYS ON MONDAY:
+    # `weeklyWindow` reads the window from the run's own UTC day, so a slot on another day would read another window and
+    # publish another period. They are spread across the day, the last at 16:43, so a start up to ~7 h late (the lateness
     # measured in #965 and #3678) still lands before Tuesday's midnight. `ci-health.test.ts` pins all of it.
     - cron: "43 6 * * 1"
     - cron: "43 11 * * 1"
@@ -23,10 +28,10 @@ on:
   workflow_dispatch:
 
 permissions:
-  issues: write           # the one comment on #928. Nothing broader: the runs are read from public repositories.
+  contents: read          # the checkout. Nothing broader: the runs are read from public repositories, and the reading is an artifact.
 
 concurrency:
-  # Two runs of the same week would race the already-posted check; the second waits and then posts nothing.
+  # Two runs of the same week upload the same period; they run one after the other, and the board announces it once.
   group: ci-health
   cancel-in-progress: false
 
@@ -52,7 +57,19 @@ jobs:
 
       - name: The tool at the newest release tag, cloned for this run, with `agent-org` on PATH (#3534)
         run: node scripts/agent-org-newest-tag.ts --dest="$RUNNER_TEMP/agent-org"
-      - name: Read CI health and post it
+      - name: Read CI health and write the board's reading
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/ci-health.ts --post
+        # `shell: bash` is `-eo pipefail`; the default is `-e` only, and then a failed read would be hidden by `tee`'s success.
+        shell: bash
+        run: node scripts/ci-health.ts --reading="$RUNNER_TEMP/reading/reading.json" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # THE ARTIFACT THE BOARD LOOKS FOR, by this name and this file (agent-org's `src/ticket-mode/readings/reading.ts`).
+      # 35 days keeps five weekly readings, so a board that was down for a week still finds the one it missed.
+      - name: Publish the reading for the board
+        uses: actions/upload-artifact@v7
+        with:
+          name: board-reading
+          path: ${{ runner.temp }}/reading
+          retention-days: 35
+          if-no-files-found: error
