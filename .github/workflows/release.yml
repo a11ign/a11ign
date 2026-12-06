@@ -478,7 +478,7 @@ jobs:
 
   # THE RELEASE: one call, and the only job here that can publish. Every job above is a guard it WAITS FOR, so a red one stops the call
   # and nothing is skipped to get a pass. The permissions are what the called workflow's jobs may use (a called workflow can keep or
-  # reduce a permission and never gain one): `contents: write` for its tags, `checks: read` for its gate, `id-token: write` for the
+  # reduce a permission and never gain one): `contents: write` for its tags, `checks: read` for its gate, `attestations: write` for the SBOM attestation (A11-546), `id-token: write` for the
   # OIDC publish in the `npm-publish` environment (ADR 0043), limited to `main`. NO STORED REGISTRY TOKEN AND NO STORED GITHUB TOKEN (the `release` job holds no token; `promote-action-tag` mints an Octo STS one for three ref writes, #4154, #4194):
   # there is no pull request to open. The file name is the one npm's trusted-publisher entries name (workflow `release.yml`,
   # environment `npm-publish`): the OIDC token names the CALLING file, so renaming this file breaks the publish.
@@ -489,14 +489,20 @@ jobs:
       contents: write
       checks: read
       id-token: write
+      # The called workflow attests each package's CycloneDX SBOM (`actions/attest-sbom`, A11-546); a called workflow can keep or
+      # reduce a permission and never gain one, so the grant is made here. It is the only permission this job gains for the SBOM.
+      attestations: write
     # No job-level `concurrency`: the workflow-level group above holds the whole run, and a job-level group of the same name would
     # wait on its own run. The called workflow carries its own, per repository.
-    uses: a11ign/toolchain/.github/workflows/release-per-merge.yml@86b985c3182f8a9ea5d5ab5602915b2c5ce4140a
+    uses: a11ign/toolchain/.github/workflows/release-per-merge.yml@f9ee32011360acdc62160adf8bd12fef7f50489e
     with:
       kind: npm
       gate-check: gate
       # #3946: every merge that carries a changeset goes to `next`; `latest` moves on a qualified reading, in the promotion row.
       dist-tag: next
+      # A11-546: the scorer's pinned Python requirements get their own CycloneDX SBOM beside the package's, attested and attached
+      # to the Release of `@a11ign/scorer`. The path is inside that package's directory, as the called workflow requires.
+      python-requirements: packages/scorer/requirements.txt
 
   # THE PROMOTION, IN TWO JOBS (#3947, split by #3969): the job that can mint an npm token runs no code from another repository.
   # `decide` clones the newest `agent-org` tag and runs `release-promote.ts` (which imports that tool), so it holds NO `id-token` and
