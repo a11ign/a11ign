@@ -95,7 +95,7 @@ test("#4195: the ruleset step mints under the organisation policy and reads the 
   const steps = workflow.jobs[RULESET_JOB].steps ?? [];
   const mint = octoStep(workflow, RULESET_JOB);
   assert.ok(mint, `${RULESET_JOB} has no octo-sts/action step`);
-  assert.match(mint.uses ?? "", /^octo-sts\/action@[0-9a-f]{40}\s*$/, "pinned to a commit, as the board read's is");
+  assert.match(mint.uses ?? "", /^octo-sts\/action@[0-9a-f]{40}\s*$/, "the action is pinned to a commit: this job holds id-token: write and then runs fetched code");
   assert.deepEqual(mint.with, { scope: ORG_SCOPE, identity: ORG_IDENTITY }, "an organisation policy is named by the org, not by a repository");
   const read = steps.find((s) => GAP_STEP.test(s.name ?? ""));
   assert.ok(read, `${RULESET_JOB} has no step named like ${GAP_STEP}`);
