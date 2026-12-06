@@ -1,5 +1,0 @@
----
-"a11ign": patch
----
-
-Installing `a11ign` now installs one copy each of `@a11ign/evidence`, `@a11ign/judge` and `@a11ign/scorer`, where it installed two (A11-537). The CLI depended on `@a11ign/screenreader-fleet` `^0.11.0`, and the only release that reaches is 0.11.0. That release pins judge 0.5.1 exactly, and judge 0.5.1 brings evidence 0.3.2 and scorer 0.3.3, so npm nested a second, older copy of each under the fleet, beside the CLI's own (registry-consumer-gate run 47532079446). The CLI now depends on `^0.14.0`, the first fleet release that takes judge as a peer dependency (`^0.5.12`, ADR 0048), so the fleet uses the CLI's judge. The fleet's other changes since 0.11.0 touch nothing the CLI imports. Fleet 0.14.0 also brings `@a11ign/screenreader-worker` 0.13.13 where 0.11.0 brought 0.9.0; the worker module the CLI imports (`capture-faults`) is the same in both. Node 20 is no more or less supported than before: fleet 0.11.0's `@a11ign/toolchain` 0.5.0 already required Node `>=22.15.0`, which fleet 0.13.0 now also declares itself.
