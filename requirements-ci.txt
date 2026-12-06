@@ -11,11 +11,14 @@
 # from the tests.
 #
 # So this is not a second spelling of `requirements.txt` and must not drift into one: it is the answer to
-# "what do the TESTS import", and `python-ci-requirements.test.ts` pins that every package named here is
-# also named there, so a version can never diverge between the two environments.
+# "what do the TESTS import", and `packages/guards/src/python-requirements-pinned.test.ts` pins that
+# every package named here is also named there, so a version can never diverge between the two
+# environments.
 #
-# EXACT, matching `requirements.txt`'s pins exactly (publish blocker B2) -- the test above compares the
+# EXACT, matching `requirements.txt`'s pins exactly (publish blocker B2) -- that test compares the
 # constraint STRING, not just the version, so these two must be edited together or it fails on purpose.
 numpy==2.5.5
 safetensors==0.8.0
-pytest
+# EXACT PIN (A11-541), at 9.2.0, the newest 9.x on PyPI on 2026-12-06: GHSA-6w46-j5rx-g56g affects
+# `pytest < 9.0.3`. An exact pin is also what lets Dependabot's pip group see this line.
+pytest==9.2.0

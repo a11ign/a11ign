@@ -432,7 +432,7 @@ export function classify(files: string[], allPackages: string[] = knownPackages(
   if (rootTsChanged || rootScriptsChanged) for (const name of allPackages) tsPackages.add(name);
 
   // `requirements-ci.txt` is the CI subset; the lab's own full environment lives at
-  // `packages/scorer/requirements.txt` (NOT a root `requirements.txt` — `python-ci-requirements.test.ts`
+  // `packages/scorer/requirements.txt` (NOT a root `requirements.txt` — `packages/guards/src/python-requirements-pinned.test.ts`
   // already pins the two equal at every shared constraint, so a change to either is a reason to re-run).
   // The `python` job runs the reusable workflow too, so a change to that file is a reason to run it (#5583).
   const python = files.some((f) =>

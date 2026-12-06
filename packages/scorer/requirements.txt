@@ -34,4 +34,8 @@ transformers==5.24.1
 # only `packages/*/src/**/*.test.ts` — so that file had NEVER RUN. A test that does not run is a
 # comment with a docstring, and this one guards symbol expansion against announcements a real
 # screen reader produced.
-pytest
+#
+# EXACT PIN (A11-541), at 9.2.0, the newest 9.x on PyPI on 2026-12-06. GHSA-6w46-j5rx-g56g ("pytest has
+# vulnerable tmpdir handling", medium) affects `< 9.0.3`, so 9.0.3 is the floor. A bare `pytest` took
+# whatever the runner resolved that day, and Dependabot's pip group cannot see a line with no version.
+pytest==9.2.0
