@@ -33,6 +33,7 @@ import * as envDocCoverage from "./doc-checks/env-doc-coverage.ts";
 import * as inPageAnchors from "./doc-checks/in-page-anchors.ts";
 import * as knownGapsIndex from "./doc-checks/known-gaps-index.ts";
 import * as notWorkingNumbering from "./doc-checks/not-working-numbering.ts";
+import * as packageExports from "./doc-checks/package-exports.ts";
 import * as rolesMemory from "./doc-checks/roles-memory.ts";
 import * as rolesReadme from "./doc-checks/roles-readme.ts";
 import * as schemaMigrationCitations from "./doc-checks/schema-migration-citations.ts";
@@ -46,7 +47,7 @@ export type DocCheck = { name: string, test: string | null, check: (root: string
 export type Outcome = { name: string, test: string | null } & ({ result: CheckResult } | { error: string });
 
 /**
- * The fifteen: #905's fourteen, and #1602's in-page anchors. `test` is the pull-request test that asserts the same thing, so a reader of a disagreement
+ * The sixteen: #905's fourteen, #1602's in-page anchors, and A11-544's package export maps. `test` is the pull-request test that asserts the same thing, so a reader of a disagreement
  * knows what will say it again on the next PR -- and `null` for the six #954 took OFF the pull-request path,
  * where this report is the only thing that still reads the rule. Those six are not less checked than they
  * were; they are checked once a night instead of on every diff, which is the trade #905 argued and #928's
@@ -67,6 +68,7 @@ export const CHECKS: DocCheck[] = [
   { name: "in-page-anchors", test: `${TESTS}/in-page-anchors.test.ts`, check: inPageAnchors.check },
   { name: "known-gaps-index", test: `${TESTS}/known-gaps-index.test.ts`, check: knownGapsIndex.check },
   { name: "not-working-numbering", test: null, check: notWorkingNumbering.check },
+  { name: "package-exports", test: "packages/guards/src/doc-check-package-exports.test.ts", check: packageExports.check },
   { name: "roles-memory", test: `${TESTS}/roles-memory.test.ts`, check: rolesMemory.check },
   { name: "roles-readme", test: `${TESTS}/roles-readme.test.ts`, check: rolesReadme.check },
   { name: "schema-migration-citations", test: `${TESTS}/schema-migration-citations.test.ts`, check: schemaMigrationCitations.check },
