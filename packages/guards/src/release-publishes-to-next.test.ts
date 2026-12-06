@@ -29,7 +29,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse, stringify } from "yaml";
@@ -38,12 +38,14 @@ import { publishArgs, releaseDistTag } from "../../../scripts/release-publish-re
 const REPO = fileURLToPath(new URL("../../..", import.meta.url));
 const WORKFLOW = join(REPO, ".github/workflows/release.yml");
 const REHEARSAL = join(REPO, "scripts/release-publish-rehearsal.ts");
+const SCORER_REQUIREMENTS = "packages/scorer/requirements.txt";
 const FULL_SHA_PIN = /^a11ign\/toolchain\/\.github\/workflows\/release-per-merge\.yml@[0-9a-f]{40}$/;
 
 interface Step { id?: string; name?: string; run?: string; env?: Record<string, string> }
 interface Job {
   needs?: string | string[];
   uses?: string;
+  permissions?: Record<string, string>;
   with?: Record<string, unknown>;
   outputs?: Record<string, string>;
   steps?: Step[];
@@ -112,6 +114,22 @@ function callRefusals(workflow: Workflow): string[] {
   return found;
 }
 
+/**
+ * A11-546: the called workflow attests each package's CycloneDX SBOM (`actions/attest-sbom`), and a called workflow can keep or reduce a permission and
+ * never gain one, so the `release` job must GRANT `attestations: write`. It also names the scorer's requirements file for the Python SBOM, and that path
+ * must be a file that exists inside the scorer's directory (the called workflow refuses one outside a released package, and one that is not there). Kept
+ * OUT of `refusals()`, as the rehearsal's are, so that breaking this fails these tests and not every row above.
+ */
+function sbomRefusals(workflow: Workflow): string[] {
+  const release = workflow.jobs?.release;
+  const found: string[] = [];
+  if (release?.permissions?.attestations !== "write") found.push("the `release` job does not grant `attestations: write`, so the called workflow cannot attest the SBOM");
+  const requirements = release?.with?.["python-requirements"];
+  if (requirements !== SCORER_REQUIREMENTS) found.push(`the \`release\` call does not pass \`python-requirements: ${SCORER_REQUIREMENTS}\``);
+  else if (!existsSync(join(REPO, requirements))) found.push(`\`python-requirements\` names ${requirements}, and no file is there`);
+  return found;
+}
+
 function stageRefusals(workflow: Workflow): string[] {
   const staging = Object.entries(workflow.jobs ?? {}).filter(([, job]) =>
     (job.steps ?? []).some((step) => /\b(npm|pnpm)\s+stage\b/.test(step.run ?? "")));
@@ -155,6 +173,9 @@ function brokenAs(edit: (workflow: Workflow) => void): string {
   edit(workflow);
   return stringify(workflow);
 }
+
+/** `sbomRefusals` of the real file with ONE thing broken. */
+const sbomRefusalsAfter = (edit: (workflow: Workflow) => void): string[] => sbomRefusals(parse(brokenAs(edit)) as Workflow);
 
 const VERDICT_STEP: Step = {
   id: "qualification",
@@ -235,6 +256,24 @@ for (const name of JOBS_THAT_STAY) {
     assert.deepEqual(refusals(text), [`\`release\` no longer needs the guard job ${name}`]);
   });
 }
+
+test("the `release` job grants `attestations: write` and names the scorer's requirements for the Python SBOM (A11-546)", () => {
+  assert.deepEqual(sbomRefusals(parse(readFileSync(WORKFLOW, "utf8")) as Workflow), []);
+});
+
+test("a `release` job without `attestations: write`, or with it read-only, is REFUSED (A11-546)", () => {
+  const refusal = ["the `release` job does not grant `attestations: write`, so the called workflow cannot attest the SBOM"];
+  assert.deepEqual(sbomRefusalsAfter((w) => { delete w.jobs!.release.permissions!.attestations; }), refusal);
+  assert.deepEqual(sbomRefusalsAfter((w) => { w.jobs!.release.permissions!.attestations = "read"; }), refusal);
+});
+
+test("a `release` call that names no requirements file, another one, or one that is not there is REFUSED (A11-546)", () => {
+  assert.deepEqual(sbomRefusalsAfter((w) => { delete w.jobs!.release.with!["python-requirements"]; }),
+    ["the `release` call does not pass `python-requirements: packages/scorer/requirements.txt`"]);
+  assert.deepEqual(sbomRefusalsAfter((w) => { w.jobs!.release.with!["python-requirements"] = "requirements.txt"; }),
+    ["the `release` call does not pass `python-requirements: packages/scorer/requirements.txt`"]);
+  assert.equal(existsSync(join(REPO, SCORER_REQUIREMENTS)), true, "positive control: the file the real call names is there");
+});
 
 test("the rehearsal's main() hands `pnpm publish` the tag it READ from release.yml, not a spelled one (#4009)", () => {
   const source = readFileSync(REHEARSAL, "utf8");
