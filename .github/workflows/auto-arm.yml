@@ -223,7 +223,8 @@ jobs:
     # `branches:` filter). PULL REQUEST: not a draft (an approved draft is handed over by its approval), not `auto_merge_enabled` (being armed is no reason
     # to arm; `stalled` reads that event), `edited` only for a base change, `unlabeled` only for a `hold:` label. Either way a fork's head does nothing:
     # its run gets a read-only token, and a fork's change is armed by a maintainer. A pull-request event that DEPENDABOT started is skipped for the same reason: its
-    # run gets a read-only token and could not dispatch, and `dependabot-auto.yml`'s `approve` job hands each Dependabot pull request to `arm-approved` itself.
+    # run gets a read-only token and could not dispatch. `dependabot-auto.yml`'s `approve` job is what hands a Dependabot pull request to `arm-approved`; it is still on the
+    # dead trigger until A11-534 regenerates it, so until then such a pull request is armed by a human review, a lifted hold or `sweep` on a push to `main`, as it was while `arm` was dead.
     # The event name is checked first, as `github.event.pull_request` is null on any other event and `null == false` is TRUE in an Actions expression.
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository && (
@@ -427,8 +428,8 @@ jobs:
     # header has the full derivation, the incident, and why `git merge-tree` rather than GitHub's own
     # (lazily-computed, and read `UNKNOWN` on both real PRs at the moment of measurement) `mergeable`.
     #
-    # RIDES THE SAME `pull_request` TRIGGER `sweep` DOES, for the identical reason: a scheduled sweep
-    # fails by going quiet after GitHub disables it for 60 days of repo inactivity, and a stall reporter
+    # RIDES THE SAME TRIGGERS `sweep` DOES, plus `pull_request` and `workflow_run`: it reports and never mints, so it holds only `github.token` and may run the branch's copy. The reason
+    # it is not scheduled is the same as the sweep's: a scheduled job fails by going quiet after GitHub disables it for 60 days of repo inactivity, and a stall reporter
     # that fails by going quiet has the disease it watches for.
     #
     # `fetch-depth: 0` (full history), THEN an explicit fetch of every branch tip -- `actions/checkout@v7`
