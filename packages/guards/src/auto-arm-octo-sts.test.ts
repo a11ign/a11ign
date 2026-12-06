@@ -41,6 +41,11 @@ test("#4198: the policy grants pull-request write, contents write and workflows 
   assert.deepEqual(POLICY.permissions, { pull_requests: "write", contents: "write", workflows: "write" });
 });
 
+test("A11-536: the policy binds exactly the workflow ref and the event, and the event is push or workflow_dispatch", () => {
+  assert.deepEqual(Object.keys(POLICY.claim_pattern).sort(), ["event_name", "job_workflow_ref"], "a deleted claim is a widened policy");
+  assert.equal(POLICY.claim_pattern.event_name, "push|workflow_dispatch");
+});
+
 test("#4198 (A11-536): the policy mints for the two runs of main's copy of this workflow and refuses the ones that are not its own", () => {
   const sub = (tail: string) => `${REPOSITORY_SUB}:${tail}`;
   const accepted = [
@@ -59,6 +64,10 @@ test("#4198 (A11-536): the policy mints for the two runs of main's copy of this 
     // A11-536: `pull_request_target` ran `main`'s copy, and it was the one event this policy admitted besides the two above. GitHub no longer starts it.
     ["pull_request_target, main's copy (no longer admitted)", { sub: sub("pull_request"), job_workflow_ref: `${WORKFLOW}@refs/heads/main`, event_name: "pull_request_target" }],
     ["pull_request_target claims carrying a branch's workflow ref", { sub: sub("pull_request"), job_workflow_ref: `${WORKFLOW}@refs/pull/4226/merge`, event_name: "pull_request_target" }],
+    // `event_name` is the ONLY claim that differs in the next three: `sub` and `job_workflow_ref` are exactly main's copy's. A policy with no `event_name` claim mints for all of them.
+    ["main's copy on a schedule", { sub: sub("ref:refs/heads/main"), job_workflow_ref: `${WORKFLOW}@refs/heads/main`, event_name: "schedule" }],
+    ["main's copy on a workflow_run", { sub: sub("ref:refs/heads/main"), job_workflow_ref: `${WORKFLOW}@refs/heads/main`, event_name: "workflow_run" }],
+    ["main's copy on a pull_request_target that presented main's ref", { sub: sub("ref:refs/heads/main"), job_workflow_ref: `${WORKFLOW}@refs/heads/main`, event_name: "pull_request_target" }],
     ["a pull-request subject on main's copy, whatever the event", { sub: sub("pull_request"), job_workflow_ref: `${WORKFLOW}@refs/heads/main`, event_name: "push" }],
     ["another repository's id", { sub: "repo:a11ign@320310787/other@1:ref:refs/heads/main", job_workflow_ref: `${WORKFLOW}@refs/heads/main`, event_name: "push" }],
     ["the name-form subject, which never matches (#4191)", { sub: "repo:a11ign/a11ign:ref:refs/heads/main", job_workflow_ref: `${WORKFLOW}@refs/heads/main`, event_name: "push" }],
