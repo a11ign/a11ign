@@ -6,16 +6,34 @@ name: dependency-pr-body
 # merge-blocking too; Dependabot writes neither. Neither check is bypassed (the rulings stand): this workflow writes
 # the body they read, so they pass for what they are.
 #
-# ## `pull_request_target`, and why that is safe HERE and nowhere else
+# ## `workflow_run` of `ci`, and why NOT `pull_request_target` any more (A11-536)
 #
-# It is the only trigger whose token may WRITE to a pull request Dependabot opened (`pull_request` gets a read-only
-# token). The danger of the trigger is running the pull request's own code with that token, so this file does not:
+# This job needs a token that may WRITE to a pull request Dependabot opened, and a `pull_request` run Dependabot starts gets a
+# read-only one. It used to run on `pull_request_target`, which ran `main`'s copy of this file on the pull-request event. Since
+# 2026-12-04 18:29Z GitHub refuses to start `pull_request_target` on a public repository unless an Actions policy allows it
+# ("GitHub restricts `pull_request_target` on public repositories by default", https://gh.io/securely-using-pull_request_target):
+# every run since ended `startup_failure` with no job, no Dependabot pull request got its body, and `gate` stayed red on all of them
+# (a11ign#5747). The chairman chose to leave GitHub's default on (2026-12-05), so the trigger is `workflow_run` of `ci`, `requested`:
 #
-#   - the job runs ONLY for Dependabot (`github.actor` AND the pull request's author), so a stranger's pull request
-#     never reaches it;
+#   - `workflow_run` always runs `main`'s copy of this file and presents `sub` `...:ref:refs/heads/main`, so no branch's copy can mint;
+#   - it carries the `ci` run's actor, so a `ci` run Dependabot started is a run as dependabot[bot] (measured on a11ign/agent-org run
+#     47400743809, A11-534), and the policy pins that actor's id. A relay plus `workflow_dispatch` would carry the dispatcher instead,
+#     and Dependabot's own `pull_request` run cannot dispatch at all with its read-only token;
+#   - `requested`, not `completed`: `ci` is requested on Dependabot's `opened`, `reopened` and `synchronize`, the moment the old trigger
+#     fired, so the body lands while the first `ci` run is still going rather than one whole `ci` run later.
+#
+# The event is trusted for nothing but the pull request's NUMBER. The `read` step re-reads the pull request and writes nothing unless it
+# is still Dependabot's, open, against `main`, headed in this repository and at the commit `ci` ran for (a newer push has its own run).
+# The danger of a write token is running the pull request's own code with it, so this file does not:
+#
+#   - the job runs ONLY for a `ci` pull-request run of a `dependabot/` branch in this repository that dependabot[bot] started, and
+#     `read` then requires the pull request's author to be dependabot[bot], so a stranger's pull request never reaches the writer;
 #   - NO step checks anything out, so no byte of the pull request head is ever on the runner;
 #   - the title reaches the shell as an environment variable (`PR_TITLE`), never as `${{ }}` text in the script, and
 #     is read only through the fixed pattern below; the pull request's BODY is not read at all, and is replaced.
+#
+# NO LOOP: the PATCH is made with the minted App token, so the `ci` run its `edited` starts has the App as its actor, and the job's actor
+# guard skips it. A `ci` run Dependabot starts for a label or an edit of its own reaches the writer too, and writes the same body again.
 #
 # `dependency-pr-body.test.ts` pins each of these and runs the script below against a stub `gh`.
 #
@@ -59,34 +77,75 @@ name: dependency-pr-body
 # no fallback to `GITHUB_TOKEN`: a body written without the event is a body `acceptance` never re-reads, so a failed mint fails the
 # job instead. The READS (the file list, the owned-path list at the base commit) use `GITHUB_TOKEN` and never the minted one.
 #
-# `id-token: write` is held by a job that checks out and runs NO pull-request code: that is what makes it safe on this trigger.
+# `id-token: write` is held by a job that checks out and runs NO pull-request code, and the mint waits for `read`'s verdict.
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize]
+  workflow_run:
+    workflows: [ci]
+    types: [requested]
 
 permissions: {}
 
 jobs:
   body:
-    if: github.actor == 'dependabot[bot]' && github.event.pull_request.user.login == 'dependabot[bot]'
+    if: >-
+      github.event.workflow_run.event == 'pull_request'
+      && github.actor == 'dependabot[bot]'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && startsWith(github.event.workflow_run.head_branch, 'dependabot/')
     runs-on: ubuntu-latest
     permissions:
       id-token: write
       contents: read
       pull-requests: read
     steps:
+      - name: Re-read the pull request ci ran for, and go on only while it is still Dependabot's, open, on main and at that commit
+        id: read
+        env:
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          PR_FROM_EVENT: ${{ github.event.workflow_run.pull_requests[0].number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          skip() {
+            echo "::notice::not auto-declared: $1, so this run writes nothing"
+            exit 0
+          }
+          # A fork's `ci` run names no pull request (`workflow_run.pull_requests` is empty for one), so it stops here.
+          case "$PR_FROM_EVENT" in ''|*[!0-9]*) skip "ci run $RUN_ID names no pull request of this repository";; esac
+          pull="$(gh api "repos/$REPO/pulls/$PR_FROM_EVENT")"
+          reason="$(jq -r --arg repo "$REPO" --arg head "$HEAD_SHA" '
+            if .user.login != "dependabot[bot]" then "its author is not dependabot[bot]"
+            elif .state != "open" then "it is not open"
+            elif .base.ref != "main" then "its base is not main"
+            elif .head.repo.full_name != $repo then "its head is not in this repository"
+            elif .head.sha != $head then "its head has moved on from the commit ci ran for, and the run for the new head writes the body"
+            else "" end' <<< "$pull")"
+          [ -z "$reason" ] || skip "#$PR_FROM_EVENT: $reason"
+          # The heredoc form with a random delimiter: a title is text the pull request chose, and it must not end the value early.
+          delimiter="title_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          {
+            echo "pr=$PR_FROM_EVENT"
+            echo "base-sha=$(jq -r .base.sha <<< "$pull")"
+            echo "title<<$delimiter"
+            jq -r .title <<< "$pull"
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
       - name: Mint a token that may edit pull requests, for this workflow as it is on main
         id: octo-sts
+        if: steps.read.outputs.pr != ''
         uses: octo-sts/action@f603d3be9d8dd9871a265776e625a27b00effe05 # v1.1.1
         with:
           scope: ${{ github.repository }}
           identity: dependency-pr-body
       - name: Write the fixed body fragment onto a minor or patch bump of the manifests
+        if: steps.read.outputs.pr != ''
         env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ steps.read.outputs.title }}
+          PR_NUMBER: ${{ steps.read.outputs.pr }}
           REPO: ${{ github.repository }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ steps.read.outputs.base-sha }}
           GH_TOKEN: ${{ github.token }}
           EDIT_TOKEN: ${{ steps.octo-sts.outputs.token }}
         run: |
