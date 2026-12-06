@@ -222,16 +222,15 @@ jobs:
     # REVIEW: an APPROVED review only; CHANGES_REQUESTED and COMMENTED do nothing, nor does a base other than `main` (`pull_request_review` has no
     # `branches:` filter). PULL REQUEST: not a draft (an approved draft is handed over by its approval), not `auto_merge_enabled` (being armed is no reason
     # to arm; `stalled` reads that event), `edited` only for a base change, `unlabeled` only for a `hold:` label. Either way a fork's head does nothing:
-    # its run gets a read-only token, and a fork's change is armed by a maintainer. A pull-request event that DEPENDABOT started is skipped for the same reason: its
-    # run gets a read-only token and could not dispatch. `dependabot-auto.yml`'s `approve` job is what hands a Dependabot pull request to `arm-approved`; it is still on the
-    # dead trigger until A11-534 regenerates it, so until then such a pull request is armed by a human review, a lifted hold or `sweep` on a push to `main`, as it was while `arm` was dead.
+    # its run gets a read-only token, and a fork's change is armed by a maintainer.
+    # A pull-request event that DEPENDABOT started is relayed like any other (the plan's expression, unchanged). Its run may get a read-only token that cannot dispatch, which would
+    # show as a failed `relay` run and nothing else: `dependabot-auto.yml`'s `approve` job (A11-534) hands those pull requests to `arm-approved` too, and a human review relays.
     # The event name is checked first, as `github.event.pull_request` is null on any other event and `null == false` is TRUE in an Actions expression.
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository && (
         (github.event_name == 'pull_request_review' && github.event.review.state == 'approved' && github.event.pull_request.base.ref == 'main')
         || (github.event_name == 'pull_request' && github.event.pull_request.draft == false
             && github.event.action != 'auto_merge_enabled'
-            && github.actor != 'dependabot[bot]'
             && (github.event.action != 'edited' || github.event.changes.base != null)
             && (github.event.action != 'unlabeled' || startsWith(github.event.label.name, 'hold:'))))
     # ONE RELAY PER PULL REQUEST, THE NEWEST: a burst of pushes or label changes cancels the runs it supersedes. Cancelling one loses nothing, because the run

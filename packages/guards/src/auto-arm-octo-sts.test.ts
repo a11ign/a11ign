@@ -211,7 +211,7 @@ test("A11-536: stalled keeps pull_request, push, workflow_run and a pr-less disp
   ] as const) assert.equal(runs("stalled", event), false, `stalled must not run on ${label}`);
 });
 
-test("A11-536: relay hands over an approving review and a ready pull request, and does nothing for a draft, a fork, Dependabot, an arming or an edit that is not a base change", () => {
+test("A11-536: relay hands over an approving review and a ready pull request, and does nothing for a draft, a fork, an arming or an edit that is not a base change", () => {
   const yes = [
     ["an approving review", reviewEvent()],
     ["an approving review of a draft", reviewEvent({ draft: true })],
@@ -219,6 +219,7 @@ test("A11-536: relay hands over an approving review and a ready pull request, an
     ["synchronize", pullRequestEvent({ action: "synchronize" })],
     ["edited with a base change", pullRequestEvent({ action: "edited", baseChanged: true })],
     ["unlabeled for a hold: label", pullRequestEvent({ action: "unlabeled", labelName: "hold:ceo" })],
+    ["a pull-request event Dependabot started (the plan's expression has no actor clause)", pullRequestEvent({ action: "synchronize", actor: "dependabot[bot]" })],
   ] as const;
   for (const [label, event] of yes) assert.equal(runs("relay", event), true, `relay must run on ${label}`);
   const no = [
@@ -231,7 +232,6 @@ test("A11-536: relay hands over an approving review and a ready pull request, an
     ["edited without a base change (a retitle)", pullRequestEvent({ action: "edited" })],
     ["unlabeled for a label that is not a hold", pullRequestEvent({ action: "unlabeled", labelName: "bug" })],
     ["auto_merge_enabled (being armed is no reason to arm)", pullRequestEvent({ action: "auto_merge_enabled" })],
-    ["a pull-request event Dependabot started", pullRequestEvent({ action: "synchronize", actor: "dependabot[bot]" })],
     ["a push", pushEvent()], ["a workflow_dispatch", dispatchEvent("5757")], ["a workflow_run", workflowRunEvent()],
   ] as const;
   for (const [label, event] of no) assert.equal(runs("relay", event), false, `relay must NOT run on ${label}`);
