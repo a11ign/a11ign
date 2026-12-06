@@ -3,7 +3,7 @@
  * A11-541: THE TWO PYTHON REQUIREMENT FILES ARE EXACT PINS, AND THEY AGREE.
  *
  * `requirements-ci.txt` is the subset of `packages/scorer/requirements.txt` the pytest suite imports. This guard was
- * `python-ci-requirements.test.ts` in `packages/lab`; it left with the lab (#3505), which cannot read this repository's files from
+ * `python-ci-requirements.test.ts` in the lab package; it left with the lab (#3505), which cannot read this repository's files from
  * its own checkout, so nothing held the two files together and a bare `pytest` line sat unseen in both. It is rebuilt here.
  *
  *   1. EVERY REQUIREMENT LINE IS `name==version`. A bare name or a range fails, naming the line: a line with no exact version
@@ -47,7 +47,6 @@ const constraintOf = (requirements: Requirement[], name: string) => requirements
 test("each requirement file parses to requirements, so no check below passes having compared nothing", () => {
   assert.ok(ci.length >= 3, `expected ${CI_FILE} to name several packages, parsed ${ci.length}`);
   assert.ok(full.length >= 5, `expected ${FULL_FILE} to name several packages, parsed ${full.length}`);
-  assert.deepEqual(parseRequirements("# only a comment\n\n"), []);
 });
 
 test("every requirement line in both files is an exact name==version pin", () => {
@@ -55,7 +54,8 @@ test("every requirement line in both files is an exact name==version pin", () =>
   assert.deepEqual(unpinned, [], `a line with no exact version drifts with the runner and is invisible to Dependabot's pip group:\n${unpinned.join("\n")}`);
 });
 
-test("the exact-pin check reports a bare name and a range, and accepts an exact pin (the control)", () => {
+test("the parser drops comments and blanks, and the exact-pin check reports a bare name and a range, and accepts an exact pin (the control)", () => {
+  assert.deepEqual(parseRequirements("# only a comment\n\n"), []);
   const fixture = parseRequirements("numpy==2.5.5\npytest\nsafetensors>=0.8\npytest-cov~=5.0\n");
   assert.deepEqual(unpinnedLines("fixture.txt", fixture), [
     'fixture.txt: "pytest"', 'fixture.txt: "safetensors>=0.8"', 'fixture.txt: "pytest-cov~=5.0"',
