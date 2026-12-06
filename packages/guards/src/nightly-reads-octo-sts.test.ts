@@ -1,11 +1,15 @@
 // no-token: gh -- reads this repository's own `nightly.yml` and `.github/chainguard/`, and calls nothing.
 /**
- * #4195: `nightly.yml` mints two Octo STS tokens under policies bound to that workflow on `main`. The one stored-token read it had left (the
+ * #4195: `nightly.yml` mints an Octo STS token under a policy bound to that workflow on `main`. The one stored-token read it had left (the
  * settings table, which a `metadata: read` token cannot reach) was retired by `ceo`'s ruling B on #4486: the table is a hand-run read.
  *
+ * A11-539 retired the `ready-audit` job, which minted the second token (policy `nightly-board-read`) to read the `ready` label on
+ * GitHub-issue rows: ADR 0019 (agent-org) retires row mode, and ticket mode's tracker is Linear. Its assertions on the job went with it.
+ * The policy file stays in `.github/chainguard/` (removing a trust policy is separate work), so it is still pinned to `main` below.
+ *
  * Pinned against the workflow's parsed YAML (not its text, where a comment mentioning a token would count):
- *   1. exactly the two jobs that mint hold `id-token: write`, and no other job in the file does (the permission is the right to mint);
- *   2. the board read's `octo-sts/action` step names a policy in `.github/chainguard/` that is bound to `nightly.yml` as it is on `main`
+ *   1. exactly the one job that mints holds `id-token: write`, and no other job in the file does (the permission is the right to mint);
+ *   2. the `nightly-board-read` policy in `.github/chainguard/`, which no job uses now, is still bound to `nightly.yml` as it is on `main`
  *      through `job_workflow_ref` AND `ref`, because a `workflow_dispatch` on a branch presents that branch's `sub`. The ruleset read's
  *      policy is an ORGANISATION policy in `a11ign/.github` (#4330), whose file this repository cannot read: its step is pinned to the
  *      org scope and the identity name, and #4330's Acceptance pins the file;
@@ -20,7 +24,7 @@ import { parse as parseYaml } from "yaml";
 
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const WORKFLOW = ".github/workflows/nightly.yml";
-const BOARD_JOB = "ready-audit";
+const BOARD_POLICY = ".github/chainguard/nightly-board-read.sts.yaml";
 const RULESET_JOB = "mainRulesetBinds";
 const GAP_STEP = /^Ask GitHub, once per code repository/;
 const ORG_SCOPE = "a11ign";
@@ -62,35 +66,29 @@ test("#4195 POSITIVE CONTROLS: the checkers see a minter, a stored read and a mi
   assert.deepEqual(minters(jobWith("a", { contents: "read" })), []);
   const stored: Workflow = { jobs: { j: { steps: [{ name: "s", env: { T: "${{ secrets.A11IGN_BOT_TOKEN }}" } }, { name: "t", env: { T: "${{ github.token }}" } }] } } };
   assert.deepEqual(storedTokenReads(stored), [{ job: "j", step: "s" }]);
-  const good: Policy = parseYaml(read(".github/chainguard/nightly-board-read.sts.yaml"));
+  const good: Policy = parseYaml(read(BOARD_POLICY));
   assert.deepEqual(bindingFaults(good), []);
   assert.equal(bindingFaults({ ...good, subject: "repo:a11ign/a11ign:ref:refs/heads/main" }).length, 1, "the name form of the subject must be refused");
   assert.equal(bindingFaults({ ...good, claim_pattern: { ref: "refs/heads/main" } }).length, 1, "a policy without job_workflow_ref must be refused");
   assert.equal(bindingFaults({ ...good, claim_pattern: { job_workflow_ref: good.claim_pattern?.job_workflow_ref ?? "" } }).length, 1, "a policy without ref must be refused");
 });
 
-test("#4195: only the two jobs that mint hold id-token: write", () => {
-  assert.deepEqual(minters(workflow).sort(), [RULESET_JOB, BOARD_JOB].sort());
+test("#4195: only the one job that mints holds id-token: write", () => {
+  assert.deepEqual(minters(workflow), [RULESET_JOB]);
 });
 
-test("#4195: the board read's step names a policy that exists, is bound to nightly.yml on main, and asks for no write", () => {
-  const step = octoStep(workflow, BOARD_JOB);
-  assert.ok(step, `${BOARD_JOB} has no octo-sts/action step`);
-  assert.match(step.uses ?? "", /^octo-sts\/action@[0-9a-f]{40}\s*$/, "the action is pinned to a commit: this job holds id-token: write and then runs fetched code");
-  assert.equal(step.with?.scope, "a11ign/a11ign");
-  const policy = parseYaml(read(`.github/chainguard/${step.with?.identity}.sts.yaml`)) as Policy;
+test("A11-539: the unused board-read policy stays bound to nightly.yml on main and asks for no write", () => {
+  const policy = parseYaml(read(BOARD_POLICY)) as Policy;
   assert.deepEqual(bindingFaults(policy), []);
   assert.deepEqual(policy.permissions, { issues: "read", pull_requests: "read", organization_projects: "read" });
   const writes = Object.entries(policy.permissions ?? {}).filter(([, level]) => level !== "read");
   assert.deepEqual(writes, [], "the board read is a read");
 });
 
-test("#4195: the audit runs on the minted token, not on a stored one or the workflow token", () => {
-  const steps = workflow.jobs[BOARD_JOB].steps ?? [];
-  const audit = steps.find((s) => s.run?.includes("agent-org ready:audit"));
-  assert.ok(audit, `${BOARD_JOB} has no ready:audit step`);
-  assert.equal(audit.env?.GH_TOKEN, `\${{ steps.${octoStep(workflow, BOARD_JOB)?.id}.outputs.token }}`);
-  assert.ok(steps.indexOf(octoStep(workflow, BOARD_JOB) as Step) < steps.indexOf(audit), "the exchange must come before the audit");
+test("A11-539: no job in the workflow mints the board-read identity, so the retired ready-audit job cannot come back unnoticed", () => {
+  const identities = Object.keys(workflow.jobs).flatMap((job) => (workflow.jobs[job].steps ?? []).map((s) => s.with?.identity));
+  assert.ok(!identities.includes("nightly-board-read"), "`ready-audit` is retired (A11-539); a job minting its identity needs its own reason");
+  assert.equal(workflow.jobs["ready-audit"], undefined);
 });
 
 test("#4195: the ruleset step mints under the organisation policy and reads the loop with that token, not the stored one", () => {

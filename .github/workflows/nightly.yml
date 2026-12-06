@@ -7,10 +7,9 @@
 #
 # - `coverage` (below, unchanged) was already nightly; it moved here from `coverage.yml` so there is ONE
 #   scheduled file to read.
-# - `ready-audit` runs `agent-org ready:audit` once a night instead of hourly plus on every issue event.
-#   `ready-label-audit.yml` is DELETED, not renamed: its hourly-plus-event shape was the livelock, and its
-#   findings are the tracker owner's, who reads them once a day and runs the script by hand for a same-day
-#   answer. Do not re-add an `issues:` trigger here; that is the 1,040-run shape.
+# - `ready-audit` ran `agent-org ready:audit` once a night instead of hourly plus on every issue event, and is retired
+#   (A11-539, see where it stood below). `ready-label-audit.yml` is DELETED, not renamed: its hourly-plus-event shape was
+#   the livelock. Do not re-add an `issues:` trigger here; that is the 1,040-run shape.
 # - The three liveness watchdogs (token, board editions, workflow-run) are NOT here. They must run on push,
 #   never on a cron, because GitHub disables scheduled workflows repository-wide after 60 days of
 #   inactivity and a scheduled watchdog dies with the thing it watches -- `board-liveness.test.ts` pins
@@ -55,8 +54,13 @@ jobs:
     if: github.event.schedule != '37 * * * *'
     runs-on: ubuntu-latest
     steps:
+      # FULL HISTORY AND TAGS (A11-539). Three test files read git history and the `a11ign@<x.y.z>` tags by design --
+      # `consumer-gate-pin-needed.test.ts` ("only 0 readable action.yml commits found, the floor is 9"),
+      # `generate-consumer-gate.test.ts` ("fatal: bad object") and `docs-release-pin-currency.real-tree.test.ts` (it never
+      # skips, and names `fetch-depth: 0` as the fix). A depth-1 checkout failed all three in the daily runs of 2026-12-04
+      # and 12-05 while the merged coverage totals passed their floor. `nightly-only` below checks out the same way.
       - uses: actions/checkout@v7
-        with: { ref: main }
+        with: { ref: main, fetch-depth: 0 }
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: pnpm }
@@ -197,7 +201,7 @@ jobs:
   # does and does not certify: four identities complete merges today, and the app is one of them.
   #
   # SO THERE IS NO FALLBACK, AND THAT IS THE DIFFERENCE FROM EVERY OTHER JOB IN THIS FILE. `ready-audit`
-  # below falls back to `GITHUB_TOKEN` with a warning because a degraded answer about the tracker is still
+  # (retired, A11-539) fell back to `GITHUB_TOKEN` with a warning because a degraded answer about the tracker is still
   # an answer about the tracker. Here a fallback would silently SWAP THE SUBJECT and certify the wrong one,
   # which is the exact defect the paragraph above refuses. A failed exchange or an empty token is CANNOT_TELL, and
   # CANNOT_TELL fails the job.
@@ -335,34 +339,11 @@ jobs:
             exit 1
           fi
 
-  ready-audit:
-    if: github.event.schedule != '37 * * * *'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write   # the Octo STS exchange below and nothing else (#4195)
-    steps:
-      - uses: actions/checkout@v7
-        with: { ref: main, fetch-depth: 0 }
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, cache: pnpm }
-      - run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: The tool at the newest release tag, cloned for this run, with `agent-org` on PATH (#3534)
-        run: node scripts/agent-org-newest-tag.ts --dest="$RUNNER_TEMP/agent-org"
-      # #4195: the tracker and the board are read with an Octo STS token (policy `nightly-board-read`, which carries the claims it
-      # binds to and why), not a stored PAT. A failed exchange fails the job: there is deliberately NO fallback to `github.token`,
-      # which cannot resolve the organisation's ProjectV2 and would turn the board-membership check into a warning nobody reads.
-      - name: Exchange this run's identity for a token that reads the tracker and the board (Octo STS)
-        id: octo
-        uses: octo-sts/action@f603d3be9d8dd9871a265776e625a27b00effe05   # v1.1.1
-        with:
-          scope: a11ign/a11ign
-          identity: nightly-board-read
-      - name: Audit the tracker's labels once a day
-        env:
-          GH_TOKEN: ${{ steps.octo.outputs.token }}
-        run: agent-org ready:audit
+  # `ready-audit` retired (A11-539): it audited the `ready` label on GitHub-issue rows, which ADR 0019 (agent-org) retires;
+  # ticket mode's tracker is Linear. It failed every daily run with exit 2 -- three of its checks refused (the closed-row
+  # limit of 1000 rows, a path that only resolves inside the monorepo, and a GraphQL batch asking for a11ign issue numbers
+  # from agent-org) -- which is row mode's scale and shape, not a product failure. The `nightly-board-read` Octo STS policy
+  # it minted under stays in `.github/chainguard/`: removing a trust policy is separate work.
 
   # #948 (The CI Reset, step 3 of the doc-guard triage #905): the doc cross-reference REPORT, once a night,
   # as one comment. Until #954 retires them, the ~14 doc cross-reference guards still run on every PR; this
