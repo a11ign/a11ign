@@ -9,9 +9,9 @@
 # The grant is what `board-report.yml` holds today, plus `pull_requests: read` for the board's PR reads. Whether the Octo STS app holds
 # `discussions: write` is UNVERIFIED; the first live run with the flag on reads it.
 issuer: https://token.actions.githubusercontent.com
-subject: repo:a11ign@320310787/agent-org@1388747923:ref:refs/heads/main
+subject: repo:hey-proxie@365637711/atomaut@1388747923:ref:refs/heads/main
 claim_pattern:
-  job_workflow_ref: a11ign/agent-org/\.github/workflows/board-outside\.yml@refs/heads/main
+  job_workflow_ref: hey-proxie/atomaut/\.github/workflows/board-outside\.yml@refs/heads/main
   ref: refs/heads/main
   event_name: schedule|workflow_dispatch
 permissions:
