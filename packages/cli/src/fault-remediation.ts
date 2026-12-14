@@ -16,10 +16,9 @@ import type { AuthFault } from "./auth/auth-faults.js";
  * `isolation-smoke.ts` asserts it must not be — the CLI speaks HTTP to a worker, and importing that
  * package once already broke the published bundle (it reaches guidepup, which throws at import wherever
  * there is no screen reader; see `cli.ts`'s own comment on `no-win32-imports.test.ts`'s finding). So the
- * four fault-code STRINGS below are copied rather than imported, and pinned equal to
- * `capture-faults.mjs`'s `FAULT` values by `fault-remediation.test.ts` — which reads that file by its
- * relative SOURCE path, in a TEST only, never as a production import, so the pin cannot be fooled by a
- * stale published `dist` the way a production cross-package import could be.
+ * worker's fault-code STRINGS below are copied rather than imported, and pinned equal to the installed
+ * package's `FAULT` values by `fault-remediation.test.ts`, which imports them in a TEST only, never as a
+ * production import.
  *
  * #398 EXTENDED THIS TABLE TO CLIENT-SIDE DOUBTS, NOT ONLY WORKER FAULTS: `wrong-content` and
  * `contained` are `CaptureDoubt`'s two values (`@a11ign/evidence/verify`) — a capture the worker
@@ -200,6 +199,16 @@ export const FAULT_REMEDIATION: Record<string, FaultRemediation> = {
       + "from a page server serving stale content.",
     whereToLook: "the target site's own behaviour for the URL you passed — compare what it does in an "
       + "ordinary browser.",
+  },
+  "foreign-window": {
+    what: "Another window, such as Edge's Copilot or Microsoft 365 Copilot, held the worker's foreground, so "
+      + "what the screen reader read was, in whole or in part, that window's and not the page's. The worker's "
+      + "message names the window.",
+    tryThis: "Run the capture again. The worker minimises such a window and retries when it meets it as the "
+      + "page opens, but not one that takes over later. If it repeats on a worker you operate, close that window "
+      + "on the worker's desktop, or stop it opening there.",
+    whereToLook: "the worker's desktop. If you operate the worker, the `diagnostics` in its error response "
+      + "carry the `foreignWindow` and `foreignWindowCheck` marks; this tool does not print them.",
   },
   "hard-timeout": {
     what: "The capture ran too long and the worker abandoned it before your page was fully read. This "

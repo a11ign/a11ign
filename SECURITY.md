@@ -27,7 +27,8 @@ still holds seeded data, and the first run an adopter makes should not change it
 unit-tested (`probe-choice.test.ts`). A control is activated only
 if it is a button whose name shares a meaningful word with the task you gave, or is submit-like — so
 "show only bags" presses *Bags* and never *Delete account*. Disclosures are the one exception and are
-activated unconditionally, because expanding something is side-effect-free.
+activated unconditionally, because expanding something is side-effect-free. From worker 0.14.0, which the Action
+runs, a disclosure button that then reports expanded is **pressed a second time**, to close it before the Tab walk.
 
 **If you enable `probeForms` against a page you do not own, you are operating someone else's application.**
 
@@ -118,7 +119,8 @@ names. The CLI is the same. That is the whole claim, and it is narrower than "pr
 
 - **Disclosures are still activated, with no gate** (a collapsed menu, an accordion, a `<select>`, which NVDA announces
   as *collapsed*): the probe presses **Enter**, expanding is the point, and Enter does not change a `<select>`'s value.
-  A disclosure's handler can still do anything a handler can.
+  A disclosure's handler can still do anything a handler can, and it runs twice where the button reports expanded and
+  is pressed again to close it (worker 0.14.0 and later).
 - **The first link on the page is followed** by `probe-navigation`, on by default in both. On most pages that is
   the skip link; set `probe-navigation: "false"` if you would rather it were not followed.
 - **Tab moves focus** (`probe-focus`) and activates nothing.
@@ -151,8 +153,8 @@ those two criteria pass.
 
 **What is NOT guaranteed.** The word match is a guard, not a sandbox. It matches on an **announced name**, which the
 page controls: a button named *Save draft* is pressed by a task saying "save", and a *Delete* button labelled with a
-word from your task is pressed too. A submit-like name is pressed whatever the task says. Nothing here undoes a press,
-and nothing stops a handler from doing more than its label says. If a press would hurt, the data must be safe to
+word from your task is pressed too. A submit-like name is pressed whatever the task says. Nothing here undoes what a press did
+(closing a disclosure is a second press, not an undo), and nothing stops a handler from doing more than its label says. If a press would hurt, the data must be safe to
 change before the run starts: that is the seeded organisation, not the word match.
 
 ### It can log in to the page it examines, and then it holds a credential — 2026-09-24 (ADR 0038)

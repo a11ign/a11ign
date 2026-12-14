@@ -184,6 +184,15 @@ export interface CaptureInteraction {
      * at `01290c2c` (#1603). That entry also writes `after: null`, declared above (#1616).
      */
     error?: string;
+    /**
+     * Was the opened disclosure closed again before the Tab walk (A11-589)? The probe presses it a second time.
+     * `true`: focus then reported the pressed control, collapsed. `false`: it did not, or the press failed
+     * (`restoreError`). `null`: no second press was tried. Absent on captures from worker releases before 0.14.0,
+     * which left every disclosure as pressed.
+     */
+    restored?: boolean | null;
+    /** Why the second press failed. Present only beside `restored: false`. */
+    restoreError?: string;
   }[];
   formChanges: {
     control: string;
@@ -349,6 +358,12 @@ export interface CaptureResult {
     asked: boolean;
     complete?: boolean;
     why?: string;
+    /**
+     * `focusOrder` only (A11-589): each disclosure not shown closed again when the Tab walk started, so the walk
+     * may be of a page the sweep changed. `[]` means every one was closed. Absent means not recorded: no sweep ran
+     * before the walk, or the worker release is before 0.14.0.
+     */
+    leftOpen?: string[];
     activated?: number;
     stop?: { prev: string; next: string };
   }>;
