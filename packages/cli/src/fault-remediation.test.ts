@@ -120,6 +120,8 @@ test("foreign-window says another window was read, and does not claim every one 
   const entry = FAULT_REMEDIATION["foreign-window"];
   assert.ok(entry, "the fault has no entry");
   assert.match(entry.what, /Copilot/);
+  // The CLI prints the worker's own message beside this text, and the message is where the window is named.
+  assert.match(entry.what, /The worker's message names the window\.$/);
   // A takeover found after the evidence was read spoiled only some unknown part of it.
   assert.match(entry.what, /in whole or in part, that window's and not the page's/);
   assert.match(entry.tryThis, /Run the capture again/);
