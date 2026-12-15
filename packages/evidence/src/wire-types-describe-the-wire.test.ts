@@ -298,7 +298,7 @@ function stateChangeSites(source: string): { keys: string[]; nulls: string[] }[]
 test("#1616 every stateChanges field the producer writes is declared, and so is its null case", () => {
   const probes = readFileSync(PROBES_PATH, "utf8");
   const sites = stateChangeSites(probes);
-  assert.equal(sites.length, 2, "the population: the measured and the errored push sites (capture-probes.mjs:2328, :2343)");
+  assert.equal(sites.length, 2, "the population: the measured and the errored push sites of the installed worker's capture-core");
   assert.match(probes, /\.\.\.restore\s*\}/, "the measured entry no longer spreads `restore` -- restoreFields reads nothing real");
   const spread = restoreFields(readFileSync(PURE_PATH, "utf8"));
   assert.ok(spread.includes("restoreError"), `disclosureRestore's fields were not read: ${spread.join(", ")}`);
