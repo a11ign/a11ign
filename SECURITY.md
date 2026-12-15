@@ -338,3 +338,72 @@ against your own fleet.
 ADR 0012 splits the control plane along what each side must hold: the control container holds the fleet SSH
 key, the lab container holds **no** key, and Wake-on-LAN needs no credential at all. No password is stored
 anywhere in this project. If you find one committed, that is a vulnerability — report it.
+
+## Repository security settings
+
+On 2026-12-05 the chairman turned on secret scanning (alerts only) on the public repositories and Dependabot
+vulnerability alerts on this one, kept Dependabot security updates off, and held push protection off until a week of
+alerts had been read. The alerts were read on 2026-12-15 and the list was empty, so push protection is recorded as
+on. Non-provider patterns and validity checks were off when the alerts were read, and this record keeps them off.
+The chairman applies these settings. A worker never changes one, and the workers' GitHub App has no read access to
+them (HTTP 403 on 2026-12-14), so a worker asks through the chairman. This section is the record, so the next audit
+finds a decision and its reason instead of an unexplained default. Where GitHub reads differently from it, this
+record is the decision and the setting is behind it.
+
+It covers the 11 live public repositories in the `a11ign` organisation. Each cell is the state to be set, and the
+column is the key `gh api repos/a11ign/<repo> --jq .security_and_analysis` returns for it, where `on` reads as
+`enabled` and `off` as `disabled`.
+
+| repository | `secret_scanning` | `secret_scanning_push_protection` | `dependabot_security_updates` | `secret_scanning_non_provider_patterns` | `secret_scanning_validity_checks` |
+|---|---|---|---|---|---|
+| `a11ign` | on | on | off | off | off |
+| `a11ign.github.io` | on | on | off | off | off |
+| `announcement-emulator` | on | on | off | off | off |
+| `control` | on | on | off | off | off |
+| `documents` | on | on | off | off | off |
+| `eslint-plugin-clean-code` | on | on | off | off | off |
+| `.github` | on | on | off | off | off |
+| `lab` | on | on | off | off | off |
+| `screenreader-fleet` | on | on | off | off | off |
+| `screenreader-worker` | on | on | off | off | off |
+| `toolchain` | on | on | off | off | off |
+
+**Dependabot vulnerability alerts: on, on all 11.** `security_and_analysis` does not return this one. Check it with
+`gh api repos/a11ign/<repo>/vulnerability-alerts`, which answers 204 when it is on and 404 when it is off.
+
+The archived `zz-throwaway-*` repositories are not covered: an archived repository is read-only, and its settings
+cannot change.
+
+### Why each setting is what it is
+
+The first, third and fourth reasons are the chairman's. The reasons for push protection's state, non-provider
+patterns and validity checks were written with this record, and the chairman can change any of them by changing one
+cell of the table.
+
+- **Secret scanning: on, alerts only.** A leaked credential in a public repository is found by other people first, so
+  the organisation should see it too.
+- **Push protection: on.** It was held off until the alerts had been read, because a worker cannot bypass a block and
+  only a person can. The redaction and leak tests (`scrub.ts` and `leak-detector.ts` under `packages/cli/src/auth`,
+  and the pane redaction) hold secret-shaped fixtures, so a fixture that matched a provider pattern would have
+  stalled an unattended run with no route out. On 2026-12-15 the organisation's secret-scanning alert list was empty,
+  so no fixture holds a repository off.
+- **Dependabot vulnerability alerts: on.** An alert costs nothing and shows the advisory where the maintainer looks.
+- **Dependabot security updates: off.** They open individual pull requests, outside the grouped Dependabot flow that
+  `dependabot-config` (`@a11ign/toolchain`) generates, with one grouped pull request per ecosystem for minor and
+  patch updates, and outside the auto-approve pipeline. The grouped update usually carries a minor or patch fix on
+  its schedule, and the alert still shows in the meantime. No timing is promised.
+- **Non-provider patterns: off.** They match generic secret shapes, and the redaction and leak tests are full of
+  those, so they would raise an alert on many fixtures. Push protection therefore blocks provider-shaped secrets only.
+- **Validity checks: off.** A check that a leaked token is still live helps mainly someone on call to rotate it, and
+  this file already says there is one maintainer and no SLA. GitHub's provider partners may revoke a leaked public
+  token without it.
+
+### When a push is blocked
+
+A worker cannot bypass the block. It stops and says so, and the chairman decides: reshape the fixture so no provider
+pattern matches its source (for example by building the value at runtime from parts), or record here why it stays and
+dismiss the alert.
+
+### Fixtures that stay
+
+None. The alert list was empty on 2026-12-15, so no secret-shaped fixture is recorded as an exception.
