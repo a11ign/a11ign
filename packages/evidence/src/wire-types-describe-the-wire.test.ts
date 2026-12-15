@@ -228,6 +228,7 @@ test("Capture is a SUBSET of the published CaptureResult — server.mjs adds tas
  * `npx tsx --test` cannot see. That is stated in the PR as a typecheck observation, not an Acceptance red.
  */
 const PROBES_PATH = layerFile("@a11ign/screenreader-worker", "dist/src_capture-core_ts.mjs", { from: import.meta.dirname });
+const PURE_PATH = layerFile("@a11ign/screenreader-worker", "dist/src_capture-pure_ts.mjs", { from: import.meta.dirname });
 type StateChange = CaptureInteraction["stateChanges"][number];
 type FormChange = CaptureInteraction["formChanges"][number];
 
@@ -279,20 +280,39 @@ function literalFields(body: string): { keys: string[]; nulls: string[] } {
   return { keys: [...new Set(keys)].sort(), nulls: [...new Set(nulls)].sort() };
 }
 
+/** The producer's measured entry spreads `restore`, which is what `disclosureRestore` returns: a literal read
+ *  of the push site cannot see those fields, so they are read from the function's own `return` literals. */
+function restoreFields(source: string): string[] {
+  const start = source.indexOf("function disclosureRestore(");
+  assert.ok(start >= 0, "disclosureRestore has moved -- the fields it adds to a stateChanges entry are unread");
+  const body = source.slice(start, source.indexOf("\n}\n", start));
+  return [...body.matchAll(/return \{/g)]
+    .flatMap((m) => literalFields(literalAt(body, (m.index as number) + m[0].length - 1)).keys);
+}
+
 function stateChangeSites(source: string): { keys: string[]; nulls: string[] }[] {
   return [...source.matchAll(/interaction\.stateChanges\.push\(\{/g)]
     .map((m) => literalFields(literalAt(source, (m.index as number) + m[0].length - 1)));
 }
 
 test("#1616 every stateChanges field the producer writes is declared, and so is its null case", () => {
-  const sites = stateChangeSites(readFileSync(PROBES_PATH, "utf8"));
-  assert.equal(sites.length, 2, "the population: the measured and the errored push sites (capture-probes.mjs:2328, :2343)");
-  const written = [...new Set(sites.flatMap((s) => s.keys))].sort();
+  const probes = readFileSync(PROBES_PATH, "utf8");
+  const sites = stateChangeSites(probes);
+  assert.equal(sites.length, 2, "the population: the measured and the errored push sites of the installed worker's capture-core");
+  assert.match(probes, /\.\.\.restore\s*\}/, "the measured entry no longer spreads `restore` -- restoreFields reads nothing real");
+  const spread = restoreFields(readFileSync(PURE_PATH, "utf8"));
+  assert.ok(spread.includes("restoreError"), `disclosureRestore's fields were not read: ${spread.join(", ")}`);
+  const written = [...new Set([...sites.flatMap((s) => s.keys), ...spread])].sort();
   const writtenNull = [...new Set(sites.flatMap((s) => s.nulls))].sort();
-  const declared: Required<StateChange> = { control: "", after: "", afterSource: "", error: "" };
+  const declared: Required<StateChange> = {
+    control: "", after: "", afterSource: "", error: "", restored: true, restoreError: "",
+  };
   // Compile-time: the producer's own error entry must be assignable to the element. Without `| null` on `after` this
   // line fails `tsc` (TS2322) -- the type-level half of done-when 3, which `tsx` does not check.
-  const erroredEntry: StateChange = { control: "Delivery options, button, collapsed", after: null, afterSource: "focus", error: "reportFocus timed out" };
+  const erroredEntry: StateChange = {
+    control: "Delivery options, button, collapsed", after: null, afterSource: "focus", restored: null,
+    error: "reportFocus timed out",
+  };
   const declaredNull = Object.entries(erroredEntry).filter(([, v]) => v === null).map(([k]) => k).sort();
   assert.ok(written.length > 0, "#1123: the stateChanges fields read from the producer are empty -- the extraction is blind");
   const undeclared = written.filter((key) => !Object.keys(declared).includes(key));
@@ -300,7 +320,16 @@ test("#1616 every stateChanges field the producer writes is declared, and so is 
   assert.deepEqual(written, Object.keys(declared).sort(), "the declared stateChanges element and the fields the producer writes differ");
   assert.deepEqual(writtenNull, declaredNull,
     `the producer writes null for [${writtenNull.join(", ")}] and the declared error entry is null for [${declaredNull.join(", ")}]`);
-  assert.deepEqual(writtenNull, ["after"], "the control: the producer's error path writes after: null");
+  assert.deepEqual(writtenNull, ["after", "restored"], "the control: the producer's error path writes both null");
+});
+
+test("A11-589: the leftOpen the worker writes on observed.focusOrder is declared", () => {
+  // Compile-time: an undeclared key in this literal is a tsc error.
+  const declared: NonNullable<CaptureResult["observed"]>[string] = { asked: true, leftOpen: [] };
+  assert.match(readFileSync(PURE_PATH, "utf8"),
+    /observed\.focusOrder = probeFocus \? \{\s*asked: true,\s*\.\.\.leftOpen \? \{\s*leftOpen/,
+    "the worker no longer writes leftOpen there -- the declaration describes nothing");
+  assert.ok("leftOpen" in declared);
 });
 
 test("#1616 every formChanges field the producer writes is declared, and none of them is null", () => {

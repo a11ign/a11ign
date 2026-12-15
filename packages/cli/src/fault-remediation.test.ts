@@ -5,9 +5,8 @@
  * DISCOVERS the fault codes from `@a11ign/screenreader-worker/capture-faults`'s `FAULT`, BY PACKAGE NAME (#2613): a relative
  * `../../nvda-worker/src/` import was true in this tree and nowhere else, and the layer is to leave for its own repository.
  * `@a11ign/screenreader-worker` is still deliberately not a RUNTIME dependency of this package (see `fault-remediation.ts`'s header);
- * a TEST names it because the fault codes are an agreement between the two. The package's `exports` map points at `src/`, not
- * a `dist`, so the name reads the same source this checkout is testing whatever any package's build state (docs/backlog.md,
- * issue #28's shape, the reason this once used a relative path).
+ * a TEST names it because the fault codes are an agreement between the two. The name reads the INSTALLED release, so a pin that
+ * moves to a release with a new code fails here until the code has an entry.
  *
  * PLUS the one JUDGE-layer fault code (#81), read the same way but from Python source text rather than
  * imported (this package cannot `import` Python) — `score.py`'s `FAULT = "..."` class attribute, pulled
@@ -115,6 +114,23 @@ test("hard-timeout gets the full WHAT/TRY/WHERE treatment, like any other known 
   assert.match(message, /\(fault: hard-timeout\)/);
   const remediation = remediationFor("hard-timeout")!;
   assert.match(message, new RegExp(remediation.what.slice(0, 40).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+});
+
+test("foreign-window says another window was read, and does not claim every one of them was already minimised", () => {
+  const entry = FAULT_REMEDIATION["foreign-window"];
+  assert.ok(entry, "the fault has no entry");
+  assert.match(entry.what, /Copilot/);
+  // The CLI prints the worker's own message beside this text, and the message is where the window is named.
+  assert.match(entry.what, /The worker's message names the window\.$/);
+  // A takeover found after the evidence was read spoiled only some unknown part of it.
+  assert.match(entry.what, /in whole or in part, that window's and not the page's/);
+  assert.match(entry.tryThis, /Run the capture again/);
+  // The worker refuses a takeover it finds after reading the page without minimising anything.
+  assert.match(entry.tryThis, /as the page opens, but not one that takes over later/);
+  assert.match(entry.whereToLook, /desktop/);
+  assert.match(entry.whereToLook, /`foreignWindow` and `foreignWindowCheck` marks/);
+  // The CLI prints only how many marks a failed capture recorded, so it must not send a person looking in its output.
+  assert.match(entry.whereToLook, /this tool does not print them/);
 });
 
 test("#398: a CaptureDoubt gets the full WHAT/TRY/WHERE treatment, worded as a doubt not a failure", () => {
