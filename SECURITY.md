@@ -27,7 +27,28 @@ still holds seeded data, and the first run an adopter makes should not change it
 unit-tested (`probe-choice.test.ts`). A control is activated only
 if it is a button whose name shares a meaningful word with the task you gave, or is submit-like — so
 "show only bags" presses *Bags* and never *Delete account*. Disclosures are the one exception and are
-activated unconditionally, because expanding something is side-effect-free.
+activated unconditionally: expanding is the point, and a handler can still do anything a handler can.
+
+**From `@a11ign/screenreader-worker` 0.14.0 (capture protocol 25, the version a11ign pins and the GitHub Action
+installs) a disclosure is pressed a second time to close it again.** That second press is a second activation, so a
+handler runs again. It goes to whatever holds focus after the first press, which is not always the control that was
+pressed. It is made only when that focus read-back (`mayPressToClose`) reports a **button** whose state is
+`expanded`, and only for a control that itself announces as a button. A `<select>` or combo box is still pressed
+once. What is recorded, in `stateChanges[].restored`, is whether the tool
+could *show* the control closed, not whether the page is as it was:
+
+- `restored: true`: after the second press, focus reports the pressed control, by name, as `collapsed`
+  (`disclosureRestore`).
+- `restored: false`: the second press ran but the read-back is not that control collapsed, or the press threw (then
+  `restoreError` carries the error).
+- `restored: null`: no second press was made. The control or the read-back was not a button, or the read-back was not
+  `expanded` (focus may have moved into what the first press opened), or the first press or its read-back errored
+  (then `error` carries the error, and the control may be open).
+
+When the sweep ran before the Tab walk and `probe-focus` is on, `observed.focusOrder.leftOpen` lists every
+disclosure the sweep pressed whose `restored` is not `true` (`leftOpenBeforeWalk`). It is a superset of what is
+open: a control whose state never changed, or whose read failed, is listed because nothing proved it closed. A
+worker older than 0.14.0 presses a disclosure once.
 
 **If you enable `probeForms` against a page you do not own, you are operating someone else's application.**
 
@@ -75,7 +96,7 @@ make — it is **can activating this control navigate away or leave the page und
 
 | | operated? | why |
 |---|---|---|
-| disclosure | yes, ungated | expanding is side-effect-free; this predates the rest and is the loosest rule here |
+| disclosure | yes, ungated; from worker 0.14.0 pressed again to close it when the read-back says `expanded` | this predates the rest and is the loosest rule here; what is recorded when it cannot be shown closed is under "It operates controls on the page" above |
 | button | yes, if submit-like or task-named | activation is its whole purpose, so the NAME has to carry the consent |
 | **checkbox, radio button** | **yes, under `probeForms`** | toggling a form control is the archetypal act of using a page, and it cannot navigate |
 | `<select>` / combo box | **already was, and this does not widen it** | see below — it announces as *collapsed*, so the disclosure rule has always caught it |
@@ -90,7 +111,8 @@ been since that rule was written.
 That is worth stating plainly rather than quietly correcting, because the exposure is real and predates
 this decision. It is also **smaller than it looks, for a reason that is checkable**: the disclosure probe
 presses **Enter**, and Enter does not change a `<select>`'s value — arrow keys do. The jump-menu idiom
-fires on `change`. So the navigation risk needs a value change that this tool never performs.
+fires on `change`. So the navigation risk needs a value change that this tool never performs. The second press
+that worker 0.14.0 makes to close a disclosure is only ever made on a button, so a `<select>` is still pressed once.
 
 This is the same fact `screenreader_features.py` already records from the evidence side — *"Enter is not a
 combo box's activation; the evidence is identical to a broken disclosure's, character for character apart
@@ -118,7 +140,9 @@ names. The CLI is the same. That is the whole claim, and it is narrower than "pr
 
 - **Disclosures are still activated, with no gate** (a collapsed menu, an accordion, a `<select>`, which NVDA announces
   as *collapsed*): the probe presses **Enter**, expanding is the point, and Enter does not change a `<select>`'s value.
-  A disclosure's handler can still do anything a handler can.
+  A disclosure's handler can still do anything a handler can. From worker 0.14.0 the probe also presses once more on
+  a button that then reads `expanded`, to close it again; what cannot be shown closed is listed in
+  `observed.focusOrder.leftOpen` when `probe-focus` is on.
 - **The first link on the page is followed** by `probe-navigation`, on by default in both. On most pages that is
   the skip link; set `probe-navigation: "false"` if you would rather it were not followed.
 - **Tab moves focus** (`probe-focus`) and activates nothing.
@@ -151,7 +175,7 @@ those two criteria pass.
 
 **What is NOT guaranteed.** The word match is a guard, not a sandbox. It matches on an **announced name**, which the
 page controls: a button named *Save draft* is pressed by a task saying "save", and a *Delete* button labelled with a
-word from your task is pressed too. A submit-like name is pressed whatever the task says. Nothing here undoes a press,
+word from your task is pressed too. A submit-like name is pressed whatever the task says. Nothing here undoes a press (the second press that closes a disclosure is another activation, not an undo),
 and nothing stops a handler from doing more than its label says. If a press would hurt, the data must be safe to
 change before the run starts: that is the seeded organisation, not the word match.
 
@@ -180,8 +204,8 @@ design.
 `probe-forms` and `probe-navigation` **off, whatever you set**, and presses **only what its own files name**: the
 login flow's steps, a flow's `press:` steps, and the states a forms config names. In a logged-in application *Save* and
 *Send* are real, and the first link of a page is as likely to be *Sign out* as a skip link. Disclosures and Tab are
-unchanged (expanding activates nothing, and Tab moves focus). The run says so before it starts, on stderr and as a
-`::notice::` on the Action, and its report and `result-json` carry a **What this run pressed** list — by control name,
+unchanged (a disclosure is pressed as in any run, and a handler can still do anything a handler can; Tab moves
+focus). The run says so before it starts, on stderr and as a `::notice::` on the Action, and its report and `result-json` carry a **What this run pressed** list — by control name,
 never a value.
 
 **Where the credential goes, and where it does not.**
