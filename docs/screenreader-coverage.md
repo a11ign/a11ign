@@ -16,13 +16,13 @@ is real.
 | Jump heading to heading | `H` / `Shift+H` | `structure.headings` | 1.3.1, 2.4.6 |
 | Jump between regions | `D` / `Shift+D` | `structure.landmarks` (**incomplete, see caveat**) | 1.3.1, 2.4.1 |
 | Tab-target hunt for controls | `F` / `Shift+F` | `structure.formFields` | 1.3.1, 4.1.2 |
-| Operate a control, hear the result | activate in place, diff the speech log | `interaction.stateChanges` | 4.1.2 |
+| Operate a control, hear the result | activate in place, diff the speech log; a disclosure is pressed a second time to close it, and each entry says whether that worked (`restored`) | `interaction.stateChanges` | 4.1.2 |
 | Submit a form, hear the errors | submit, then re-scan fields | `interaction.formChanges`, `postSubmitFields` | 3.3.1, 3.3.3 |
 | Find the images | `G` / `Shift+G` | `structure.graphics` | 1.1.1 |
 | Hear link text out of context | `K` / `Shift+K` | `structure.links` | 2.4.4, 2.4.9 |
 | Meet a list | `L` / `Shift+L` | `structure.lists` | 1.3.1 |
 | Read a table cell by cell | `T`, then `Ctrl+Alt+Arrow` (**opt-in, see caveat**) | `structure.tableCells` | 1.3.1 |
-| Tab through the page | `Tab` + report focus (on by default) | `interaction.focusOrder` | 2.1.2, **2.1.1**, **2.4.1**, **2.4.3** |
+| Tab through the page | `Tab` + report focus (on by default) | `interaction.focusOrder`, and `observed.focusOrder.leftOpen` (disclosures not shown closed when the walk started) | 2.1.2, **2.1.1**, **2.4.1**, **2.4.3** |
 | (measure only) whether focus was CONFINED to a ring | none — computed from the walk | `focusConfinement` diagnostic | — |
 | Follow a link and re-read the title | activate a navigation control, ask NVDA for the title before and after (**opt-in**) | `interaction.routeChange` | **2.4.2**, 2.4.1 |
 | **Fill a form the way its owner says it works, then submit** | walk to each field by ACCESSIBLE NAME, type the declared value, press the named control (**needs a config**) | `interaction.formChanges` (`kind: "submit"`), `postSubmitFields`, `interaction.formFill` | **3.3.1**, **3.3.3**, **4.1.3** |
@@ -35,6 +35,18 @@ is real.
 
 **Every one of the six above is gated on `probeFocus`** — they act on whatever the focus walk landed on,
 so without it they have nothing to act upon and report their own absence rather than a page fact.
+
+**The Tab walk is of the page as loaded, or the record says what it was not.** The sweep presses a collapsed control to
+hear what it does, and the disclosure probe then presses it a second time when focus reports an expanded button, so
+the rest of the sweep and the walk do not read what the first press opened. `stateChanges[].restored` is `true` when
+focus then names the pressed control collapsed, `false` when it does not (`restoreError` when the press threw) and
+`null` when no second press was tried. `observed.focusOrder.leftOpen` names every disclosure not shown closed when the
+walk started, so it can list more than is open (but not a combo box, edit or tree view item that Enter only focused,
+since A11-601), and it is absent when nothing ran before the walk (`focus-first`) or `probeFocus` is off. Only
+disclosures are closed again: form, task and toggle activations stay as pressed. This describes what the worker presses, not what NVDA
+does with it: whether the second press closes a given panel is what `restored` records. **A capture another window took over ends `foreign-window`** rather than recording that window's
+speech: the worker minimises a foreign window on arrival and asks again, and refuses the capture if one took over
+after the probes. [Why protocol 25 exists, and its limits →](./capture-protocol-version-history.md#24--25-2026-12-14-the-disclosure-probe-closes-what-it-opened-and-a-capture-another-window-took-over-is-refused)
 
 The first nine are on by default and cost ~15–17 s per capture. The rest are opt-in per
 capture — `"probeFocus": true` (adds ~8 s), `"probeNavigation": true`, `"probeTables": true` (see the

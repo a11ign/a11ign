@@ -349,3 +349,70 @@ reads blind while any page captured later reads them.
 
 **The cost is a recapture, and it is `orchestrator`'s window:** it rides any other pending bump, and the PR
 (`a11ign/screenreader-worker`, branch `agent/worker-census-populate-forminputs-4361`) deploys nothing.
+
+## 24 → 25 (2026-12-14): the disclosure probe closes what it opened, and a capture another window took over is refused
+
+The sweep pressed the disclosures it passed (within its activation budget) and left them open, so the Tab walk that
+followed read a page the capture had changed. **Measured on caselaw.nationalarchives.gov.uk: 43 of 150 Tab stops agree with the emulator,
+against 95 of 150 when a passive walk opens the panel first** (fleet job `fj-20261214T185227Z-1fbced`, Edge
+156.0.4314.42, NVDA 2026.1.1, found by A11-583). 2.1.1, 2.1.2, 2.4.1, 2.4.3 and 2.1.4 read that walk.
+
+**A11-589 (`a11ign/screenreader-worker#111`) changes what a capture *does* and *records*, and bundles two changes
+under one bump**, like 7 → 8 and 10 → 11:
+
+- **The disclosure probe presses an opened button a second time** (`probeDisclosure`, `mayPressToClose`). It does so
+  only when the pressed control announces a button role and focus then reports an **expanded** button. A changed name
+  is allowed: "Apply filters" reads "Hide filters" once open. Each `interaction.stateChanges[]` entry gains
+  `restored`: `true` when focus then names the pressed control as collapsed (`disclosureRestore`), `false` when it
+  does not (with `restoreError` when the press threw), and `null` when no second press was tried. A disclosure
+  already opened and closed again is not probed twice (`alreadyClosedAgain`).
+- **`observed.focusOrder.leftOpen`** lists every disclosure not shown closed when the Tab walk started
+  (`leftOpenBeforeWalk`): every `stateChanges` entry whose `restored` is not `true`, so it can list more than is
+  actually open. (From A11-601 it leaves out a combo box, edit or tree view item that Enter only focused; see below.)
+  It is present only when the sweep ran before the walk and `probeFocus` is on; it is absent under `focus-first` and
+  when `probeFocus` is off. The `focusOrder` mark carries it too.
+- **The sweep no longer lists what is only inside a disclosure that was closed again** (`restored: true`), because
+  it is closed before the rest of the sweep. A disclosure that did not close (`false` or `null`) still leaves its
+  contents in the sweep, and is named in `leftOpen`. With `probeForms` it no longer presses those controls either, so a form behind "Show search" can
+  give no `formChanges`: that content is not on the page as loaded. Only the disclosure probe presses twice. Form,
+  task and toggle activations are still not undone.
+- **A new fault, `foreign-window`** (`FAULT.FOREIGN_WINDOW`, `src/capture-faults.ts`), which is not in
+  `RECOVERABLE`: a fresh NVDA does not move a window. A window is foreign when NVDA's spoken title disagrees with the
+  document's title over CDP and the foreground window's title does not begin with the document's. **On arrival** (`waitForDocument` →
+  `retakeFromForeignWindow`) the worker minimises that window (it never closes it), returns to the page and asks
+  again; on the last attempt the capture ends `foreign-window`. On that last arrival attempt a shell window
+  (console, taskbar, desktop) is the exception and keeps the fresh-NVDA retry; the check after the probes has none. **After the probes** (`refuseForeignWindow`, called after
+  `crossCheckAgainstElementsList` and before `probeRouteChange`) the same check runs again, and a window that took
+  over part way through is refused. A title that changes while it is being compared (a countdown, an unread count)
+  refuses nothing. The trigger was Edge "Copilot" and "Microsoft 365 Copilot" windows on both captures of
+  nidirect.gov.uk (a11y-worker-8 and a11y-worker-9).
+
+**Why it is a bump and not an additive field**, #170's reason with a stronger form: a v24 capture of a page with a
+disclosure carries a `focusOrder` walked with the disclosure open, and its sweep lists what was inside. Served beside
+v25 captures of the same kind of page, two captures of one page would disagree about which page was walked.
+
+**The cost is a recapture, and it is `orchestrator`'s window.** `a11ign/screenreader-worker#111` and A11-589 deploy
+nothing; merging it makes the fleet stale until the fleet driver deploys and recaptures. Each closed disclosure also
+costs one more press, wait and focus read out of the activation budget, which was not measured.
+
+**Later changes that kept protocol 25** (none bumped the constant, so a v25 capture does not say which of them its
+worker had):
+
+- `screenreader-worker#112` (A11-594): the wrong-window check matches a spoken page title by its words, so "GOV dot
+  UK" still matches "GOV.UK".
+- `screenreader-worker#113` (A11-600): the foreign-window check skips the window probe when NVDA spells out a symbol
+  in the page title.
+- `screenreader-worker#114` (A11-596): a test only, with no change to `src/`. It pins that a capture with a
+  configured form presses nothing in the sweep: the sweep's form-field callback returns first, so the disclosure
+  probe never runs there.
+- `screenreader-worker#115` (A11-601): `leftOpen` leaves out a combo box, edit or tree view item that NVDA's Enter
+  only focused and that focus then read as collapsed.
+
+**a11ign's Action is pinned to worker 0.14.0** (`a11ign#5776`), which has A11-589 but not A11-601. An Action
+capture's `leftOpen` can still name a collapsed control that is not a button; read it as "not shown closed", which it
+always was.
+
+**Limits, from `#111`'s "Not checked".** Nothing in A11-589 ran on NVDA, Edge or Windows, so whether the second
+Enter closes the panel under NVDA is `restored`'s to say, not this entry's. A foreign window whose title begins with
+the page's own passes as the page (nidirect's title is "Home"). A takeover during `probeRouteChange` itself is not
+detected, and the foreground checks are skipped whenever the document title cannot be trusted or read.
