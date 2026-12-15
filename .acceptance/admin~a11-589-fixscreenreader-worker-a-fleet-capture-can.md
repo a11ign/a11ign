@@ -1,4 +1,4 @@
-A11-589, step 2 of 2: the CLI explains the `foreign-window` fault, and the core's worker pin moves from `0.13.13` to `0.14.0`, the release that raises it. `package.json` (`dependencies` and `pnpm.overrides`), `pnpm-lock.yaml` and the guard that pins the consumed version move together.
+A11-589, step 1 of 2 (step 2 is the `SECURITY.md` sentences): the CLI explains the `foreign-window` fault, and the core's worker pin moves from `0.13.13` to `0.14.0`, the release that raises it. `package.json` (`dependencies` and `pnpm.overrides`), `pnpm-lock.yaml` and the guard that pins the consumed version move together.
 
 `fault-remediation.test.ts` reads the worker's fault codes from the installed package, so on `0.14.0` it fails until `foreign-window` has an entry. Its new case checks the entry's wording, including that a takeover after the page opened is not minimised. The guard fails if the manifest or the lockfile does not resolve `0.14.0`.
 
