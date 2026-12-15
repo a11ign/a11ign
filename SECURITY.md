@@ -343,12 +343,13 @@ anywhere in this project. If you find one committed, that is a vulnerability —
 
 On 2026-12-05 the chairman turned on secret scanning (alerts only) on the public repositories and Dependabot
 vulnerability alerts on this one, kept Dependabot security updates off, and held push protection off until a week of
-alerts had been read. The alerts were read on 2026-12-15 and the list was empty, so push protection is recorded as
-on. Non-provider patterns and validity checks were off when the alerts were read, and this record keeps them off.
-The chairman applies these settings. A worker never changes one, and the workers' GitHub App has no read access to
-them (HTTP 403 on 2026-12-14), so a worker asks through the chairman. This section is the record, so the next audit
-finds a decision and its reason instead of an unexplained default. Where GitHub reads differently from it, this
-record is the decision and the setting is behind it.
+alerts had been read. On 2026-12-15 vulnerability alerts, which read off on the other ten, were turned on there too.
+The secret-scanning alerts were read the same day and the list was empty, so push protection is recorded as on.
+Non-provider patterns and validity checks were off when the alerts were read, and this record keeps them off. The
+chairman applies these settings. A worker never changes one, and the workers' GitHub App has no read access to them
+(HTTP 403 on 2026-12-14), so a worker asks through the chairman. This section is the record, so the next audit finds
+a decision and its reason instead of an unexplained default. Where GitHub reads differently from it, this record is
+the decision and the setting is behind it.
 
 It covers the 11 live public repositories in the `a11ign` organisation. Each cell is the state to be set, and the
 column is the key `gh api repos/a11ign/<repo> --jq .security_and_analysis` returns for it, where `on` reads as
