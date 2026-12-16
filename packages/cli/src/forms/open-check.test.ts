@@ -92,6 +92,12 @@ async function runCli(config: string, interaction: object): Promise<{ stderr: st
   }
 }
 
+/** What a run with nothing to say must not write: neither the warning, nor the `null` that stands for "no warning". */
+function assertNotWarned(stderr: string): void {
+  assert.doesNotMatch(stderr, /did not report pressing/);
+  assert.doesNotMatch(stderr, /^null$/m);
+}
+
 test("the run sends open: to the worker, and says so when the capture that comes back ignored it", async () => {
   const out = await runCli(forms('    open: "Show search"\n'), { formFill: { state: "error", filled: [], submitted: false } });
   assert.equal(out.status, 0, out.stderr);
@@ -102,12 +108,12 @@ test("the run sends open: to the worker, and says so when the capture that comes
 test("a capture that reports the press is not warned about", async () => {
   const reported = await runCli(forms('    open: "Show search"\n'), { formFill: { open: { ...RECORD, found: true, pressed: true, why: null } } });
   assert.equal(reported.status, 0, reported.stderr);
-  assert.doesNotMatch(reported.stderr, /did not report pressing/);
+  assertNotWarned(reported.stderr);
 });
 
 test("a config with no open: sends what it always sent, and is not warned about", async () => {
   const plain = await runCli(forms(""), {});
   assert.equal(plain.status, 0, plain.stderr);
   assert.deepEqual(plain.asked, [{ state: "error", submit: "Search", fields: [{ field: "Search the site", value: "" }] }]);
-  assert.doesNotMatch(plain.stderr, /did not report pressing/);
+  assertNotWarned(plain.stderr);
 });
