@@ -33,6 +33,8 @@ status | grep -c "so a route change no longer reaches it" >/dev/null
 status | grep -c "both changes below have landed" >/dev/null
 grep -q "^### The blur and the Tab start (A11-638" "$doc"
 grep -q "^\*\*Not settled under NVDA" "$doc"
+grep -q "its own next .Tab. carries on from there" "$doc"
+! grep -q "neither one inherits" "$doc" || exit 1
 head -1 "$doc" | grep -c "capture-probes.ts" >/dev/null
 grep "probe-side-effects.md" docs/README.md | grep -c "capture-probes.ts" >/dev/null'
 ```
