@@ -1,4 +1,7 @@
-# What every probe in `capture-probes.mjs` DOES, not just what it reads
+# What every probe in `capture-probes.ts` DOES, not just what it reads
+
+The probes live in `screenreader-worker`'s `src/capture-probes.ts`. The dated sections below name them by
+the paths they had when they were written.
 
 Every probe here is scoped and documented by what it *reads* — `docs/screenreader-coverage.md` is exactly
 that map. Nothing states what each one *does* to the page, to NVDA's mode/caret, or to DOM focus that a
@@ -21,12 +24,12 @@ another, which is the exact mechanism behind every finding in this file:
 | state | what resets it | what does NOT reset it |
 |---|---|---|
 | **NVDA's browse/focus MODE** | `Escape` (`press`, not `perform`), any of `BROWSE_MODE_REMEDIES` | — |
-| **NVDA's quick-nav CARET** | `Control+End` (`anchorToTop`, `establishBrowseMode`) | mode-only remedies |
-| **DOM FOCUS** (`document.activeElement`) | `resetFocusToDocumentStart`'s `blur()` (ONLY inside `probeFocusReveal`, since §43) | `anchorToTop`, `establishBrowseMode`, `restoreBrowseMode` — **none of these ever touch it** |
+| **NVDA's quick-nav CARET** | `Control+Home` (`anchorToTop`), `Control+End` (`establishBrowseMode`) | mode-only remedies |
+| **DOM FOCUS** (`document.activeElement`) | `resetFocusToDocumentStart`'s `blur()`, at the start of `probeFocusContext`, `probeFocusReveal` and `probeFocusOrder`. It empties `document.activeElement`; [whether the next `Tab` then starts at the top is not settled](#the-blur-and-the-tab-start-a11-638-2026-12) | `anchorToTop`, `establishBrowseMode`, `restoreBrowseMode` — **none of these ever touch it** |
 
 `anchorToTop`/`establishBrowseMode`/`restoreBrowseMode` all reset the first two and **none of them ever
 reset the third**. Every probe that walks with `Tab` (which moves focus *relative to* whatever
-`document.activeElement` currently is) is exposed to whatever the LAST thing to move DOM focus left
+`document.activeElement` currently is, or, after a `blur()`, from where Chromium remembers it was) is exposed to whatever the LAST thing to move DOM focus left
 behind — quick-nav-based probes are not, because quick-nav is caret-relative, not focus-relative, and the
 caret IS reset between phases. This is the one fact the whole table below is organised around.
 
@@ -35,23 +38,44 @@ caret IS reset between phases. This is the one fact the whole table below is org
 Read top-to-bottom as the order `navigateByStructure` actually runs things. "Resets?" says whether the
 probe re-establishes a KNOWN precondition before acting, or inherits whatever the previous phase left.
 
+The `#` is a stable label that other text cites. The row order is the call order under the default
+`probeOrder`, so rows 12 and 12a come before row 11 because the code calls them first. Two rows are out of
+place: row 10's census is called before all the others, and row 0 runs between the two passes (between rows 2
+and 3). Under `focus-first`, rows 3 to 8 run before rows 1 to 2.
+
 | # | phase / probe | reads (precondition) | does (side effect) | resets before acting? | who can observe the side effect |
 |---|---|---|---|---|---|
 | 0 | `runProbeSequence` boundary (`establishBrowseMode`, between the sweep/focus pair only) | — | presses the full `BROWSE_MODE_REMEDIES` ladder + `Control+End`, unconditionally | n/a — this IS the reset | resets MODE + CARET for whichever phase runs next in the pair. **Never resets DOM focus.** |
 | 1 | `sweepEveryStructuralType` (headings/landmarks/formFields/graphics/links/lists/frames, `probeTableCells` opt-in) | caret position (quick-nav is caret-relative) | quick-nav only, EXCEPT: `formFields`' `onItem` callback is `operateControl`, which may ACTIVATE a disclosure/submit/task/toggle control | no explicit reset at sweep start (relies on read-through's own trailing caret position, `CLAUDE.md`'s documented accident) | any LATER Tab-based probe, if the activation moved DOM focus (see row 1a) |
-| 1a | `operateControl`'s activation (disclosure/form/task/toggle), inside the sweep | — | **moves DOM FOCUS** whenever the activated control is an accessible form rejecting input (focus to the invalid field) or a disclosure moving focus into what it opened — stated explicitly in `operateControl`'s own comment. Runs UNCONDITIONALLY for disclosures, not gated on an opt-in flag, **except that a capture with a configured `formState` never reaches it in the sweep: the form-field callback returns first (A11-596, `screenreader-worker#114`)**. Ends with one `Escape` (mode only) + a speech-quiet wait — **never blurs DOM focus**. **Since protocol 25 (A11-589) a disclosure is then pressed a second time** when focus reports an expanded button, and `stateChanges[].restored` records whether focus then read it collapsed. Form, task and toggle activations are still not undone | no | `probeFocusContext`, `probeFocusReveal` (before §43's fix; after it, only `probeFocusReveal` self-protects), `probeFocusOrder` — see "New findings" below |
+| 1a | `operateControl`'s activation (disclosure/form/task/toggle), inside the sweep | — | **moves DOM FOCUS** whenever the activated control is an accessible form rejecting input (focus to the invalid field) or a disclosure moving focus into what it opened — stated explicitly in `operateControl`'s own comment. Runs UNCONDITIONALLY for disclosures, not gated on an opt-in flag, **except that a capture with a configured `formState` never reaches it in the sweep: the form-field callback returns first (A11-596, `screenreader-worker#114`)**. Ends with one `Escape` (mode only) + a speech-quiet wait — **never blurs DOM focus**. **Since protocol 25 (A11-589) a disclosure is then pressed a second time** when focus reports an expanded button, and `stateChanges[].restored` records whether focus then read it collapsed. Form, task and toggle activations are still not undone | no | every later `Tab` walk: `probeFocusContext`, `probeFocusReveal` and `probeFocusOrder` each blur first, and [whether that returns `Tab` to the top is not settled](#the-blur-and-the-tab-start-a11-638-2026-12) (see also "New findings" below) |
 | 2 | `rescanFormFieldsAfterSubmit` (end of `runSweep`) | — | `anchorToTop()` (caret+mode) then a quick-nav re-sweep of form fields | yes, but caret/mode only | none — quick-nav, unaffected by DOM focus |
-| 3 | `probeFocusContext` (3.2.1, opt-in) | **inherits DOM focus** from whatever ran before it (the sweep's activation, if `runFocus` runs after `runSweep`; or nothing, under `focus-first`) | `anchorToTop()` (caret+mode only), then Tab-walks up to 8 stops, landing DOM focus on the last control reached | **NO** — calls `anchorToTop()` but never blurs DOM focus first | `probeFocusReveal` (next), and `probeFocusOrder` if `probeFocusReveal` is off — **UNADDRESSED §43-shaped risk, see below** |
-| 4 | `probeFocusReveal` (1.4.13, opt-in) | **inherits DOM focus** from `probeFocusContext` (if it ran) or the sweep | `anchorToTop()` (caret+mode), reads `startedFrom`, calls `resetFocusToDocumentStart()` to blur, THEN Tab-walks up to 8 stops, ending with 2×`Escape` (mode only) | **YES, at the start** (§43's fix) — but **not at the end**: after the walk, DOM focus sits wherever the last successful Tab landed, unreset | `probeFocusOrder` (next) — see below |
-| 5 | `probeFocusOrderWithEventLog` / `probeFocusOrder` (2.1.1/2.1.2/2.4.1/2.4.3, the most widely-read channel in this file) | **inherits DOM focus** from `probeFocusReveal`'s walk (or `probeFocusContext`'s, or the sweep's) | `anchorToTop()` (caret+mode only), then Tabs up to 150 stops or until the ring cycles | **NO** — the SAME gap `probeFocusReveal` had before §43, on the probe whose evidence 28 other files read | `probeDialogEscape` (deliberately, by design — see below); potentially every consumer of `focusOrder` if the walk's first stop is not the document's true first tab stop. **Records `leftOpen` on `observed.focusOrder`** (`capture-probes.ts`, `walk.leftOpen`): every disclosure not shown closed when the walk started |
-| 6 | `probeDialogEscape` (2.1.2, opt-in) | **deliberately relies on** NVDA being left in focus mode by `probeFocusOrder`'s walk — its own comment states this: *"the first press pays NVDA's toll and the second reaches the application"* | 2×`Escape` (mode only); **no `restoreBrowseMode` call at all** — the only focus-riding probe with no cleanup | none needed for its own read, but leaves mode UNRESTORED for whatever runs next | `probeArrowNavigation`, if it ran next, is protected only because `landOnControl` calls its OWN `anchorToTop()` first — an accidental rather than deliberate save |
+| 3 | `probeFocusContext` (3.2.1, opt-in) | **inherits DOM focus** from whatever ran before it (the sweep's activation by default; no sweep has run under `focus-first`); reads it as `startedFrom`, which is recorded on the mark and steers nothing | `anchorToTop()` (caret+mode), `resetFocusToDocumentStart()` blurs the focused element, then a `Tab` walk of up to `FOCUS_CONTEXT_STOPS` (8) stops, ending early at the first title change. `restoreBrowseMode` runs in a `finally` | **YES at the start** for caret, mode and `document.activeElement`; [where the first `Tab` lands is not settled](#the-blur-and-the-tab-start-a11-638-2026-12). Not at the end: DOM focus stays on the last stop reached | `probeFocusReveal` (next), or `probeFocusOrder` if that is off: each blurs first, and [whether that returns `Tab` to the top is not settled](#the-blur-and-the-tab-start-a11-638-2026-12). With `probeFocusReveal` on, it runs second, so this walk may already have changed its baseline (title or census) |
+| 4 | `probeFocusReveal` (1.4.13, opt-in) | **inherits DOM focus** from `probeFocusContext` (if it ran) or the sweep | `anchorToTop()` (caret+mode), reads `startedFrom`, calls `resetFocusToDocumentStart()` to blur, THEN Tab-walks up to 8 stops, pressing `Escape` twice at the stop it reached (the first leaves NVDA's focus mode, the second reaches the page). `restoreBrowseMode` runs in a `finally` | **YES, at the start** (§43's fix) for `document.activeElement`, with [the first `Tab` not settled](#the-blur-and-the-tab-start-a11-638-2026-12) — and **not at the end**: after the walk, DOM focus sits wherever the last successful Tab landed, unreset | `probeFocusOrder` (next): it blurs first, and [whether that returns `Tab` to the top is not settled](#the-blur-and-the-tab-start-a11-638-2026-12) |
+| 5 | `probeFocusOrderWithEventLog` / `probeFocusOrder` (2.1.1/2.1.2/2.4.1/2.4.3, the most widely-read channel in this file) | **inherits DOM focus** from `probeFocusReveal`'s walk (or `probeFocusContext`'s, or the sweep's); records it as `startedFrom`, and the document about to be walked as `walkedUrl` (#863) | `anchorToTop()` (caret+mode), `resetFocusToDocumentStart()` blurs the focused element (its own `focusout` is kept out of the focus-event log), then Tabs up to 150 stops or until the ring cycles (it also ends on a stall, a silent read or the deadline). No `restoreBrowseMode` of its own | **YES at the start** for caret, mode and `document.activeElement` (§43's fix, applied here too); [where the first `Tab` lands is not settled](#the-blur-and-the-tab-start-a11-638-2026-12) | `probeDialogEscape` (deliberately, by design — see below); potentially every consumer of `focusOrder`, if the walk's first stop is not the document's true first tab stop. With `probeDialog`, `probeArrows` and `probeTyping` all off, nothing in the focus pass restores the mode the walk leaves before row 12. **Records `leftOpen` on `observed.focusOrder`** (`capture-probes.ts`, `walk.leftOpen`): every disclosure not shown closed when the walk started |
+| 6 | `probeDialogEscape` (2.1.2, opt-in) | **deliberately relies on** NVDA being left in focus mode by `probeFocusOrder`'s walk — its own comment states this: *"the first press pays NVDA's toll and the second reaches the application"* | `Escape` twice (the first leaves NVDA's focus mode, the second reaches the page), then `restoreBrowseMode("dialogEscape")` in a `finally`, as `probeFocusContext`, `probeFocusReveal`, `probeArrowNavigation` and `probeTypedFeedback` do | none needed for its own read | nothing inherits its mode. `landOnControl`'s own `anchorToTop()` is no longer the only thing that protects `probeArrowNavigation` |
 | 7 | `probeArrowNavigation` (2.1.1, opt-in) | — | `landOnControl` (`anchorToTop` + quick-nav to a radio + focus-mode toggle), then Down/Right arrows | yes (via `landOnControl`) | `probeTypedFeedback` (next) |
 | 8 | `probeTypedFeedback` (3.3.1/3.2.2, opt-in) | — | `landOnControl` + **types 6 digits into a real page field** — the only probe here that changes the PAGE'S OWN CONTENT, and its own comment states it must run last for exactly that reason | yes (via `landOnControl`) | nothing within `runFocus` (it is last); leaves a typed value in a field for anything after `runProbeSequence` to read |
 | 9 | `runConfiguredForm` / `probeConfiguredForm` / `fillFormState` | — | fills every declared field (typing/toggling/choosing), submits the named control | `anchorToTop()` at `fillFormState`'s start, and again after EVERY field (`applyFill` ends in `restoreBrowseMode`) | quick-nav-based throughout, so DOM-focus-safe; but its OWN submit may move DOM focus (accessible-form rejection) and nothing blurs it afterward |
 | 10 | `censusBeforeNavigating` (structural/DOM/media census) | — | none — pure reads over CDP | n/a | — |
-| 11 | `probeRouteChange` (2.4.2, opt-in) | — | `anchorToTop()`, quick-nav to first link, **activates it — the one probe that can leave the page under measurement entirely**; then `focusedAfterTab` presses **Tab**, which moves DOM FOCUS on whatever page the activation landed on | yes for the caret; **NO for DOM focus** — this row said "DOM-focus-safe" and that was wrong, see F1 | `crossCheckAgainstElementsList` (next) — see "New findings" |
-| 12 | `crossCheckAgainstElementsList` / `probeElementsListCounts` (opt-in) | `structure` counts captured **at sweep time, before anything moved the page** | opens NVDA's Elements List — a MODAL dialog that blocks input — reads counts, closes it unconditionally (2×`Escape`) | n/a (its own read is self-contained) | **compares evidence from two different documents if `probeRouteChange` navigated — see below** |
-| 12a | `refuseForeignWindow` (A11-589; `capture-setup.ts`, called from `capture-probes.ts` after `crossCheckAgainstElementsList` and before `probeRouteChange`) | three titles: NVDA's spoken title, the document's over CDP, and the foreground window's when the first two disagree | **nothing to the page.** Throws the `foreign-window` fault when another window holds the foreground, and marks `foreignWindowCheck` either way. The arrival retake, which minimises a foreign window and returns to the page, is a different step: it runs in `waitForDocument` before any probe | n/a | the capture itself: a refused capture records no evidence. Placed before `probeRouteChange` because that is the last moment the browser is still on the requested document. **Read the order from the code, not from this table:** rows 11 and 12 above are listed in the opposite order to the code's calls (`crossCheckAgainstElementsList`, then `refuseForeignWindow`, then `probeRouteChange`), and this ticket does not re-order them |
+| 12 | `crossCheckAgainstElementsList` / `probeElementsListCounts` (opt-in) | `structure` counts captured **at sweep time** | opens NVDA's Elements List — a MODAL dialog that blocks input — reads counts, closes it unconditionally (2×`Escape`). The next capture depends on that close (F2 below), and so now do `refuseForeignWindow` and `probeRouteChange`, which run after it | n/a (its own read is self-contained) | runs **before** `probeRouteChange`, so a route-change navigation can no longer reach it. A change of page before it still can: during the sweep (the #685/#691 correction below), from a configured form's submit (row 9), or set off by the focus pass's `Tab` or typing (rows 3 to 8, which `recordIfLeftTheSite` does not watch). Once an activation has left the page's site it is skipped (#1363). `refuseForeignWindow` (next) does nothing to the page |
+| 12a | `refuseForeignWindow` (A11-589; `capture-setup.ts`, called from `capture-probes.ts` after `crossCheckAgainstElementsList` and before `probeRouteChange`) | three titles: NVDA's spoken title, the document's over CDP, and the foreground window's when the first two disagree | **nothing to the page.** Throws the `foreign-window` fault when another window holds the foreground, and marks `foreignWindowCheck` either way. The arrival retake, which minimises a foreign window and returns to the page, is a different step: it runs in `waitForDocument` before any probe | n/a | the capture itself: a refused capture records no evidence. Placed before `probeRouteChange` because that is the last moment the browser is still on the requested document. |
+| 11 | `probeRouteChange` (2.4.2, opt-in) | — | `anchorToTop()`, quick-nav to first link, **activates it — the one probe that can leave the page under measurement entirely**; then `focusedAfterTab` presses **Tab**, which moves DOM FOCUS on whatever page the activation landed on | yes for the caret; **NO for DOM focus** — this row said "DOM-focus-safe" and that was wrong, see F1 | nothing later in `navigateByStructure`; `watchTheRouteChange` only checks whether it left the page's site (#1363) |
+
+### The blur and the Tab start (A11-638, 2026-12)
+
+`resetFocusToDocumentStart` calls `document.activeElement.blur()`. That leaves `document.activeElement` on
+`<body>`, but Chromium remembers where focus was, and its own next `Tab` carries on from there. Measured with
+the page script `@a11ign/screenreader-worker` 0.14.0 runs, in headless Chromium 159 with no screen reader, on
+five controls reached by `Tab`: blurred on the second, the next `Tab` landed on the third, not the first;
+blurred on the third, on the fourth; blurred on the fifth, on none of them.
+
+**Not settled under NVDA.** Each walk calls `anchorToTop()` first, which puts NVDA's caret at the top
+(`Control+Home`), and NVDA's browse mode can move focus from its own caret on `Tab`, so a walk may well start
+at the first stop. No clean capture shows it either way. One capture that [`known-gaps.md`
+§43](./known-gaps.md) calls degraded (a new window, both sweeps stopped `silent`) has `startedFrom: "Daytime
+telephone, …"` and `focusReset.applied: true`, and read `tabs 8, revealedAt −1`, which is what a walk carrying
+on from there would give. `focusReset.applied: true` means "blurred" or "nothing held focus"; it does not say
+where the first `Tab` landed.
 
 ## SECOND PASS, 2026-09-06 — the question re-asked of every probe, and of the CLEANUPS
 
@@ -62,6 +86,16 @@ an accident of what happens to run next?** `orchestrator`'s note on the elements
 only because `probeRouteChange` and `landOnControl` each anchor themselves.
 
 ### FIRST: THIS DOCUMENT HAD GONE STALE, WHICH IS THE FINDING IT KEEPS RECORDING ABOUT OTHER FILES
+
+**Status, A11-638 (2026-12):** on `screenreader-worker` `main`, `probeFocusContext`, `probeFocusReveal` and
+`probeFocusOrder` call `resetFocusToDocumentStart` (see [what that blur does not
+do](#the-blur-and-the-tab-start-a11-638-2026-12)), `probeDialogEscape` calls `restoreBrowseMode` in a
+`finally` (commit `bc6c6a7`), and `navigateByStructure` calls `crossCheckAgainstElementsList` before
+`probeRouteChange`. So F1's "the only thing downstream is the cross-check" no longer holds, and neither do the
+later mentions of `probeDialogEscape`'s missing restore: F3, and "What I checked and did NOT find a problem".
+"Rows 3, 5 and 6 above" means those rows as they read before A11-638. F2's "No probe depends on that cleanup"
+was written for the other order (row 12). The A11-589 section's "That is the job of
+`resetFocusToDocumentStart()`" is [not shown to be done by it](#the-blur-and-the-tab-start-a11-638-2026-12).
 
 Rows 3, 5 and 6 above describe defects that are FIXED, and row 12 describes an ordering that is not on
 `main`. Checked rather than assumed:
@@ -177,6 +211,10 @@ the only way to know whether this is `§43`'s exact size (15 corpus positives re
 position) or smaller. Recorded here because the MECHANISM is provably present by reading the code, which is
 what an audit can establish without a capture.
 
+**Status, A11-638 (2026-12):** `probeFocusContext` and `probeFocusOrder` now call `resetFocusToDocumentStart`
+before their walk. [Whether that blur returns `Tab` to the top
+is not settled](#the-blur-and-the-tab-start-a11-638-2026-12), so the rotated order this item describes is not shown to be closed.
+
 **2. `crossCheckAgainstElementsList` runs after `probeRouteChange`, and nothing moved it — this is `§40`'s
 own defect, in the one place `§40`'s fix did not reach.** `censusBeforeNavigating`'s three CDP-based
 censuses were moved to run BEFORE `probeRouteChange` specifically because `probeRouteChange` "is the only
@@ -207,6 +245,10 @@ censuses did).
 Severity depends on how often `probeNavigation` and `probeElementsList` are requested together — I did not
 find a fixture or call site forcing both on at once, so this may be rare in practice today. Recorded
 regardless, because the mechanism is the same one §40 already paid to discover once.
+
+**Status, A11-638 (2026-12):** `navigateByStructure` now calls `crossCheckAgainstElementsList` before
+`probeRouteChange`, so a route change no longer reaches it. The exposure to a navigation during the sweep
+stays open, as the #685/#691 correction above says.
 
 ## A11-589, 2026-12-14 — the disclosure probe presses twice
 
@@ -254,6 +296,10 @@ answer to "what does ordering do here", not a partial one that only names what I
   resets before the sweep starts by design (see "already load-bearing by accident" above).
 
 ## Whether anything should change
+
+**Status, A11-638 (2026-12):** both changes below have landed: the reset calls in `probeFocusContext` and
+`probeFocusOrder`, and the cross-check call before `probeRouteChange`. Whether the reset does what item 1
+wanted is open: see [the blur and the Tab start](#the-blur-and-the-tab-start-a11-638-2026-12).
 
 Per the brief: this is the audit, not the fix, and a reordering is itself an evidence change. Two things
 follow from what is above, and neither is a reorder:
