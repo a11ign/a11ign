@@ -29,8 +29,8 @@ if it is a button whose name shares a meaningful word with the task you gave, or
 "show only bags" presses *Bags* and never *Delete account*. Disclosures are the one exception and are
 activated unconditionally: expanding is the point, and a handler can still do anything a handler can.
 
-**From `@a11ign/screenreader-worker` 0.14.0 (capture protocol 25, the version a11ign pins and the GitHub Action
-installs) a disclosure is pressed a second time to close it again.** That second press is a second activation, so a
+**From `@a11ign/screenreader-worker` 0.14.0 (capture protocol 25; the GitHub Action installs a release at least
+this new) a disclosure is pressed a second time to close it again.** That second press is a second activation, so a
 handler runs again. It goes to whatever holds focus after the first press, which is not always the control that was
 pressed. It is made only when that focus read-back (`mayPressToClose`) reports a **button** whose state is
 `expanded`, and only for a control that itself announces as a button. A `<select>` or combo box is still pressed
