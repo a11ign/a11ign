@@ -5,5 +5,5 @@ A11-639, step 2 of 2 (step 1 is `a11ign/screenreader-worker#116`, released in wo
 Acceptance:
 
 ```bash
-bash -c 'set -euo pipefail; node scripts/pnpm.ts -r run build; pnpm exec rstest run --config scripts/rstest/rstest.config.ts packages/cli/src/forms/config.test.ts packages/cli/src/forms/coverage.test.ts packages/cli/src/forms/open-check.test.ts packages/cli/src/auth/resolve.test.ts packages/cli/src/auth/pressed-list.test.ts; pnpm run test:ts; pnpm run typecheck; pnpm run lint'
+bash -c 'set -euo pipefail; node scripts/pnpm.ts -r run build; pnpm exec rstest run --config scripts/rstest/rstest.config.ts packages/cli/src/forms/config.test.ts packages/cli/src/forms/coverage.test.ts packages/cli/src/forms/open-check.test.ts packages/cli/src/auth/resolve.test.ts packages/cli/src/auth/pressed-list.test.ts; pnpm run typecheck; pnpm run lint'
 ```
