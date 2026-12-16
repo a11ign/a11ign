@@ -95,8 +95,9 @@ export function submissionPlan(forms: readonly FormSpec[], origin: string): stri
     // Error states first, matching the order a run uses: the less destructive state is observed before
     // the one that completes the form, so a run that dies midway has done the safer thing.
     const ordered = [...form.states].sort((a, b) => Number(a.state === "success") - Number(b.state === "success"));
+    const opening = form.open === undefined ? "" : `, after pressing ${JSON.stringify(form.open)}`;
     lines.push(`Would submit ${JSON.stringify(form.form)} ${ordered.length} time(s) against ${origin}, via `
-      + `${JSON.stringify(form.submit)}:`);
+      + `${JSON.stringify(form.submit)}${opening}:`);
     ordered.forEach((state, index) => {
       const because = state.because ? `  (because: ${state.because})` : "";
       const warning = state.state === "success" ? "   <- THIS COMPLETES THE FORM" : "";

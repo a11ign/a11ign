@@ -6,8 +6,9 @@
 // on a real site.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
-import { parseFormsConfig, refuseIfWrongOrigin, FormsConfigError, STATE_NAMES } from "./config.js";
+import { parseFormsConfig, refuseIfWrongOrigin, formStateRequest, FormsConfigError, STATE_NAMES } from "./config.js";
 
 const VALID = `
 version: 1
@@ -105,4 +106,53 @@ forms:
 test("a file that is not this config at all is refused, not half-read", () => {
   rejects("just a string", /is empty or is not a mapping/);
   rejects("version: 2\norigin: https://x.test\nforms: []", /version: must be 1/);
+});
+
+// `open:` -- the control pressed to show a form that is behind a closed disclosure (A11-639).
+
+const withOpen = (line: string) => VALID.replace('    submit: "Confirm booking"\n', `    submit: "Confirm booking"\n    ${line}\n`);
+
+test("open: names the control that shows the form, and a config without it has none", () => {
+  assert.equal(parseFormsConfig(withOpen('open: "Show booking form"')).forms[0].open, "Show booking form");
+  assert.ok(!("open" in parseFormsConfig(VALID).forms[0]), "absent, not present and undefined");
+});
+
+test("open: that names nothing is refused, in the words that say what to write", () => {
+  for (const line of ['open: ""', 'open: "   "', "open:", "open: 3", 'open: ["Show", "More"]', "open: true"]) {
+    rejects(withOpen(line), /form "Book a room": open: must name the control that shows the form, such as "Show search"\. It is pressed once before any field is filled\./);
+  }
+});
+
+test("open: and submit: cannot name the same control, however it is cased or spaced", () => {
+  for (const line of ['open: "Confirm booking"', 'open: "  confirm   BOOKING "']) {
+    rejects(withOpen(line), /form "Book a room": open: and submit: name the same control\. open: is pressed before filling, and submit: after\./);
+  }
+});
+
+// `formState` is capture-cache input (ADR 0024, decision 5), so a config that does not use the key must send what it
+// always sent, byte for byte.
+test("a config without open: sends a state with no open key at all, and one with it carries the name", () => {
+  const [plain] = parseFormsConfig(VALID).forms;
+  const sent = formStateRequest(plain, plain.states[0]);
+  assert.equal(JSON.stringify(sent), JSON.stringify({ state: "error", submit: "Confirm booking", fields: plain.states[0].fields }));
+  const [opened] = parseFormsConfig(withOpen('open: "Show booking form"')).forms;
+  assert.equal(formStateRequest(opened, opened.states[1]).open, "Show booking form");
+});
+
+// A config a reader copies must be one the parser takes. The Action guide's example had `url:` and `states:` at the
+// top, which is refused, and `open:` is added by editing exactly that block (A11-639).
+const DOCS_WITH_A_CONFIG = ["github-action.md", "adr/0024-a-form-is-configured-with-states-not-values.md"];
+
+const documentedConfigs = (doc: string): string[] =>
+  [...readFileSync(new URL(`../../../../docs/${doc}`, import.meta.url), "utf8").matchAll(/^```yaml\n([\s\S]*?)^```$/gm)]
+    .map((block) => block[1])
+    .filter((yaml) => /^\s*(forms|states):\s*$/m.test(yaml));
+
+test("every forms config the docs show is one the parser accepts, and the Action guide shows open:", () => {
+  for (const doc of DOCS_WITH_A_CONFIG) {
+    const configs = documentedConfigs(doc);
+    assert.ok(configs.length > 0, `${doc} shows no forms config, so this test would check nothing`);
+    for (const yaml of configs) assert.doesNotThrow(() => parseFormsConfig(yaml, doc), yaml);
+  }
+  assert.ok(documentedConfigs("github-action.md").some((yaml) => parseFormsConfig(yaml).forms.some((form) => form.open)));
 });

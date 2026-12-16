@@ -29,6 +29,12 @@ export type NavigationStrategy =
 export interface CaptureFormState {
   state?: string;
   submit: string;
+  /**
+   * The accessible name of a button that shows the form, such as "Show search". The worker presses it once, before any
+   * field is filled, and reports what became of it as `interaction.formFill.open`. A worker that predates this field
+   * IGNORES it, so a host that sent it looks for that record.
+   */
+  open?: string;
   fields: { field: string; within?: string; nth?: number; value?: string; choose?: string; check?: boolean }[];
 }
 
