@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 
 import { pressedSection, reportLines, type Report } from "../report.js";
 import { pressedSummaryLines, renderSummary, type RunResult } from "../action/summary.js";
+import { pressedByThisRun } from "./resolve.js";
 
 const BASE: Report = { url: "https://app.example.test/orders", task: "read", screenReader: "NVDA", announcements: 3, axe: null };
 
@@ -41,6 +42,11 @@ test("renderSummary carries the list for an authenticated result, and nothing fo
   assert.match(renderSummary({ ...RESULT, pressed: ["Sign in"] }), /\*\*What this run pressed\*\* \(an authenticated run presses only what its files name\):\n- Sign in/);
   assert.match(renderSummary({ ...RESULT, pressed: [] }), /- nothing: automatic pressing and link-following are off/);
   assert.ok(!renderSummary(RESULT).includes("What this run pressed"));
+});
+
+test("the control a forms config opens is listed, ahead of the submit it leads to (A11-639)", () => {
+  const pressed = pressedByThisRun({ login: [] }, { open: "Show search", submit: "Search", fields: [{ field: "Query" }] });
+  assert.match(reportLines({ ...BASE, pressed }).join("\n"), /What this run pressed.*\n {2}- Show search\n {2}- Search/);
 });
 
 // The report is built in cli.ts, which cannot be run to a report here (the judge needs a Python scorer). So the wiring is

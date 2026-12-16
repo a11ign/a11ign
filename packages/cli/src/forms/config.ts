@@ -58,6 +58,8 @@ export interface FormSpec {
   form: string;
   /** The accessible name of the control that submits it. */
   submit: string;
+  /** The accessible name of the control that shows the form, when it is behind a closed disclosure. Pressed first. */
+  open?: string;
   states: StateSpec[];
 }
 
@@ -150,6 +152,25 @@ function parseState(raw: unknown, where: string): StateSpec {
   };
 }
 
+/** How two spellings of one control's name are compared: case and spacing are not what tells controls apart. */
+const controlName = (name: string): string => name.trim().replace(/\s+/g, " ").toLowerCase();
+
+/**
+ * `open:` is the owner's consent to one more press, so it must name a control. It cannot be the `submit:` control:
+ * the worker would submit the empty form before filling it.
+ */
+function parseOpen(entry: Record<string, unknown>, { submit, where }: { submit: string; where: string }): string | undefined {
+  if (!("open" in entry)) return undefined;
+  if (typeof entry.open !== "string" || entry.open.trim() === "") {
+    fail(`${where}: open: must name the control that shows the form, such as "Show search". It is pressed once `
+      + "before any field is filled.");
+  }
+  if (controlName(entry.open) === controlName(submit)) {
+    fail(`${where}: open: and submit: name the same control. open: is pressed before filling, and submit: after.`);
+  }
+  return entry.open;
+}
+
 function parseForm(raw: unknown, index: number): FormSpec {
   if (!isObject(raw)) fail(`forms[${index}] is not a mapping.`);
   const entry = raw as Record<string, unknown>;
@@ -164,9 +185,11 @@ function parseForm(raw: unknown, index: number): FormSpec {
     fail(`${where} declares no states:. A form is configured with the states you can put it in — `
       + `${STATE_NAMES.join(" and ")}.`);
   }
+  const open = parseOpen(entry, { submit: entry.submit, where });
   return {
     form: entry.form,
     submit: entry.submit,
+    ...(open === undefined ? {} : { open }),
     states: entry.states.map((state) => parseState(state, where)),
   };
 }
@@ -203,6 +226,14 @@ export function parseFormsConfig(text: string, path = "the forms config"): Forms
     origin: doc.origin,
     forms: doc.forms.map(parseForm),
   };
+}
+
+/**
+ * One declared state as the worker is sent it. `open` is carried only when the form names it: `formState` is
+ * capture-cache input (ADR 0024, decision 5), so a config without the key must send what it always sent.
+ */
+export function formStateRequest({ open, submit }: FormSpec, { state, fields }: StateSpec) {
+  return { state, ...(open === undefined ? {} : { open }), submit, fields };
 }
 
 /**

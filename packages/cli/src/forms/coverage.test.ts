@@ -86,6 +86,14 @@ test("the plan runs the ERROR state first", () => {
   assert.match(order[1], /"success"/);
 });
 
+test("the plan says which control is pressed to show the form, before anything runs (A11-639)", () => {
+  const plain = config(ERROR_STATE);
+  const [opened] = submissionPlan([{ ...plain, open: "Show booking form" }], "https://x.test");
+  assert.equal(opened, 'Would submit "Book a room" 1 time(s) against https://x.test, via "Confirm booking", after pressing "Show booking form":');
+  const [unopened] = submissionPlan([plain], "https://x.test");
+  assert.equal(unopened, 'Would submit "Book a room" 1 time(s) against https://x.test, via "Confirm booking":');
+});
+
 /**
  * The three CHANNELS the forms probe (`probeForms`/`probeTyping`) populates. Not exported from
  * `criterion-coverage.ts` as a named group -- there is exactly one place that needs the grouping, here.

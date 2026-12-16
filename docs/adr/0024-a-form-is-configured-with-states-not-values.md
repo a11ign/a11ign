@@ -1,6 +1,9 @@
 # 0024 — A form is configured with STATES, not values
 
 **Status:** accepted, 2026-09-02; amended 2026-10-08 (the Action's `probe-forms` default, below)
+**Amended 2026-12-16 (A11-639):** a form may name `open:`, the button that shows it, pressed once before its fields are
+filled. A configured capture presses nothing on its own (A11-596), so a form behind a closed disclosure could not be
+reached; naming the button is the owner's consent to that press, as `submit:` is for the submit.
 **Supersedes nothing. Unblocks:** `known-gaps.md` §21 (4.1.3 real-page grounding), and 3.2.2's
 `realPageEvidence: false`.
 
@@ -32,6 +35,7 @@ origin: https://booking.example.com     # refuses to apply anywhere else
 
 forms:
   - form: "Book a room"                 # the form's ACCESSIBLE NAME
+    # open: "Show booking form"         # only if the form is behind a closed button: pressed once, before filling
     submit: "Confirm booking"
     states:
       - state: error

@@ -78,7 +78,8 @@ import { criterionOutcomes, type CriterionOutcome } from "@a11ign/judge/outcomes
 import { realpathSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { relative, resolve as resolvePath } from "node:path";
-import { parseFormsConfig, refuseIfWrongOrigin, FormsConfigError } from "./forms/config.js";
+import { parseFormsConfig, refuseIfWrongOrigin, formStateRequest, FormsConfigError } from "./forms/config.js";
+import { openNotHonoured } from "./forms/open-check.js";
 import { submissionPlan, formCoverage } from "./forms/coverage.js";
 import { draftFormsConfig } from "./forms/draft.js";
 import { MAX_CAPTURE_ATTEMPTS, PageListError, captureCount, loginReport, minimumLogins, multiPageJson, newLoginTally, rejectedScorer, runSingleUrl,
@@ -432,7 +433,7 @@ async function configuredStates(args: Args): Promise<FormStateRequest[]> {
     for (const line of coverageLines(formCoverage(form))) process.stderr.write(`${line}\n`);
     return [...form.states]
       .sort((a, b) => Number(a.state === "success") - Number(b.state === "success"))
-      .map((state) => ({ state: state.state, submit: form.submit, fields: state.fields }));
+      .map((state) => formStateRequest(form, state));
   });
 }
 
@@ -859,6 +860,7 @@ export async function captureAndScan(
   const cap = await recaptureUntilItReadsThePage(firstCap, axe.title,
     { url, task, worker, probeForms, probeFocus, probeNavigation, probeFocusContext, probeFocusReveal, formState,
       auth, logins });
+  warnIfOpenIgnored(formState, cap);
   return { cap, axe };
 }
 
@@ -1209,6 +1211,12 @@ function warnLeftSite(left: LeftSite, notExamined: readonly string[]): void {
   process.stderr.write(`a11ign: examination ENDED -- activating ${JSON.stringify(left.control)} left the site`
     + `${left.to ? ` (to ${left.to})` : ""}. Nothing observed after it is attributed to ${left.from}; NOT `
     + `EXAMINED: ${notExamined.join(", ") || "nothing further was recorded"}.\n`);
+}
+
+/** A warning and not a failure: the capture's other evidence stands (A11-639). */
+function warnIfOpenIgnored(formState: FormStateRequest | undefined, cap: CaptureResponse): void {
+  const line = openNotHonoured(formState, cap);
+  if (line) process.stderr.write(`${line}\n`);
 }
 
 /**

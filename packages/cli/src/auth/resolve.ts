@@ -105,14 +105,19 @@ export function pressedByThisRun(auth: AuthRequest, formState?: PressedFormState
 /** The part of a forms config's state this list reads: names only, so a `value` cannot reach the report. */
 export interface PressedFormState {
   submit: string;
+  open?: string;
   fields: readonly { field: string; choose?: string; check?: boolean }[];
 }
 
-/** A `fill` presses nothing; a `check` or `choose` toggles a control, and the submit control is pressed last. */
+/**
+ * In the worker's order: the `open:` control that shows the form, then each `check` or `choose` toggle, then the submit
+ * control. A `fill` presses nothing.
+ */
 function pressedByFormState(formState: PressedFormState | undefined): string[] {
   if (!formState) return [];
   const toggled = formState.fields.filter((entry) => entry.check !== undefined || entry.choose !== undefined);
-  return [...toggled.map((entry) => entry.field), formState.submit];
+  const opened = formState.open === undefined ? [] : [formState.open];
+  return [...opened, ...toggled.map((entry) => entry.field), formState.submit];
 }
 
 /**

@@ -421,26 +421,53 @@ error handling most needs reviewing. On such a page 3.3.1, 3.3.3 and 4.1.3 are n
 
 ```yaml
 # .github/a11y-forms.yml
-url: https://staging.example.com/signup
-states:
-  - state: error            # 3.3.1 and 3.3.3: was the rejection announced, and did it say how to fix it?
+version: 1
+origin: https://staging.example.com   # refuses to apply anywhere else
+forms:
+  - form: "Create an account"         # the form's ACCESSIBLE NAME
     submit: "Create account"
-    fields:
-      - field: "Email address"      # the ACCESSIBLE NAME, which is what NVDA announces
-        value: "ada@example.test"
-      - field: "Confirm email"
-        value: "different@example.test"
-  - state: success          # 4.1.3: was the confirmation announced?
-    submit: "Create account"
-    fields:
-      - field: "Email address"
-        value: "ada@example.test"
-      - field: "Confirm email"
-        value: "ada@example.test"
+    states:
+      - state: error                  # 3.3.1 and 3.3.3: was the rejection announced, and did it say how to fix it?
+        fields:
+          - field: "Email address"    # the ACCESSIBLE NAME, which is what NVDA announces
+            value: "ada@example.test"
+          - field: "Confirm email"
+            value: "different@example.test"
+      - state: success                # 4.1.3: was the confirmation announced?
+        fields:
+          - field: "Email address"
+            value: "ada@example.test"
+          - field: "Confirm email"
+            value: "ada@example.test"
 ```
 
 Each state is captured and reported **separately** — they are different pages as far as a screen reader
 user is concerned, and averaging them would hide the one that fails.
+
+**A form behind a button needs `open:`.** A configured capture presses nothing on its own, so a field that only appears
+after a button is pressed, such as a search box behind a "Show search" button, is reported unbound. Name that button in
+`open:`, beside `submit:`. It is pressed once, before any field is looked for, and left open. Only a button is pressed,
+and not one that already reads expanded or pressed. `--plan` names it. What became of it is recorded as
+`interaction.formFill.open` in the result. `--emit-form-config` does not draft this key, so add it by hand.
+
+```yaml
+# .github/a11y-forms.yml
+version: 1
+origin: https://staging.example.com
+forms:
+  - form: "Search"
+    open: "Show search"               # pressed once, before any field is filled
+    submit: "Search"
+    states:
+      - state: error
+        fields:
+          - field: "Search the site"
+            value: ""
+```
+
+`open:` needs `@a11ign/screenreader-worker` 0.14.4 or later. An older worker ignores the key, and the run says so on
+stderr. The Action runs the worker that the release you pin installs, so check the version that release names in its
+`package.json`.
 
 **You do not have to write it by hand.** `--emit-form-config` drafts one from what NVDA announced on the
 page, so the field names in it are the names the screen reader actually uses rather than the ones in your

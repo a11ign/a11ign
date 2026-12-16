@@ -329,6 +329,11 @@ test("what this run pressed, with a forms config: its check/choose fields and it
   assert.deepEqual(pressedByThisRun({ login: [] }, { submit: "Send", fields: [] }), ["Send"], "a forms config alone still presses its submit");
 });
 
+test("what this run pressed, with open: (A11-639): the control that shows the form is first, because the worker presses it first", () => {
+  const formState = { submit: "Search", open: "Show search", fields: [{ field: "Exact match", check: true }] };
+  assert.deepEqual(pressedByThisRun({ login: [{ press: { control: "Sign in" } }] }, formState), ["Sign in", "Show search", "Exact match", "Search"]);
+});
+
 test("the new flags parse: --flows, --login-flow and the override, as an argument", () => {
   const args = parseArgs(["https://app.example.test/orders", "--flows", "a11y-flows.yml", "--login-flow", "login", "--send-authenticated-transcript-to-judge-vendor"]);
   assert.equal(args.flows, "a11y-flows.yml");
