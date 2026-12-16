@@ -90,8 +90,11 @@ test("the plan says which control is pressed to show the form, before anything r
   const plain = config(ERROR_STATE);
   const [opened] = submissionPlan([{ ...plain, open: "Show booking form" }], "https://x.test");
   assert.equal(opened, 'Would submit "Book a room" 1 time(s) against https://x.test, via "Confirm booking", after pressing "Show booking form":');
-  const [unopened] = submissionPlan([plain], "https://x.test");
-  assert.equal(unopened, 'Would submit "Book a room" 1 time(s) against https://x.test, via "Confirm booking":');
+});
+
+test("the plan for a form with no open: names the submit control alone, as before", () => {
+  const [header] = submissionPlan([config(ERROR_STATE)], "https://x.test");
+  assert.equal(header, 'Would submit "Book a room" 1 time(s) against https://x.test, via "Confirm booking":');
 });
 
 /**
