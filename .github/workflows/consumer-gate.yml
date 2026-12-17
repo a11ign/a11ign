@@ -13,11 +13,16 @@ on:
   workflow_call:
   workflow_dispatch:
 
+# Contents read only by default; a job that needs more names it. Not `read-all`: release.yml calls this file granting only
+# `contents: read` and `pull-requests: write`, and a called workflow that asks for more than its caller grants fails to start.
+permissions:
+  contents: read
+
 jobs:
   check-pin:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Refuse a pin that is not an ancestor of the commit this run is executing at
@@ -38,8 +43,8 @@ jobs:
             git diff --stat 43c5d9d696e44aabc9ef4ff8ad2dc1da2a6abe61 "${{ github.sha }}" -- action.yml
             exit 1
           fi
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - name: The tool at the newest release tag, cloned for this run, so `--check` can read the project declaration

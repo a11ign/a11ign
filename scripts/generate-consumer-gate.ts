@@ -397,6 +397,11 @@ function buildWorkflowHeader() {
     "  workflow_call:",
     "  workflow_dispatch:",
     "",
+    "# Contents read only by default; a job that needs more names it. Not `read-all`: release.yml calls this file granting only",
+    "# `contents: read` and `pull-requests: write`, and a called workflow that asks for more than its caller grants fails to start.",
+    "permissions:",
+    "  contents: read",
+    "",
   ].join("\n");
 }
 
@@ -443,7 +448,7 @@ function buildCheckPinJob(pinnedSha: string): string {
     "  check-pin:",
     "    runs-on: ubuntu-latest",
     "    steps:",
-    "      - uses: actions/checkout@v7",
+    "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
     "        with:",
     "          fetch-depth: 0",
     "      - name: Refuse a pin that is not an ancestor of the commit this run is executing at",
@@ -479,8 +484,8 @@ function buildCheckPinJob(pinnedSha: string): string {
     // the content question directly (sha aside, #558 part 1), so a pull request that changes the fence passes by
     // regenerating in the same commit, and one that does not touch it never needs a pin-only follow-up.
     // It needs the workspace installed (the generator imports `@a11ign/screenreader-fleet`), hence the setup.
-    "      - uses: pnpm/action-setup@v6",
-    "      - uses: actions/setup-node@v7",
+    "      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1",
+    "      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0",
     "        with: { node-version: 24, cache: pnpm }",
     "      - run: pnpm install --frozen-lockfile",
     // #3828: `--check` imports `repo-identity.ts`, which reads the project declaration through the tool and so needs

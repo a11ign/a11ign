@@ -146,6 +146,9 @@ concurrency:
   group: ${{ github.event_name == 'status' && 'release-status' || 'release' }}
   cancel-in-progress: false
 
+# Read-only by default (the repository's own default, stated so Scorecard can see it); a job that needs more names it.
+permissions: read-all
+
 jobs:
   # GUARDS 5 AND 7, RUN AS JOBS AGAINST THE EXACT SHA THIS WORKFLOW RAN AT (guards 6 and 8 are readings, below). `uses:` a local workflow path calls it as a
   # reusable workflow (`workflow_call`); GitHub runs a called workflow at THIS workflow's own ref.
@@ -211,7 +214,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
       - name: Read the newest decisive release-checks run on the lab's main
         env:
@@ -274,7 +277,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
 
       # #1452: `changeset status`'s divergence check runs `git merge-base main HEAD`, a literal LOCAL branch named `main`. A
@@ -286,8 +289,8 @@ jobs:
           fi
 
       # #2301: THE PUBLISH PATH IS pnpm'S, and so is the install. `registry-url` stays: it writes the `.npmrc` npm publishes with.
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24, cache: pnpm, registry-url: https://registry.npmjs.org }
 
       - run: pnpm install --frozen-lockfile
@@ -538,9 +541,9 @@ jobs:
       blocked: ${{ steps.plan.outputs.blocked }}
     steps:
       # Every tag and every commit back to the release: the release sha is the parent of the commit a tag points at.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, persist-credentials: false }
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22 }
       - name: The tool at the newest release tag, cloned for this run, with `agent-org` on PATH (#3534)
         run: node scripts/agent-org-newest-tag.ts --dest="$RUNNER_TEMP/agent-org"
@@ -589,7 +592,7 @@ jobs:
       promoted: ${{ needs.decide.outputs.promoted }}
       at: ${{ steps.move.outputs.at }}
     steps:
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22, registry-url: "https://registry.npmjs.org" }
 
       # Trusted publishing needs npm 11.5.1 or newer, and Node 22 ships 10.x (the same floor and the same reason as `guards`).
@@ -769,11 +772,11 @@ jobs:
       tag_sha: ${{ steps.decide.outputs.tag_sha }}
       generated: ${{ steps.decide.outputs.generated }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - name: The tool at the newest release tag, cloned for this run, with `agent-org` on PATH (#3534)

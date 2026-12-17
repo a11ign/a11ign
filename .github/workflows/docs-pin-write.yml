@@ -67,12 +67,12 @@ jobs:
       base: ${{ steps.plan.outputs.base }}
     steps:
       # A full clone: `v0` and the release tags are not reachable from `main`'s history alone, and `v0` moves.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       # No `pnpm install`: the planner imports nothing, and Node strips the types of the one file it imports, so no dependency code runs here.
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24 }
       - name: Plan the re-pin at the commit `v0` names, and stage the docs that change
         id: plan
@@ -112,7 +112,7 @@ jobs:
           node "$script"
       - name: Hand on the changed docs
         if: steps.plan.outputs.action == 'write'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: docs-repinned
           path: ${{ runner.temp }}/repinned
@@ -135,12 +135,12 @@ jobs:
       files: ${{ steps.stage.outputs.files }}
     steps:
       # The commit `decide` planned on, not whatever `main` is by now: the docs handed on are that commit's docs with their pins moved.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.decide.outputs.base }}
           persist-credentials: false
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       # `generate.ts` imports `generate-consumer-gate.ts`, which imports `repo-identity.ts` and does `await toolModule(...)` at import: on a
@@ -148,7 +148,7 @@ jobs:
       - name: The tool at the newest release tag, cloned for this run, with `agent-org` on PATH (#3534)
         run: node scripts/agent-org-newest-tag.ts --dest="$RUNNER_TEMP/agent-org"
       - name: Take the changed docs
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: docs-repinned
           path: ${{ github.workspace }}
@@ -195,7 +195,7 @@ jobs:
           echo "regenerated=some" >> "$GITHUB_OUTPUT"
       - name: Hand on the regenerated files
         if: steps.stage.outputs.regenerated == 'some'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: files-regenerated
           path: ${{ runner.temp }}/regenerated
@@ -222,14 +222,14 @@ jobs:
           scope: ${{ github.repository }}
           identity: docs-pin-write
       - name: Take the changed docs
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: docs-repinned
           path: ${{ runner.temp }}/repinned
       # Into the same tree: the loop below shape-checks them like docs, so a regenerated file that differs by more than shas and versions is refused.
       - name: Take the regenerated files
         if: needs.regenerate.outputs.regenerated == 'some'
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: files-regenerated
           path: ${{ runner.temp }}/repinned
