@@ -233,10 +233,14 @@ const inspected = (root: string): string[] => [
 
 /** The writers, each with its reason. `leak-check.ts` writes its own scrubbed output into the temp directory it was handed, and no state.
  *  `auth-trail.ts` writes the sign-in loop's trail (#5510): only the file the CALLER names, holding each loop's screens, the alerts and
- *  controls each showed (role and name, #5674), the control pressed and outcome, never a value (its own test pins that), and nothing reads it back as state. */
+ *  controls each showed (role and name, #5674), the control pressed and outcome, never a value (its own test pins that), and nothing reads it back as state.
+ *  The worker's capture chunk writes only a profile identity stamp (below). */
 const ALLOWED = [
   { file: `${AUTH_DIR}/leak-check.ts`, kind: "call" }, { file: `${AUTH_DIR}/leak-check.ts`, kind: "import" },
   { file: `${AUTH_DIR}/auth-trail.ts`, kind: "call" }, { file: `${AUTH_DIR}/auth-trail.ts`, kind: "import" },
+  // The worker's capture chunk (0.19.0): its one write is the browser profile's identity stamp, `.a11y-profile-id`, a random id the worker
+  // writes into its own profile directory so it can tell a profile it made from one it adopted. It holds no credential and no state.
+  { file: WORKER_AUTH_FILES[1], kind: "call" }, { file: WORKER_AUTH_FILES[1], kind: "import" },
 ];
 
 test("THE TOOL WRITES NO STATE FILE: every write under the auth code and the worker's login is an allowlisted writer, with its reason", () => {

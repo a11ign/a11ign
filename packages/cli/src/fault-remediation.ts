@@ -210,6 +210,37 @@ export const FAULT_REMEDIATION: Record<string, FaultRemediation> = {
     whereToLook: "the worker's desktop. If you operate the worker, the `diagnostics` in its error response "
       + "carry the `foreignWindow` and `foreignWindowCheck` marks; this tool does not print them.",
   },
+  "renderer-over-limit": {
+    what: "The browser on the worker grew past its memory limit, or its memory could not be read, so the worker "
+      + "ended it before the page was fully read. One page must not take the whole machine.",
+    tryThis: "Run the capture again. If it repeats for the same page, the page itself is heavy (many large "
+      + "images, a runaway script): capture a smaller part of the flow first to see where it grows.",
+    whereToLook: "the worker's message, which names the process and the memory it held against the limit. If you "
+      + "operate the worker, the limit is set on the worker, and not by this tool.",
+  },
+  "low-memory": {
+    what: "The worker did not start the capture because the machine it runs on had too little free memory.",
+    tryThis: "Wait and run the capture again. The worker tries to recover memory before it refuses, so a "
+      + "repeat means something else on that machine is holding it.",
+    whereToLook: "the worker's response, which gives the free memory it found and the floor it needs. If you "
+      + "operate the worker, look at what else is running on it.",
+  },
+  "browser-state-not-cleared": {
+    what: "The worker could not delete the earlier visits (history, cookies, storage, cache) from its browser "
+      + "profile, so it refused to capture a page that would carry them.",
+    tryThis: "Run the capture again. If it repeats, the profile is held open by another process on the worker: "
+      + "close that browser, or restart the worker.",
+    whereToLook: "the worker's message, which names the files it could not delete. If you operate the worker, "
+      + "the browser profile directory on its disk.",
+  },
+  "page-not-calmed": {
+    what: "The page kept moving (an animation that would not pause, or scrolling that would not settle), so the "
+      + "worker refused to read it, because two reads of a moving page would disagree.",
+    tryThis: "Run the capture again. If it repeats for the same page, the page animates without end (a "
+      + "carousel, a video, a ticker): there is nothing to change in this tool, and the page's own "
+      + "animation is what to look at.",
+    whereToLook: "the worker's message, which says what did not calm.",
+  },
   "hard-timeout": {
     what: "The capture ran too long and the worker abandoned it before your page was fully read. This "
       + "is the documented failure mode of a heavy page (many images and headings, a form, a consent "

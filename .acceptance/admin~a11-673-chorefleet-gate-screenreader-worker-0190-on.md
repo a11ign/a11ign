@@ -9,7 +9,7 @@ pnpm install --frozen-lockfile
 # the installed release is 0.19.0 and holds capture protocol 27
 grep -q '"version": "0.19.0"' node_modules/@a11ign/screenreader-worker/package.json
 grep -rqE 'CAPTURE_PROTOCOL_VERSION = 27' node_modules/@a11ign/screenreader-worker/dist/
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts packages/guards/src/screenreader-worker-extraction.test.ts packages/guards/src/worker-fleet-delete.test.ts
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts packages/guards/src/screenreader-worker-extraction.test.ts packages/guards/src/worker-fleet-delete.test.ts packages/cli/src/fault-remediation.test.ts packages/cli/src/auth/leak-check.test.ts
 pnpm run typecheck
 grep -q '^## 26 → 27 (2026-12-17)' docs/capture-protocol-version-history.md
 ```
