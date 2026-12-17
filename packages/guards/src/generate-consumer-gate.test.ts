@@ -200,7 +200,7 @@ test("buildConsumerGateWorkflow: the extracted steps pass through unedited and n
   const a11yJob = workflow.slice(workflow.indexOf("  a11y:\n"), workflow.indexOf("  verify-report:"));
   assert.equal(a11yJob.replace("    needs: [check-pin]\n", "").trimEnd(), FENCE.slice(FENCE.indexOf("  a11y:")).replace("v0.1.0", SHA));
   // The only checkout in the file besides the document's own is check-pin's, which is generator infrastructure.
-  assert.equal(workflow.match(/actions\/checkout@v7/g)?.length, 2);
+  assert.equal(workflow.match(/actions\/checkout@/g)?.length, 2);   // any ref: check-pin's is pinned by SHA, the document's is as written
 });
 
 test("buildConsumerGateWorkflow: a job line with a trailing comment or spaces is anchored; a flow mapping on the job line is refused (#1304)", () => {
