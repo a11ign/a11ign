@@ -23,13 +23,16 @@ on:
   workflow_call:
   workflow_dispatch:
 
+# Read-only by default (the repository's own default, stated so Scorecard can see it); a job that needs more names it.
+permissions: read-all
+
 jobs:
   consumer:
     # Windows because NVDA is Windows-only; the action refuses other runners by design.
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # TWO runs, each guarding one DIRECTION, because for an accessibility tool the two failures are not
       # symmetrical. A missed finding costs a user; an invented one is an accusation someone may be
@@ -154,7 +157,7 @@ jobs:
       # on `action.yml`, which is a consumer-facing change and does not belong in a workflow fix.
       - name: Keep the report when this fails
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: action-smoke-report
           path: |
@@ -196,7 +199,7 @@ jobs:
       # the claim that the artifact exists (on a red run that stopped before any capture, this adds a second red, which is true).
       - name: Keep the capture record, green or red
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: action-smoke-capture
           path: runs/witness/*.json

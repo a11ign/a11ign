@@ -44,12 +44,12 @@ jobs:
       # the MERGE commit (what `ci.yml` tests), so the diff is the pull request as it would land. No credential is
       # left in `.git/config` for the code below to read.
       - name: Check out the pull request merged into its base (full history)
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: The tool at the newest release tag, cloned for this run, with `agent-org` on PATH (#3534)
@@ -79,7 +79,7 @@ jobs:
 
       - name: Hand the comment to the job that may post it
         if: steps.mutate.outcome == 'success'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mutation-comment
           path: ${{ runner.temp }}/mutation-comment.md
@@ -96,7 +96,7 @@ jobs:
       pull-requests: write
     steps:
       - name: Fetch the comment as data
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mutation-comment
           path: ${{ runner.temp }}/mutation
