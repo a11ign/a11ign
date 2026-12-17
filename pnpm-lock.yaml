@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@a11ign/screenreader-worker': 0.14.0
+  '@a11ign/screenreader-worker': 0.15.0
 
 importers:
 
@@ -24,8 +24,8 @@ importers:
         specifier: ^0.11.0
         version: 0.11.0(@a11ign/scorer@packages+scorer)(@anthropic-ai/sdk@1.17.0)(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)
       '@a11ign/screenreader-worker':
-        specifier: 0.14.0
-        version: 0.14.0
+        specifier: 0.15.0
+        version: 0.15.0
       '@anthropic-ai/sdk':
         specifier: ^1.17.0
         version: 1.17.0
@@ -187,8 +187,8 @@ packages:
     peerDependencies:
       '@a11ign/judge': ^0.5.12
 
-  '@a11ign/screenreader-worker@0.14.0':
-    resolution: {integrity: sha512-mWLEzcW1mLRU1TbwrlF5PBQ7M9ReJDXx4QE4uHPFWclsnm54OQYNN3FMhu+O3O9pWeSSkbkFKxqmvN+CksrMqQ==}
+  '@a11ign/screenreader-worker@0.15.0':
+    resolution: {integrity: sha512-U+XuiWMOkHQIZLj7o0Iy59XyvXmo/GD+2b4td86Vf+5Oxf8zPar5AxU4spTqCe3zsrpXzj3HMXmc5qPto4N2mA==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -1178,10 +1178,6 @@ packages:
     resolution: {integrity: sha512-ELhY3JEerIBbhgW+rh0/8glkZAaMqn1x3BAvp3yTULSEGozMK/5PT6WTdBgsdvJqwwmv7MAQNOydfYbvK1Vgfw==}
     engines: {node: 20 || >=22}
 
-  brace-expansion@5.1.5:
-    resolution: {integrity: sha512-+yXzsV+RwvCAGqV8W0WILg2cuoFtwpbbgup8JMlffopXf4sr/IJIewUK3tzaoO7oapMGKT4OEBFOh6bvxIy3rA==}
-    engines: {node: 20 || >=22}
-
   buffer-from@1.1.2:
     resolution: {integrity: sha512-E+XQCRwSbaaiChtv6k6Dwgc+bx+Bs6vuKJHHl5kox/BaKbhiXzqQOwK4cO22yElGp2OCmjwVhT3HmxgyPGnJfQ==}
 
@@ -1503,8 +1499,8 @@ packages:
   ini@1.3.8:
     resolution: {integrity: sha512-JV/yugV2uzW5iMRSiZAyDtQd+nxtUnjeLt0acNdw98kKLrvuRVyB80tsREOE7yvGVgalhZ6RNXCmEHkUKBKxew==}
 
-  is-core-module@2.19.0:
-    resolution: {integrity: sha512-9RFA8t3DI4yJRmG7MC+rbUmT7pRwW+YdIUdHqSmXgsjNdFNRqqWmlZm8iVxqL6SvuGXFK+MUhGZVPa68KUbZHw==}
+  is-core-module@2.18.0:
+    resolution: {integrity: sha512-qyax9fgaKOEC4qK8WZn7Q4IcoZC9RC1O1fFxRcRTq/oMMkWT/uXpqpXa12kzWR409zAt1drYN9N9BO26UmBCmw==}
     engines: {node: '>= 0.4'}
 
   is-extglob@2.1.1:
@@ -1595,10 +1591,6 @@ packages:
 
   minimatch@11.0.10:
     resolution: {integrity: sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==}
-    engines: {node: 20 || >=22}
-
-  minimatch@11.0.13:
-    resolution: {integrity: sha512-TWcAlkmh2ownNpGJH476QHAIPg4OOf/tp1RsGS6xsvdc9xmrhRvImOZamqTrcW6z22e/DAuMnGwGPS0loIE88w==}
     engines: {node: 20 || >=22}
 
   minimatch@3.1.5:
@@ -1979,7 +1971,7 @@ snapshots:
   '@a11ign/screenreader-fleet@0.11.0(@a11ign/scorer@packages+scorer)(@anthropic-ai/sdk@1.17.0)(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)':
     dependencies:
       '@a11ign/judge': 0.5.1(@a11ign/scorer@packages+scorer)(@anthropic-ai/sdk@1.17.0)
-      '@a11ign/screenreader-worker': 0.14.0
+      '@a11ign/screenreader-worker': 0.15.0
       '@a11ign/toolchain': 0.5.0(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)
     transitivePeerDependencies:
       - '@a11ign/scorer'
@@ -1993,7 +1985,7 @@ snapshots:
   '@a11ign/screenreader-fleet@0.14.0(@a11ign/judge@packages+judge)(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)':
     dependencies:
       '@a11ign/judge': link:packages/judge
-      '@a11ign/screenreader-worker': 0.14.0
+      '@a11ign/screenreader-worker': 0.15.0
       '@a11ign/toolchain': 0.15.0(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)
     transitivePeerDependencies:
       - '@rslib/core'
@@ -2001,7 +1993,7 @@ snapshots:
       - '@rstest/coverage-v8'
       - typescript
 
-  '@a11ign/screenreader-worker@0.14.0':
+  '@a11ign/screenreader-worker@0.15.0':
     dependencies:
       '@guidepup/guidepup': 0.31.0
 
@@ -2392,7 +2384,7 @@ snapshots:
       '@rushstack/terminal': 0.24.11(@types/node@26.6.11)
       '@rushstack/ts-command-line': 5.3.21(@types/node@26.6.11)
       diff: 8.0.4
-      minimatch: 11.0.13
+      minimatch: 11.0.10
       resolve: 1.22.14
       semver: 7.7.4
       source-map: 0.6.1
@@ -2937,10 +2929,6 @@ snapshots:
     dependencies:
       balanced-match: 4.0.4
 
-  brace-expansion@5.1.5:
-    dependencies:
-      balanced-match: 4.0.4
-
   buffer-from@1.1.2:
     optional: true
 
@@ -3272,7 +3260,7 @@ snapshots:
 
   ini@1.3.8: {}
 
-  is-core-module@2.19.0:
+  is-core-module@2.18.0:
     dependencies:
       hasown: 2.0.4
 
@@ -3358,11 +3346,6 @@ snapshots:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.0
       brace-expansion: 5.1.2
-
-  minimatch@11.0.13:
-    dependencies:
-      '@isaacs/nonrecursive-glob-match': 1.1.0
-      brace-expansion: 5.1.5
 
   minimatch@3.1.5:
     dependencies:
@@ -3493,7 +3476,7 @@ snapshots:
   resolve@1.22.14:
     dependencies:
       es-errors: 1.3.0
-      is-core-module: 2.19.0
+      is-core-module: 2.18.0
       path-parse: 1.0.7
       supports-preserve-symlinks-flag: 1.0.0
 
