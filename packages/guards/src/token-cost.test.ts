@@ -856,6 +856,7 @@ const SCRIPT = join(import.meta.dirname, "../../../scripts/token-cost.ts");
 /** A `gh` that answers every `gh api -i` with an empty list, and an `agent-org` that logs its arguments and keeps the file `reading:put` is given. */
 function fakeTools(dir: string) {
   writeFileSync(join(dir, "gh"), `#!/bin/sh
+echo "$@" >> "$FAKE_LOG.gh"
 printf 'HTTP/2 200\\r\\nx-ratelimit-remaining: 4999\\r\\nx-ratelimit-limit: 5000\\r\\nx-ratelimit-resource: core\\r\\n\\r\\n[]'
 `);
   writeFileSync(join(dir, "agent-org"), `#!/bin/sh
@@ -928,6 +929,21 @@ test("token-cost.ts --post fails, naming the command, when `agent-org reading:pu
     const out = runScript(dir, ["--post", "--week=2026-10-05"]);
     assert.notEqual(out.status, 0);
     assert.match(out.stderr, /`agent-org reading:put` failed, so the board has not been handed this week/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("token-cost.ts --post makes no GitHub write: every `gh` call it runs is a read, none names a comment, an issue, or a method other than GET (A11-677)", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "token-cost-main-"));
+  try {
+    fakeTools(dir);
+    assert.equal(runScript(dir, ["--post", "--week=2026-10-05"]).status, 0);
+    const calls = readFileSync(join(dir, "agent-org.log.gh"), "utf8").trim().split("\n");
+    assert.ok(calls.length > 0, "the script read GitHub at all, so the assertions below see its calls (control)");
+    for (const call of calls) {
+      assert.doesNotMatch(call, /issues|comments|--method|-X\b|-f\b|-F\b|--field|--input/, call);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
