@@ -408,9 +408,14 @@ worker had):
 - `screenreader-worker#115` (A11-601): `leftOpen` leaves out a combo box, edit or tree view item that NVDA's Enter
   only focused and that focus then read as collapsed.
 
-**a11ign's Action is pinned to worker 0.14.0** (`a11ign#5776`), which has A11-589 but not A11-601. An Action
-capture's `leftOpen` can still name a collapsed control that is not a button; read it as "not shown closed", which it
-always was.
+**a11ign's Action was pinned to worker 0.14.0** (`a11ign#5776`), which has A11-589 but not A11-601. An Action
+capture taken on it can name a collapsed control that is not a button in `leftOpen`; read it as "not shown closed",
+which it always was.
+
+**A11-643 moved that pin to 0.15.0**, which has every change above and opens Edge maximised, asking for 1920x1080.
+The protocol stays 25, and `windowSize` reads `1920x1080`, so a capture from a 1024x768 window is not reused.
+`windowSize` is what the worker asks for, not what the screen gives: the Action does not set a runner's screen
+resolution, and a `windows-2022` runner's screen is 1024x768 (`docs/capture-cost.md`).
 
 **Limits, from `#111`'s "Not checked".** Nothing in A11-589 ran on NVDA, Edge or Windows, so whether the second
 Enter closes the panel under NVDA is `restored`'s to say, not this entry's. A foreign window whose title begins with
