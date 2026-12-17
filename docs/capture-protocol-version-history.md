@@ -421,3 +421,30 @@ resolution, and a `windows-2022` runner's screen is 1024x768 (`docs/capture-cost
 Enter closes the panel under NVDA is `restored`'s to say, not this entry's. A foreign window whose title begins with
 the page's own passes as the page (nidirect's title is "Home"). A takeover during `probeRouteChange` itself is not
 detected, and the foreground checks are skipped whenever the document title cannot be trusted or read.
+
+## 25 → 26 (2026-12-17): the Tab walk stays in the page
+
+`screenreader-worker#121` (A11-666, worker `35e9c69`). The Tab walk ends the moment focus leaves the page's document
+(`stop: "left-page"`, with `leftPageBy: "cdp" | "phrase"`), so `interaction.focusOrder` holds none of Edge's own controls
+(Search tabs, New Tab, the address bar). A lap ends on the first element's identity (backend node id and frame path),
+not on the spoken words; the phrase test stays only inside a cross-origin frame, and 150 stays as a safety cap. Every
+walk starts from the document start, and the mark's `startCheck` says whether the first Tab landed in the page. An
+empty walk is retried once, and a second empty one carries `emptyReason`.
+
+**The cost is a recapture.** A v25 walk may run into the toolbar or round to the 150-stop cap, and two captures of one
+page must not disagree about what a walk is. Captures cached at 25 are not reused.
+
+## 26 → 27 (2026-12-17): each capture starts clean and reads a calmed page
+
+`screenreader-worker#122` (A11-667, worker `0c98ae3`). The browser is launched fresh for every capture and the durable
+profile's page-state stores (history, visited links, cookies, storage, cache, session files) are cleared first, so a
+second pass no longer reads a link as `visited`. `A11Y_REUSE_BROWSER` defaults to off. Edge launches with reduced
+motion and smooth scrolling off, the page's CSS animations are paused once it settles and again before the Tab walk,
+and the walk waits for scrolling to settle (stable for 100 ms, at most 1 s) after each Tab. New marks:
+`browserStateCleared`, `pageCalmed`, and `scrollSettle` on `focusOrder`.
+
+**The cost is a recapture.** A v26 capture may say `visited` because an earlier capture opened the link, and may read a
+control `off screen` mid-scroll. Captures cached at 26 are not reused.
+
+**a11ign's Action took worker 0.19.0 (A11-673)**, which has both changes above, so its captures are protocol 27. The
+fleet's pin moves separately, in `a11ign/control`, once the self-agreement gate (A11-668) holds on a test box.
