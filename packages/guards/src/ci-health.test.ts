@@ -420,7 +420,7 @@ test("docs/ci-targets.json names no issue to report on", () => {
 });
 
 test("ci-health.yml uploads the board-reading artifact, holds no issues: write, and passes no --post", () => {
-  assert.match(WORKFLOW, /^\s+uses: actions\/upload-artifact@v\d+\s*\n\s+with:\s*\n\s+name: board-reading$/m);
+  assert.match(WORKFLOW, /^\s+uses: actions\/upload-artifact@[0-9a-f]{40} # v\d+[.\d]*\s*\n\s+with:\s*\n\s+name: board-reading$/m);
   assert.match(WORKFLOW, /^\s+retention-days: 35$/m);
   assert.match(WORKFLOW, /^\s+if-no-files-found: error$/m);
   assert.match(WORKFLOW, /^permissions:\n\s+contents: read\b/m);
@@ -492,4 +492,9 @@ test("ci-health.ts without --reading writes no file and posts nothing, and --pos
 test("rows carry the key of the target they read, which the board finds the same miss by in two weeks", () => {
   const reading = ci.readRepository({ repository: "r", runs: [], failedRuns: [], targets: TARGETS });
   assert.deepEqual(reading.rows.map((row) => row.key), ["firstRunPassRate", "mergeQueueFailureRate", "ciRunsPerPullRequest", "callsPerMergedPullRequest", "dollarsPerMergedPullRequest"]);
+});
+
+test("the project declares no units.traceWeeklyIssue, so agent-org's trace and token-efficiency posts stop going to closed #928 (A11-677)", () => {
+  const project = JSON.parse(readFileSync(new URL("../../../.agent-org/project.json", import.meta.url), "utf8"));
+  assert.equal("traceWeeklyIssue" in project.units, false);
 });

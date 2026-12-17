@@ -17,6 +17,7 @@ test("problemWithReading: a reading of the contract's shape has no problem (cont
   assert.equal(problemWithReading(GOOD), null);
   assert.equal(problemWithReading(without("title")), null); // the title is optional
   assert.equal(problemWithReading({ ...GOOD, misses: [] }), null); // a week with no miss is a reading
+  assert.equal(problemWithReading({ ...GOOD, cadenceDays: 366 }), null); // a year is the longest
   assert.equal(problemWithReading({ ...GOOD, cadenceDays: 1 }), null); // one day is the shortest period
 });
 
@@ -35,6 +36,8 @@ test("problemWithReading: each field that is wrong is named, and only that one",
     ["a period with text after the date", { period: "2026-11-30T00:00:00Z" }, "period"],
     ["a period that is not a number", { period: 20261130 }, "period"],
     ["a cadence of zero", { cadenceDays: 0 }, "cadenceDays"],
+    ["a cadence past a year", { cadenceDays: 367 }, "cadenceDays"],
+    ["more than 100 misses", { misses: Array.from({ length: 101 }, (_, i) => ({ ...MISS, id: `m${i}` })) }, "misses"],
     ["a cadence that is not whole", { cadenceDays: 1.5 }, "cadenceDays"],
     ["a cadence that is not a number", { cadenceDays: "7" }, "cadenceDays"],
     ["empty text", { text: " " }, "text"],

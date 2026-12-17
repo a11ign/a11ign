@@ -67,7 +67,7 @@ jobs:
       # THE ARTIFACT THE BOARD LOOKS FOR, by this name and this file (agent-org's `src/ticket-mode/readings/reading.ts`).
       # 35 days keeps five weekly readings, so a board that was down for a week still finds the one it missed.
       - name: Publish the reading for the board
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: board-reading
           path: ${{ runner.temp }}/reading

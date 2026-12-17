@@ -9,6 +9,8 @@
 const MAX_NAME = 64;
 const MAX_WORD = 300;
 const MAX_TEXT = 3500;
+const MAX_MISSES = 100;
+const MAX_CADENCE_DAYS = 366;
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const PERIOD = /^\d{4}-\d{2}-\d{2}$/;
 const TABLE_ROW = /^\s*\|.*\|\s*$/m;
@@ -23,7 +25,7 @@ function problemWithHeader({ schema, name, title, period, cadenceDays }: Fields)
   if (typeof name !== "string" || name.length > MAX_NAME || !NAME.test(name)) return "name";
   if (title !== undefined && !isWord(title)) return "title";
   if (typeof period !== "string" || !PERIOD.test(period) || Number.isNaN(Date.parse(period))) return "period";
-  return Number.isInteger(cadenceDays) && (cadenceDays as number) >= 1 ? null : "cadenceDays";
+  return Number.isInteger(cadenceDays) && (cadenceDays as number) >= 1 && (cadenceDays as number) <= MAX_CADENCE_DAYS ? null : "cadenceDays";
 }
 
 function problemWithText(text: unknown): string | null {
@@ -32,7 +34,7 @@ function problemWithText(text: unknown): string | null {
 }
 
 function problemWithMisses(misses: unknown): string | null {
-  if (!Array.isArray(misses)) return "misses";
+  if (!Array.isArray(misses) || misses.length > MAX_MISSES) return "misses";
   const isMiss = (miss: unknown) => typeof miss === "object" && miss !== null && MISS_FIELDS.every((field) => isWord((miss as Fields)[field]));
   const ids = misses.map((miss) => (miss as Fields)?.id);
   return misses.every(isMiss) && new Set(ids).size === ids.length ? null : "a miss";
