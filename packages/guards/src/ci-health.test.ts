@@ -498,3 +498,8 @@ test("the project declares no units.traceWeeklyIssue, so agent-org's trace and t
   const project = JSON.parse(readFileSync(new URL("../../../.agent-org/project.json", import.meta.url), "utf8"));
   assert.equal("traceWeeklyIssue" in project.units, false);
 });
+
+test("the project's ci-health report runs scripts/ci-health.ts with no arguments, because the script refuses --post (A11-677)", () => {
+  const project = JSON.parse(readFileSync(new URL("../../../.agent-org/project.json", import.meta.url), "utf8"));
+  assert.deepEqual(project.units.reports["ci-health"], { script: "scripts/ci-health.ts", args: [] });
+});

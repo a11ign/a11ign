@@ -57,3 +57,7 @@ test("problemWithReading: text of exactly 3,500 characters and two misses with t
   assert.equal(problemWithReading({ ...GOOD, text: "x".repeat(3500) }), null);
   assert.equal(problemWithReading({ ...GOOD, misses: [MISS, { ...MISS, id: "a/b other" }] }), null);
 });
+
+test("problemWithReading: a line that opens with a pipe but does not end with one is text, not a table row (the contract needs pipes at both ends)", () => {
+  assert.equal(problemWithReading({ ...GOOD, text: "| a | b | and then more" }), null);
+});
