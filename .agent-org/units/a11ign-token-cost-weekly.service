@@ -1,37 +1,31 @@
 [Unit]
-# THE WEEKLY CALLS-AND-DOLLARS READING'S POSTING -- #3690, the host half of #3217 (`scripts/token-cost.ts --post`,
-# `docs/token-cost.md`). It appends one section to the week's CI-health comment on #928, and the transcripts it reads are
-# on THIS host, so no workflow can run it.
+# THE WEEKLY CALLS-AND-DOLLARS READING'S HAND-OVER -- #3690, the host half of #3217 (`scripts/token-cost.ts --post`,
+# `docs/token-cost.md`), moved by A11-548. It hands the week to the agent-org board as a reading (`agent-org reading:put`), and the
+# board announces it to the chairman's announcements channel beside the CI-health table. It no longer edits a comment on #928, which
+# has been closed since 2026-09-12. The transcripts it reads are on THIS host, so no workflow can run it.
 #
-# IT MUST RUN AFTER THAT COMMENT EXISTS, AND THE COMMENT IS LATE: `ci-health.yml` is due Mondays 06:43Z, and
-# GitHub starts a scheduled run hours late (#965: the board edition's runs started ~5h late three days running). Measured
-# 2026-10-05 (#3678): the 06:43 slot had no run at 12:00Z, and the first scheduled runs started 15:16:37Z (run 37331502384,
-# the comment created 15:27:42Z, 8h44m after the slot) and 22:53:52Z (run 37385323128, the 16:43 slot, 6h10m late). `--post`
-# exits non-zero and changes nothing while the comment is absent, and does nothing when it already carries the reading,
-# so a retry is safe.
+# IT NO LONGER WAITS FOR A COMMENT. Before A11-548 it appended to the CI-health comment, which GitHub started hours late (#965; measured
+# 2026-10-05, #3678), and the schedule below was sized for that wait. The reading it hands over does not depend on that table, so the
+# first start normally succeeds. `--post` exits non-zero when `agent-org reading:put` does, and a second run in the same week queues the
+# same period, which the board announces once, so a retry is safe.
 #
 # THE RETRY, AND WHY IT IS THIS ONE: the timer starts it Monday 12:13Z, and `Restart=on-failure` starts it again 70 minutes
-# after each failure, at most EIGHT starts in all (`StartLimitBurst`). TWO PATHS SET THE LAST START, and they differ:
+# after each failure, at most EIGHT starts in all (`StartLimitBurst`). It now covers a failed read of GitHub or of the transcripts, or a
+# `reading:put` that is not installed yet or cannot reach the board's state; it cannot cure a reading the board refuses (exit 2), which
+# fails the same way eight times and leaves the unit FAILED. Each start costs the whole read (14m29s measured), which is why this is eight
+# attempts and not forty-eight. Two paths set the last start, and they differ:
 #  - a read that hangs to the 30-minute timeout: starts are 100 minutes apart, the eighth is 12:13Z + 7 x 100 min = 23:53Z;
-#  - a read that fails at its end (the comment is absent, after the 14m29s read): starts are 84.5 minutes apart, the eighth
-#    is about 22:04Z, and its comment check is about 22:19Z.
-# 70 is the largest whole-minute restart that keeps the hang path's eighth start inside Monday (90 would put it at 02:13Z
-# Tuesday).
-# THE WEEK IS NAMED, NOT READ FROM THE CLOCK (#5399): the script reads the seven UTC days before `--week=`, and the unit passes
-# the Monday that the most recent Monday closed (`ExecStart`). Before that, an attempt after 00:00Z Tuesday asked for the NEXT
-# week's comment. Each failed attempt reads transcripts and the merged pull
-# requests BEFORE it looks for the comment (a few pages and one REST call per merged pull request), which is why this is
-# eight attempts and not forty-eight. When the eighth fails the unit is FAILED (start limit hit), never green with nothing
-# posted, and a week with no reading is a finding for `product-manager` (docs/token-cost.md). A comment that lands after the
-# last attempt's check (about 22:19Z on the failure path, 23:53Z on the hang path) is still missed: the eight starts end there,
-# and `--week=` no longer makes a later start read the wrong week, so that budget is the limit now, a separate decision.
-# KNOWN GAP (product-manager ruling, #5396): a comment landing after about 22:19Z on the failure path is missed. The 10-05
-# 16:43 slot's comment came at 22:53Z, so that week would have no reading. Widening the eight starts is the fix, and it is
-# not in #5399's Region.
+#  - a read that fails at its end (after the 14m29s read): starts are 84.5 minutes apart, the eighth is about 22:04Z.
+# 70 is the largest whole-minute restart that keeps the hang path's eighth start inside Monday (90 would put it at 02:13Z Tuesday).
+# THE WEEK IS NAMED, NOT READ FROM THE CLOCK (#5399): the script reads the seven UTC days before `--week=`, and the unit passes the
+# Monday that the most recent Monday closed (`ExecStart`), so every retry through Tuesday names the same week. `--post` refuses any
+# other window (no `--week=` on a day that is not Monday, a `--since`, `--until` or `--hours` reproduction), so a manual run cannot replace the
+# week's reading. When the eighth start fails the unit is FAILED (start limit hit), never green with nothing handed over, and a week with
+# no reading is a finding for `product-manager` (docs/token-cost.md).
 #
 # A WALL-CLOCK EVENT, NOT A CHECK FOR WORK (`org-routing-and-timers.md`): one reading a week. A second run in the same
-# week appends nothing and says so, so `Persistent=true` on the timer is safe.
-Description=a11ign: append the weekly calls-and-dollars reading to the CI-health comment (#3690, #3217)
+# week queues the same period again, which the board announces once, so `Persistent=true` on the timer is safe.
+Description=a11ign: hand the weekly calls-and-dollars reading to the agent-org board (#3690, #3217, A11-548)
 
 # THE START LIMIT IS THE RETRY BOUND. 8 starts inside 12h (on a hang the eight take 11h40m: seven gaps of a 30-minute
 # timeout plus a 70-minute restart, so the 12h window holds), so a ninth is refused and the unit is marked failed.
@@ -51,9 +45,7 @@ Environment=HOME=/home/agent
 Environment=NODE_COMPILE_CACHE=%h/.cache/node-compile-cache
 
 # WHICH ACCOUNT THIS EDITS AS, DECLARED (#1974): the workers account. A unit that does not say gets `~/.config/gh`, a
-# person's. `--post` PATCHes a comment `github-actions[bot]` wrote; read 2026-10-06 (#3690): this account holds `write` on
-# the repository (`collaborators/a11ign-ai-workers/permission`) and its PATCH of a scratch comment of its own returned 200.
-# The bot-authored comment itself was NOT edited by it, by instruction, so that last step is untested until the first run.
+# person's. The script only READS GitHub now (merged pull requests, their reviews and `ci.yml` runs); it writes nothing there.
 Environment=GH_CONFIG_DIR=/home/agent/workers/gh
 
 # UPDATED FIRST, and non-fatal, as every unit that runs this checkout's code does: a stale checkout runs last week's script.
@@ -67,12 +59,12 @@ ExecStart=/usr/bin/sh -c 'exec %h/.local/bin/node scripts/token-cost.ts --post -
 
 # THE MEASURED READ, AND ITS HEADROOM -- #3217. `token-cost.ts --post` took 14m29s wall over the 2026-10-05..10-12 window
 # (102,882 calls, 1,005 merged pull requests; worker-3217's run, 2026-10-12). At 600s every attempt was killed before it reached
-# the comment, so none ever posted. 1800s is that read with room, and the restart below is 70 minutes so the eight starts
+# the end, so none ever finished. 1800s is that read with room, and the restart below is 70 minutes so the eight starts
 # still end inside Monday on a hang (see the header).
 TimeoutStartSec=1800
 
 # `Restart=on-failure` ON A ONESHOT restarts it after a non-zero exit only (systemd >= 244; this host has 259), which is
-# exactly "the comment is not there yet". A timeout counts as a failure too.
+# the failures a later start can cure (see the header). A timeout counts as a failure too.
 Restart=on-failure
 # 70 MINUTES, NOT 90: with the 30-minute timeout above, 90 would put the eighth start at 02:13Z Tuesday on a hang (see the header).
 RestartSec=70min

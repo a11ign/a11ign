@@ -35,7 +35,6 @@
   "units": {
     "prefix": "a11ign-",
     "boardReportWorkflow": "board-report.yml",
-    "traceWeeklyIssue": 928,
     "own": [
       "a11ign-corpus-release-nightly.service",
       "a11ign-corpus-release-nightly.timer",
@@ -53,7 +52,7 @@
       "a11ign-weekly-review.timer"
     ],
     "reports": {
-      "ci-health": { "script": "scripts/ci-health.ts", "args": ["--post"] },
+      "ci-health": { "script": "scripts/ci-health.ts", "args": [] },
       "outsider-verdict": { "script": "scripts/outsider/verdict-job.ts", "args": [] },
       "token-cost": { "script": "scripts/token-cost.ts", "args": ["--post"] },
       "weekly-review": { "script": "scripts/weekly-review.ts", "args": [] }

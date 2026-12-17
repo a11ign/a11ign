@@ -24,7 +24,7 @@ Regenerate with `node scripts/run.ts docs-commands`. Checked by `commands-docume
 - `node scripts/check-schema-migration.ts` — refuse a release while a declared schema migration is still open
 - `node scripts/check-transfer-urls.ts` — check-transfer-urls -- walk the tree for every URL naming PRODUCT_REPO (a11ign/a11ign) and
 - `node scripts/ci-changed.ts` — classify what a PR's diff touches, so CI's conditional jobs know whether to run
-- `node scripts/ci-health.ts` — read CI health per repository against docs/ci-targets.json and, with --post, comment the table on #928
+- `node scripts/ci-health.ts` — read CI health per repository against docs/ci-targets.json and, with --reading=<path>, write the board's weekly reading of it
 - `node scripts/consumer-gate-pin-needed.ts` — decide whether `consumer-gate.yml`'s pin must be regenerated at a commit, and whether a release run is owed after the repair (#4331)
 - `node scripts/coverage-failure-classifier.ts` — turn a nightly coverage.yml failure comment into an actual finding, not just 'it failed'
 - `node scripts/coverage.ts` — the whole-repo coverage gate `pnpm run coverage` runs, now through rstest, not c8
@@ -53,6 +53,6 @@ Regenerate with `node scripts/run.ts docs-commands`. Checked by `commands-docume
 - `node scripts/selection-skipped.ts` — for a CI run id, whether `rstest --changed` skipped the test that failed it; for a merge time, the first-run pass rate 14 days either side
 - `node scripts/spotlight-exclude.ts` — stop Spotlight indexing every git worktree on this machine
 - `node scripts/stale-dist-diagnosis.ts` — augment a resolution failure naming a missing export or module with a stale-dist diagnosis
-- `node scripts/token-cost.ts` — read calls and dollars per merged pull request from the host's session transcripts and, with --post, add them to the week's CI-health comment on #928
+- `node scripts/token-cost.ts` — read calls and dollars per merged pull request from the host's session transcripts and, with --post, hand the week to the agent-org board as a reading
 - `node scripts/verify.ts` — `pnpm run verify` -- the ONE local command that equals CI, and a stamp that says so for this head (#3210)
 - `node scripts/weekly-review.ts` — file this ISO week's "Weekly outsider review" row, built from RELEASE.md and docs/try-it.md and naming the sessions that are ineligible to do it

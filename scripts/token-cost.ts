@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // @ts-check
-// command: read calls and dollars per merged pull request from the host's session transcripts and, with --post, add them to the week's CI-health comment on #928
+// command: read calls and dollars per merged pull request from the host's session transcripts and, with --post, hand the week to the agent-org board as a reading
 //
-// THE CHAIRMAN'S OTHER TWO TARGETS (calls per merged pull request at most 70, dollars under $2.50; #928, row #3217). His
+// THE CHAIRMAN'S OTHER TWO TARGETS (calls per merged pull request at most 70, dollars under $2.50; row #3217). His
 // reading lived in his own session, so this puts the method in the repository. `docs/token-cost.md` states every
 // definition; the ones a reader needs to trust a number are repeated at the top of what this prints.
 //
@@ -17,17 +17,22 @@
 //    quietly halve the number (2,035 of 4,357 calls matched a merged branch on 2026-10-03).
 //
 // EVERY DEFINITION IS A PURE FUNCTION over injected transcript lines and a merged-pull-request list, so the test needs no
-// network and no real transcript. `main` only reads files and GitHub, hands them on, and posts what comes back.
+// network and no real transcript. `main` only reads files and GitHub, hands them on, and hands what comes back to the board.
+//
+// `--post` NO LONGER EDITS A GITHUB ISSUE (A11-548). The week is handed to the agent-org board as a READING (the contract is version 1 of
+// agent-org's `src/ticket-mode/readings/reading.ts`) through `agent-org reading:put`, and the board announces it to the chairman's
+// announcements channel beside the CI-health reading of the same week (which `scripts/ci-health.ts` publishes from Actions), once, and
+// turns a target missed two weeks running into a needs-attention item. This script holds no chat token and does not wait for the table.
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, statSync, mkdtempSync, rmSync, writeFileSync, realpathSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { refuseUnknownFlags } from "@a11ign/screenreader-fleet/cli-flags";
-const { assertNoLeakInArgv, leakRefusalReason } = await toolExport("leak-patterns");
+const { assertNoLeakInArgv } = await toolExport("leak-patterns");
 import { sandboxGitEnv } from "../packages/guards/src/git-env.ts";
 import {
-  TARGETS_FILE, commentHeading, daySlices, inWindow, parseInclude, targetText, targetsFrom, verdictOf, weeklyWindow,
+  TARGETS_FILE, daySlices, inWindow, parseInclude, readingJson, readingOf, targetText, targetsFrom, verdictOf, weeklyWindow,
 } from "./ci-health.ts";
 import type { Run } from "./ci-health.ts";
 import { toolExport } from "./agent-org-newest-tag.ts";
@@ -49,7 +54,6 @@ const RUN_LOOKBACK_DAYS = 2;
 /** A turn that ends "nothing to do" after more calls than this did work first, so it is not a wait. A judgement, named so it can be moved. */
 const QUIET_TURN_MAX_CALLS = 8;
 const TOP_GROUPS = 5;
-export const MARKER = "<!-- token-cost -->";
 
 /** The closed set a contributor is named from, in the order a tie is broken. */
 export const CATEGORIES: Category[] = ["review rounds", "CI red", "waits", "re-reads"];
@@ -509,7 +513,7 @@ export function renderSection({ readings, whole, targets, prices, window, commit
   const enough = whole.merged >= minimum;
   const allIn = `${whole.calls} calls over ${whole.merged} merged pull requests, both repositories`;
   return [
-    MARKER, "### Calls and dollars per merged pull request", "",
+    "### Calls and dollars per merged pull request", "",
     ...definitionLines(prices, window),
     `Script: \`scripts/token-cost.ts\` at \`${commit}\`. Rate limit seen: ${rateLimit}.`, "",
     "| Measure | Target | Reading | Count it came from | Verdict |", "|---|---|---|---|---|",
@@ -630,7 +634,7 @@ export function readTargetsFile(file: string): { targets: import("./ci-health.ts
   }
 }
 
-/** UNREAD says so and why; it carries no MARKER, so a later run with the file present still posts. @param {string} file */
+/** UNREAD says so and why, and is never handed to the board: a run with the file present reads the week. @param {string} file */
 export const unreadSection = (file: string) => [
   "### Calls and dollars per merged pull request", "",
   `**UNREAD**: \`${file}\` is missing, so there is no target, repository list or minimum to read the figures against. Nothing was measured.`,
@@ -655,43 +659,97 @@ export function windowFor(argv: string[], now: Date): Window {
   return { since: since ? `${since}T00:00:00Z` : week.since, until: flagValue(argv, "--until") ?? week.until, ...(hours ? { hours: parseHours(hours) } : {}) };
 }
 
-/** The fields of an issue comment that this script reads. */
-type ApiComment = { id: number, body: string };
+// ---- the reading the board announces ---------------------------------------------------------------------
 
-/** Every comment since the week's Monday, page by page: the endpoint returns PER_PAGE at a time, and a week's heading past the first page is not on it (#5432). @param {{ repository: string, issue: number }} on @param {string} date @param {(path: string) => ApiComment[]} readPage */
-export function readComments(on: { repository: string; issue: number; }, date: string, readPage: (path: string) => ApiComment[] = ghGet) {
-  const since = new Date(Date.parse(`${date}T00:00:00Z`)).toISOString();
-  const comments: ApiComment[] = [];
-  for (let page = 1; ; page += 1) {
-    const body = readPage(`repos/${on.repository}/issues/${on.issue}/comments?per_page=${PER_PAGE}&page=${page}&since=${since}`);
-    comments.push(...body);
-    if (body.length < PER_PAGE) return comments;
-  }
+export const READING_NAME = "token-cost";
+export const READING_TITLE = "Calls and dollars";
+const DATE_LENGTH = "YYYY-MM-DD".length;
+
+type WholeReading = ReturnType<typeof readWindow>;
+type TargetsByKey = Record<string, import("./ci-health.ts").Target>;
+
+/** One figure's line, as the CI-health reading words its lines: the label, the value, the target and the verdict. @param {{ measure: string, target: import("./ci-health.ts").Target, value: number | null, enough: boolean }} input */
+function readingLine({ measure, target, value, enough }: { measure: string; target: import("./ci-health.ts").Target; value: number | null; enough: boolean; }) {
+  const shown = value === null ? "no reading" : target.unit === "dollars" ? usd(value) : one(value);
+  return `${measure}: ${shown} (target ${targetText(target)}) ${verdictOf({ value, target, enough })}`;
 }
 
-/** The week's CI-health comment, found on any page; refused when no comment carries its heading. @param {{ repository: string, issue: number }} on @param {string} date @param {(path: string) => ApiComment[]} readPage */
-export function findCiHealthComment(on: { repository: string; issue: number; }, date: string, readPage: (path: string) => ApiComment[] = ghGet): ApiComment {
-  const heading = commentHeading({ date });
-  const target = readComments(on, date, readPage).find((c) => c.body.startsWith(heading));
-  if (!target) throw new Error(`token-cost: "${heading}" is not on #${on.issue} yet. ci-health posts it (Monday 06:43Z) and this appends to it; posting nothing of its own.`);
-  return target;
+/** The two figures that carry a verdict of record, read over ALL calls and both repositories, with the key each is a target under. */
+function verdictFigures(whole: WholeReading, t: TargetsByKey) {
+  return [
+    { key: "callsPerMergedPullRequest", measure: "Calls per merged pull request (all calls, both repositories)", target: t.callsPerMergedPullRequest, value: whole.callsPerPull },
+    { key: "dollarsPerMergedPullRequest", measure: "Dollars per merged pull request (all calls, both repositories; list price as reported)", target: t.dollarsPerMergedPullRequest, value: whole.dollarsPerPull },
+  ];
 }
 
-/** The CI-health comment of this week is the door: one comment, one table, one window. @param {string} body @param {{ repository: string, issue: number }} on @param {string} date */
-function appendToCiHealthComment(body: string, on: { repository: string; issue: number; }, date: string) {
-  const target = findCiHealthComment(on, date);
-  if (target.body.includes(MARKER)) return `token-cost: the comment for week of ${date} already carries this reading; changing nothing.`;
-  const text = `${target.body}\n\n${body}\n`;
-  const leak = leakRefusalReason(text);
-  if (leak) throw new Error(leak);
+/**
+ * THE READING'S TEXT: the section as plain text, with no markdown table (a chat shows the pipes as pipes) and none of the per-repository
+ * breakdown, which stays in the script's own output. The board adds the title and the closing line.
+ * @param {{ whole: WholeReading, targets: import("./ci-health.ts").Targets, prices: PriceList, window: Window, minimum: number }} input
+ */
+export function renderReadingText({ whole, targets, prices, window, minimum }: { whole: WholeReading; targets: import("./ci-health.ts").Targets; prices: PriceList; window: Window; minimum: number; }) {
+  const enough = whole.merged >= minimum;
+  const t = targets.targets;
+  return [
+    `Window: ${window.since} to ${window.until} (UTC, end exclusive); list prices read ${prices.readOn}.`,
+    ...verdictFigures(whole, t).map((figure) => readingLine({ ...figure, enough })),
+    readingLine({ measure: "Same dollars, cache writes at the 5-minute rate (comparison, not the verdict)", target: t.dollarsPerMergedPullRequest, value: whole.dollarsPerPullFiveMinuteWrites, enough }),
+    `Counted over ${whole.calls} calls and ${whole.merged} merged pull requests, both repositories.${enough ? "" : ` UNREAD: ${whole.merged} merged pull requests is under the ${minimum} a rate needs.`}`,
+    `Calls that belong to no merged pull request: ${whole.unattributed} of ${whole.calls} (${pct(whole.unattributed, whole.calls)}%), ${usd(whole.unattributedDollars)} of ${usd(whole.dollars)}.`,
+    ...(whole.unpriced > 0 ? [`${whole.unpriced} calls ran on a model with no price and are in no dollar figure.`] : []),
+    "A call is one model request, counted once by its message id, over every Claude Code session on the host; dollars are list price. Definitions: docs/token-cost.md in a11ign/a11ign.",
+  ].join("\n");
+}
+
+/**
+ * THE READING, version 1 of agent-org's contract. `misses` lists a figure only when its verdict of record is MISSED, never UNREAD, and the
+ * figure is one for both repositories, so its id names no repository. The period is the window's first UTC day, the day the CI-health reading of the same week is under.
+ * @param {{ whole: WholeReading, targets: import("./ci-health.ts").Targets, prices: PriceList, window: Window, minimum: number }} input
+ */
+export function renderReading({ whole, targets, prices, window, minimum }: { whole: WholeReading; targets: import("./ci-health.ts").Targets; prices: PriceList; window: Window; minimum: number; }) {
+  const enough = whole.merged >= minimum;
+  const misses = verdictFigures(whole, targets.targets)
+    .filter((figure) => verdictOf({ value: figure.value, target: figure.target, enough }) === "MISSED")
+    .map(({ key, target, value }) => ({ id: `org ${key}`, label: target.label, value: target.unit === "dollars" ? usd(value as number) : one(value), target: targetText(target) }));
+  return readingOf({
+    name: READING_NAME, title: READING_TITLE, period: window.since.slice(0, DATE_LENGTH), cadenceDays: DAYS_PER_WEEK,
+    text: renderReadingText({ whole, targets, prices, window, minimum }), misses,
+  });
+}
+
+/**
+ * WHY A WINDOW MAY NOT BE HANDED TO THE BOARD, or null when it may. The old `--post` found the week's CI-health comment, which refused a window that was not
+ * the week's by accident; a reading is replaced by the newer one of its name, so the refusal is made here: only a whole Monday-to-Monday week, with no `--hours` band, is the week's reading.
+ * @param {Window} window @returns {string | null}
+ */
+export function refusalToPost(window: Window): string | null {
+  const start = Date.parse(window.since);
+  const wholeWeek = new Date(start).getUTCDay() === MONDAY && Date.parse(window.until) - start === MS_PER_WEEK;
+  if (window.hours !== undefined) return `token-cost: --post hands the board the week's reading, and --hours=${window.hours.from}-${window.hours.to} reads a band of each day, which is not that; nothing was read.`;
+  return wholeWeek ? null : `token-cost: --post hands the board the week's reading, and ${window.since} to ${window.until} is not a whole week from a Monday (name one with --week=<Monday>); nothing was read.`;
+}
+
+/** What runs `agent-org reading:put --file=<path>`: it throws when the command fails, with the command's own words. */
+export type PutRunner = (file: string) => string;
+
+const runReadingPut: PutRunner = (file) => execFileSync("agent-org", ["reading:put", `--file=${file}`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+
+/**
+ * Hand `reading` to the board through `agent-org reading:put`, after the leak check (`readingJson`). The reading goes to a temp file the command reads and is removed after.
+ * A command that fails fails this: a week that never reached the board is not posted, and the unit's retry runs it again. @param {unknown} reading @param {PutRunner} put
+ */
+export function handToBoard(reading: unknown, put: PutRunner = runReadingPut) {
+  const text = readingJson(reading);
   const dir = mkdtempSync(join(tmpdir(), "token-cost-"));
   try {
-    writeFileSync(join(dir, "comment.md"), text);
-    gh(["api", "--method", "PATCH", `repos/${on.repository}/issues/comments/${target.id}`, "-F", `body=@${join(dir, "comment.md")}`, "--jq", ".html_url"]);
+    const file = join(dir, "reading.json");
+    writeFileSync(file, text);
+    return put(file).trim();
+  } catch (error) {
+    throw new Error(`token-cost: \`agent-org reading:put\` failed, so the board has not been handed this week: ${error instanceof Error ? error.message : error}`, { cause: error });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-  return `token-cost: appended to the CI-health comment of week ${date} on ${on.repository}#${on.issue}.`;
 }
 
 function main() {
@@ -705,6 +763,8 @@ function main() {
   }
   const { targets } = file;
   const window = windowFor(argv, new Date());
+  const refusal = argv.includes("--post") ? refusalToPost(window) : null;
+  if (refusal !== null) throw new Error(refusal);
   const transcripts = readTranscripts(flagValue(argv, "--transcripts") ?? join(homedir(), ".claude/projects"), window);
   const pulls = targets.repositories.flatMap((repository) => readPulls(repository, targets.workflow, window));
   const { byPull, noPull } = attributeCalls({ calls: transcripts.calls, pulls });
@@ -712,7 +772,9 @@ function main() {
   const whole = readWindow({ calls: transcripts.calls, noPull, merged: pulls.length, prices: PRICE_LIST });
   const section = renderSection({ readings, whole, targets, prices: PRICE_LIST, window, commit: scriptCommit(), rateLimit: rateLimitSeen, minimum: targets.minimumPullRequests });
   process.stdout.write(`${section}\n\nTranscripts read: ${transcripts.files} files, ${transcripts.unparsed} unparsable lines.\n`);
-  if (process.argv.includes("--post")) process.stdout.write(`${appendToCiHealthComment(section, targets.reportOn, window.since.slice(0, "YYYY-MM-DD".length))}\n`);
+  if (!argv.includes("--post")) return;
+  const handed = handToBoard(renderReading({ whole, targets, prices: PRICE_LIST, window, minimum: targets.minimumPullRequests }));
+  process.stdout.write(`${handed}\n`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
