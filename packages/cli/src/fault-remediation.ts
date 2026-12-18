@@ -233,6 +233,17 @@ export const FAULT_REMEDIATION: Record<string, FaultRemediation> = {
     whereToLook: "the worker's message, which names the files it could not delete. If you operate the worker, "
       + "the browser profile directory on its disk.",
   },
+  "browser-lost": {
+    what: "The page's browser on the worker stopped answering while the worker read the page (during the Tab "
+      + "walk, or just before it), so the screen reader would have read another window. The worker retook "
+      + "the capture once and it ended the same way, so it refused the capture instead of returning a walk "
+      + "that is not the page's.",
+    tryThis: "Run the capture again. If it repeats for the same page, the page crashes or hangs the browser "
+      + "(a heavy script, a very large page): capture a smaller part of the flow first to see where it fails.",
+    whereToLook: "the worker's message, which gives how many stops the walk made before the browser stopped "
+      + "answering, and what the screen reader was reading. If you operate the worker, whether Edge is still "
+      + "running on its desktop.",
+  },
   "page-not-calmed": {
     what: "The page kept moving (an animation that would not pause, or scrolling that would not settle), so the "
       + "worker refused to read it, because two reads of a moving page would disagree.",

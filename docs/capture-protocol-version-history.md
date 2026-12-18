@@ -446,5 +446,17 @@ and the walk waits for scrolling to settle (stable for 100 ms, at most 1 s) afte
 **The cost is a recapture.** A v26 capture may say `visited` because an earlier capture opened the link, and may read a
 control `off screen` mid-scroll. Captures cached at 26 are not reused.
 
-**a11ign's Action took worker 0.19.0 (A11-673)**, which has both changes above, so its captures are protocol 27. The
-fleet's pin moves separately, in `a11ign/control`, once the self-agreement gate (A11-668) holds on a test box.
+## 27 → 28 (2026-12-17): the Tab walk's word-fallback lap ends when the returning stop reads differently
+
+`screenreader-worker#124` (A11-682, worker `1b306e8`). A Tab walk that ends on the word fallback (no exact element
+identity) now ends when the returning stop has the first stop's control name and the stops after it match word for
+word, even if the returning stop's state words differ (crates.io: `required, parser` then `required, selected
+parser`). It records the first lap only. Before, such a walk ran to the 150-stop cap.
+
+**The cost is a recapture.** A v27 fallback walk could run to the 150-stop cap, so its length differs. Captures cached at 27 are not reused.
+
+**a11ign's Action now takes worker 0.19.4 (A11-696)**, which has all of the changes above, so its captures are
+protocol 28. Worker 0.19.1 to 0.19.4 (A11-679, A11-691, A11-692) kept 28: they refuse a foreground shell or a foreign
+window and retake the capture, fail a Tab walk whose browser stopped answering as `browser-lost`, and clear the
+browser's state or refuse as `browser-state-not-cleared`. The fleet's pin moves separately, in `a11ign/control`, once
+the self-agreement gate holds on the trial boxes (A11-696).
