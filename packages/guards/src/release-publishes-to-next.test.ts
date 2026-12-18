@@ -206,7 +206,7 @@ test("a `dist-tag` that is `latest` is REFUSED", () => {
 });
 
 test("a release call pinned to a branch rather than a full sha is REFUSED", () => {
-  const text = brokenAs((workflow) => { workflow.jobs!.release.uses = "a11ign/toolchain/.github/workflows/release-per-merge.yml@main"; });
+  const text = brokenAs((workflow) => { workflow.jobs!.release.uses = "hey-proxie/toolchain/.github/workflows/release-per-merge.yml@main"; });
   assert.deepEqual(refusals(text), ["the `release` call is not pinned to release-per-merge.yml by a full sha"]);
 });
 

@@ -96,7 +96,7 @@ test("every a11ign pin in the tree is read by a custom manager or excluded by na
 });
 
 test("a pin no manager reads is an offender, and a manager that reads it clears it", () => {
-  const fixture = [{ path: ".github/workflows/new.yml", text: `      - uses: a11ign/toolchain/.github/workflows/x.yml@${"a".repeat(FULL_SHA_LENGTH)}` }];
+  const fixture = [{ path: ".github/workflows/new.yml", text: `      - uses: hey-proxie/toolchain/.github/workflows/x.yml@${"a".repeat(FULL_SHA_LENGTH)}` }];
   const sites = pinSites(fixture);
   assert.equal(sites.length, 1, "the fixture pin is in the population");
   assert.equal(unreadPins(sites, renovateConfig()).length, 1, "no entry reads the fixture, so it is an offender");
