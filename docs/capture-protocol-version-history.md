@@ -455,8 +455,35 @@ parser`). It records the first lap only. Before, such a walk ran to the 150-stop
 
 **The cost is a recapture.** A v27 fallback walk could run to the 150-stop cap, so its length differs. Captures cached at 27 are not reused.
 
-**a11ign's Action now takes worker 0.19.4 (A11-696)**, which has all of the changes above, so its captures are
-protocol 28. Worker 0.19.1 to 0.19.4 (A11-679, A11-691, A11-692) kept 28: they refuse a foreground shell or a foreign
+**Worker 0.19.1 to 0.19.4** (A11-679, A11-691, A11-692) kept 28: they refuse a foreground shell or a foreign
 window and retake the capture, fail a Tab walk whose browser stopped answering as `browser-lost`, and clear the
-browser's state or refuse as `browser-state-not-cleared`. The fleet's pin moves separately, in `a11ign/control`, once
-the self-agreement gate holds on the trial boxes (A11-696).
+browser's state or refuse as `browser-state-not-cleared`.
+
+## 28 → 29 (2026-12-18): the structure sweep starts with the caret at the document's end
+
+`screenreader-worker` A11-693 (#129). `Control+End` runs before the first probe on every capture, so a page whose
+read-through did not end at the bottom lists its rows in the order of a walk from the end, not rotated around wherever
+the caret stopped. A live region's text no longer replaces a sweep step's element (same version).
+
+**The cost is a recapture.** A v28 capture of a page whose read-through ended `wrap`, `deadline` or `maxSteps` has its
+sweep lists rotated. Captures cached at 28 are not reused.
+
+## 29 → 30 (2026-12-18): leaf sweeps walk the page once from its end
+
+`screenreader-worker` A11-695 (#130). The heading, form field, graphic and link sweeps start at the document's end and
+walk backwards once, so their rows are in reverse document order; a page with more than 150 elements of a type records
+its first and last 150. A sweep that hears nothing at its first step presses Escape and tries once more.
+
+**The cost is a recapture.** Leaf rows change order and a capped page records other rows. Captures cached at 29 are not reused.
+
+## 30 → 31 (2026-12-18): a Tab walk begins inside an open modal dialog
+
+`screenreader-worker` A11-698 (#132). A page with an open modal dialog at walk start is walked from inside it, and
+`dialogAtStart` is a new mark on every capture (`focusOrder` carries `dialogAtStart` and `focusReset.scope`).
+Worker 0.20.0 added frozen-page mode (A11-697, #131), an opt-in `frozenPage` capture field that does not change the protocol.
+
+**The cost is a recapture.** A v30 `focusOrder` of a page with an open modal starts in the wrong place. Captures cached at 30 are not reused.
+
+**a11ign's Action now takes worker 0.20.1 (A11-696)**, which has all of the changes above, so its captures are
+protocol 31. The fleet's pin moves separately, in `a11ign/control`, once the self-agreement gate holds on the trial
+boxes (A11-696).
