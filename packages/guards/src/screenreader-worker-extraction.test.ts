@@ -32,7 +32,7 @@ import { parse } from "yaml";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const CONSUMED = "@a11ign/screenreader-worker";
-const CONSUMED_VERSION = "0.19.4";
+const CONSUMED_VERSION = "0.20.1";
 /** The two directories that left, and every name either has been published or reserved under. */
 const DEPARTED_DIRECTORIES = ["nvda-worker", "nvda-speech"] as const;
 /** The worker's directory, built from its name so the core's live files do not spell it (ADR 0045 cut 6, #5084): the guard still knows it until `layers.json` goes. */
