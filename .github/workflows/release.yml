@@ -1,5 +1,5 @@
 # The publish path. IT RELEASES ON THE MERGE ITSELF, WITH NOBODY TYPING AND NO VERSION PULL REQUEST (#3717, chairman's CI/CD
-# direction, #928; the same shape as a11ign/toolchain's own release, #3713).
+# direction, #928; the same shape as hey-proxie/toolchain's own release, #3713).
 #
 # The name is settled (`a11ign`, PLAN.md B5, #1530) and the first release has shipped: `a11ign@0.1.0` and
 # five `@a11ign/*` packages went to the public registry on 2026-09-19T09:39:12Z, from `b373d1d7`. This
@@ -14,7 +14,7 @@
 # checks every place here that quotes it, so gate 4 below cannot drift from the file it quotes again.
 #
 # THIS FILE IS A CALLER. The release itself (the version commit on no branch, the publish by OIDC, the tags and Releases) is
-# `release-per-merge.yml` in a11ign/toolchain (#3712), one reusable workflow for every repository, pinned below by FULL SHA and
+# `release-per-merge.yml` in hey-proxie/toolchain (#3712), one reusable workflow for every repository, pinned below by FULL SHA and
 # moved by this repository's Dependabot `github-actions` entry in a pull request. A push to `main` that carries a changeset no
 # tag has consumed is versioned on a DETACHED COMMIT, published and tagged: `main` is never written, its versions and changelogs
 # lag the last tag, and no version pull request exists. What replaced the one this file used to open (`version-pr`, with
