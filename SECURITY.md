@@ -375,7 +375,7 @@ chairman applies these settings. A worker never changes one, and the workers' Gi
 a decision and its reason instead of an unexplained default. Where GitHub reads differently from it, this record is
 the decision and the setting is behind it.
 
-It covers the 11 live public repositories in the `a11ign` organisation. Each cell is the state to be set, and the
+It covers the 10 live public repositories in the `a11ign` organisation. Each cell is the state to be set, and the
 column is the key `gh api repos/a11ign/<repo> --jq .security_and_analysis` returns for it, where `on` reads as
 `enabled` and `off` as `disabled`.
 
@@ -391,9 +391,8 @@ column is the key `gh api repos/a11ign/<repo> --jq .security_and_analysis` retur
 | `lab` | on | on | off | off | off |
 | `screenreader-fleet` | on | on | off | off | off |
 | `screenreader-worker` | on | on | off | off | off |
-| `toolchain` | on | on | off | off | off |
 
-**Dependabot vulnerability alerts: on, on all 11.** `security_and_analysis` does not return this one. Check it with
+**Dependabot vulnerability alerts: on, on all 10.** `security_and_analysis` does not return this one. Check it with
 `gh api repos/a11ign/<repo>/vulnerability-alerts`, which answers 204 when it is on and 404 when it is off.
 
 The archived `zz-throwaway-*` repositories are not covered: an archived repository is read-only, and its settings

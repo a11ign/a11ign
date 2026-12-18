@@ -27,7 +27,6 @@ const ADR_FILE = "docs/adr/0041-every-repository-releases-itself-continuously.md
 const PROJECT_FILE = ".agent-org/project.json";
 const OWNER = "a11ign/";
 const SEVEN = 7;
-const TOOLCHAIN = "a11ign/toolchain";
 
 interface Declared {
   repo?: unknown;
@@ -53,7 +52,7 @@ type ReadManifest = (repo: string, directory: string) => Manifest | null;
 const readText = (path: string) => readFileSync(`${REPO_ROOT}${path}`, "utf8");
 
 /**
- * A package that has MOVED (#3125: `documents`, #3447: `screenreader-worker`, #3504: `screenreader-fleet`, #3625: `toolchain`) is no longer under `packages/` here, but its own repository keeps the layout
+ * A package that has MOVED (#3125: `documents`, #3447: `screenreader-worker`, #3504: `screenreader-fleet`) is no longer under `packages/` here, but its own repository keeps the layout
  * `releasablePaths` names. Its manifest is read from the copy this workspace INSTALLED from the registry, which is the published one, so the
  * name is still read from a real manifest and not assumed. The key is the repository and the declared prefix, the value where that manifest now is. The root imports
  * the worker and the fleet since the lab left the workspace (#3505), so those two are read from the root's `node_modules`, not from the lab's.
@@ -66,8 +65,6 @@ const MOVED_TO_THE_REGISTRY: Record<string, string> = {
   // carries the repository because `documents` declares `src/` too (#4218), so the prefix alone no longer says whose manifest to read.
   "a11ign/screenreader-worker src/": "node_modules/@a11ign/screenreader-worker/package.json",
   "a11ign/screenreader-fleet src/": "node_modules/@a11ign/screenreader-fleet/package.json",
-  // `toolchain` holds its package at the ROOT of its repository since the flatten (a11ign/toolchain#20, published as 0.1.6, #4213), so its prefix is `src/`.
-  "a11ign/toolchain src/": "node_modules/@a11ign/toolchain/package.json",
 };
 
 const workspaceManifest: ReadManifest = (repo, directory) => {
@@ -75,11 +72,8 @@ const workspaceManifest: ReadManifest = (repo, directory) => {
   return existsSync(`${REPO_ROOT}${file}`) ? (JSON.parse(readText(file)) as Manifest) : null;
 };
 
-/**
- * Repositories ADR 0041's seven-row table predates. `toolchain` is the package ADR 0043 extracts (#3578) and publishes to npm from its
- * own repository, so it is `npm`; its manifest is the installed copy (#3625 deleted `packages/toolchain/` here), and `releasablePaths` names the directory in THAT repository.
- */
-const BEYOND_THE_ADR: AdrRepository[] = [{ repo: TOOLCHAIN, kind: "npm", source: "ADR 0043" }];
+/** Repositories ADR 0041's seven-row table predates: none now (`toolchain` left the org on 2026-12-18, A11-708); the next one joins here. */
+const BEYOND_THE_ADR: AdrRepository[] = [];
 
 /**
  * A `code` repository the daily reading deliberately does not measure, with the reason. An entry here without a reason, or for a
@@ -170,7 +164,7 @@ test("control: ADR 0041's table yields exactly the seven repositories, with lab 
   });
 });
 
-test("the declaration lists the seven repositories and toolchain, each sound against this workspace", () => {
+test("the declaration lists the seven repositories, each sound against this workspace", () => {
   assert.ok(Array.isArray(realDeclared), `${PROJECT_FILE} has no \`dora\` list`);
   assert.equal((realDeclared as unknown[]).length, EXPECTED_COUNT);
   assert.deepEqual(refusalsFor({ declared: realDeclared, expected, manifest: workspaceManifest }), []);
@@ -304,11 +298,11 @@ const realCode = project.code;
 const FIXTURE_CODE: CodeRepository[] = [{ key: "", repo: "a11ign/one" }, { key: "two", repo: "a11ign/two" }];
 const FIXTURE_DORA: Declared[] = [{ repo: "a11ign/one" }, { repo: "a11ign/two" }];
 
-test("control: the real `code` population is not empty and includes toolchain, so the emptiness assertion below reads something", () => {
+test("control: the real `code` population is not empty and includes the one repository with no `dora` entry, so the emptiness assertion below reads something", () => {
   assert.ok(Array.isArray(realCode));
   const repos = (realCode as CodeRepository[]).map((entry) => entry.repo);
   assert.ok(repos.length > SEVEN, `\`code\` lists ${repos.length} repositories`);
-  assert.ok(repos.includes(TOOLCHAIN));
+  assert.ok(repos.includes("a11ign/.github"));
 });
 
 test("every `code` repository has a `dora` entry or a named reason it has none (#3719)", () => {
