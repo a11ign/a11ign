@@ -244,6 +244,13 @@ export const FAULT_REMEDIATION: Record<string, FaultRemediation> = {
       + "answering, and what the screen reader was reading. If you operate the worker, whether Edge is still "
       + "running on its desktop.",
   },
+  "page-typed-into": {
+    what: "The worker saw text typed into a field of your page during the capture, and a capture never types "
+      + "into the page, so it stopped rather than read a page it had changed.",
+    tryThis: "Run the capture again. If it repeats for the same page, a script on the page is filling a "
+      + "field itself (an autofocus search box, a restored form draft): the page's own behaviour is what to look at.",
+    whereToLook: "the worker's message, which names the text and the field it went into.",
+  },
   "page-not-calmed": {
     what: "The page kept moving (an animation that would not pause, or scrolling that would not settle), so the "
       + "worker refused to read it, because two reads of a moving page would disagree.",
