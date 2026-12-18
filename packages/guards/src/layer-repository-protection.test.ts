@@ -372,7 +372,7 @@ function liveTargets(): Entry[] {
 }
 
 /**
- * #4486: THIS FILE'S LIVE READS ARE HAND-RUN, with the operator's own `gh` login or a `GH_TOKEN` that reads the nine repositories (`nightly.yml`
+ * #4486: THIS FILE'S LIVE READS ARE HAND-RUN, with the operator's own `gh` login or a `GH_TOKEN` that reads the declared repositories (`nightly.yml`
  * no longer runs them: `docs/known-gaps.md` §60). Without any credential every cell would come back CANNOT_TELL on an `HTTP 401` the table
  * buries, so say so ONCE and by name; it is still a refusal, never a pass, because nothing was read.
  */
@@ -382,7 +382,7 @@ function requireCredential(): void {
     execFileSync("gh", ["auth", "token"], { stdio: "ignore" });
   } catch (cause) {
     throw new Error("NO CREDENTIAL: `gh` holds no login and neither GH_TOKEN nor GITHUB_TOKEN is set, so NOTHING WAS READ. Run `gh auth login` "
-      + "(or export GH_TOKEN) as an identity that reads the nine repositories, then repeat the command. This is not a pass.", { cause });
+      + "(or export GH_TOKEN) as an identity that reads the declared repositories, then repeat the command. This is not a pass.", { cause });
   }
 }
 

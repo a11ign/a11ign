@@ -13,7 +13,6 @@
     { "repo": "a11ign/screenreader-fleet", "defaultBranch": "main", "requiredCheck": "gate", "publishes": true },
     { "repo": "a11ign/control", "defaultBranch": "main", "requiredCheck": "gate", "publishes": false },
     { "repo": "a11ign/lab", "defaultBranch": "main", "requiredCheck": "gate", "publishes": false },
-    { "repo": "a11ign/toolchain", "defaultBranch": "main", "requiredCheck": "gate", "publishes": true },
     { "repo": "a11ign/documents", "defaultBranch": "main", "requiredCheck": "gate", "publishes": true },
     { "repo": "a11ign/.github", "defaultBranch": "main", "requiredCheck": "gate", "publishes": false }
   ]

@@ -254,7 +254,7 @@ jobs:
       - run: pnpm run build
       # #4195: THE RULESET READ IS MADE WITH AN OCTO STS TOKEN, AND ANSWERS FOR THE OCTO STS APP -- NOT FOR THE PAT'S OWNER, and nothing else in
       # this paragraph widens that. The policy is an ORGANISATION policy in `a11ign/.github` (`nightly-ruleset-read-org`, #4330): a repository
-      # policy reaches only the repository it sits in (Octo STS v0.11.2 forces `repositories` to that one) and the loop below reads nine.
+      # policy reaches only the repository it sits in (Octo STS v0.11.2 forces `repositories` to that one) and the loop below reads every `code` repository `project.json` declares.
       # It is `metadata: read` and nothing else, its `repositories` list equals `.agent-org/project.json`'s `code` array, and it is bound to
       # this file on `main` by `job_workflow_ref` AND `ref`, so a dispatch from a branch is refused at the exchange and fails this job.
       #   IDENTITY, MEASURED 2026-10-09 over the last 40 merged PRs (`gh pr list --state merged --json mergedBy`): `a11ign-ai-workers` 22,
@@ -264,7 +264,7 @@ jobs:
       #   `BINDS_ME` here reads "the requirement exists and THE APP cannot walk past it", and it does NOT say nobody else is exempt
       #   (`main-review-requirement.md`: CANNOT_TELL stands for that). The former PAT's owner is no longer the subject.
       #   THE SETTINGS TABLE IS NOT READ BY THIS JOB (#4486): a `metadata: read` token cannot reach what it reads, and the stored token is gone.
-      - name: Exchange this run's identity for a token that reads the nine repositories' rulesets (Octo STS, organisation policy)
+      - name: Exchange this run's identity for a token that reads the declared repositories' rulesets (Octo STS, organisation policy)
         id: octo
         uses: octo-sts/action@f603d3be9d8dd9871a265776e625a27b00effe05   # v1.1.1
         with:

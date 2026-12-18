@@ -4,7 +4,7 @@
  * #4203: NO WORKFLOW IN ANY a11ign CODE REPOSITORY READS A STORED ORGANISATION TOKEN, AND A READER ADDED LATER IS RED.
  *
  * The two organisation secrets `A11IGN_BOT_TOKEN` and `ORG_SECRETS_READ_TOKEN` are deleted (and the personal access tokens behind them revoked)
- * only once nothing reads them: a deletion with a reader left turns that workflow red on its next run, in whichever of the nine repositories
+ * only once nothing reads them: a deletion with a reader left turns that workflow red on its next run, in whichever of the declared repositories
  * it lives. This is the standing check that says "nothing reads them" and goes red on the first reader that appears afterwards.
  *
  * WHAT COUNTS AS A READER. A secret named in a workflow's PARSED YAML (a comment that mentions a token is a mention, and parsing is what
@@ -15,7 +15,7 @@
  * THE TWO HALVES, as in `branch-protection.test.ts`:
  *   1. this repository's own `.github/workflows/`, always, offline. The readers it holds must equal `KNOWN_GAPS` exactly, so a new one is red
  *      naming it, and CLOSING a gap is red too, saying to take the entry out (the deletion in step 3 of the row waits on that list being empty);
- *   2. the nine repositories `.agent-org/project.json` declares, opt-in under `A11Y_CHECK_STORED_TOKEN_READERS=1` (one repository with
+ *   2. the repositories `.agent-org/project.json` declares, opt-in under `A11Y_CHECK_STORED_TOKEN_READERS=1` (one repository with
  *      `A11Y_STORED_TOKEN_READERS_REPO=<owner/name>`, which is how the nightly job loops, as it does for the ruleset read). It reads the default
  *      branch's tree, so a repository it cannot read is `CANNOT_TELL` and the counts of the others are still printed.
  *
@@ -177,7 +177,7 @@ test("this repository's own population is non-empty and read: the workflows dire
   assert.ok(readdirSync(join(REPO_ROOT, WORKFLOWS)).filter((name) => /\.ya?ml$/.test(name)).length >= MIN_WORKFLOWS, "the walk found almost no workflows: wrong directory");
 });
 
-// --- the nine repositories, live and opt-in ----------------------------------------------------------------------------------------------
+// --- the declared repositories, live and opt-in ----------------------------------------------------------------------------------------------
 
 const blob = (path: string) => ({ path, type: "blob" });
 const file = (text: string): GhRead => ({ kind: "ok", value: { content: Buffer.from(text).toString("base64") } });
@@ -202,7 +202,7 @@ test("CONTROL: the live reader finds a reader in a fixture repository, finds non
   for (const verdict of blind) assert.ok("cannotTell" in verdict, `a read that could not look was taken for a count: ${JSON.stringify(verdict)}`);
 });
 
-test("the nine declared repositories: every one is read, the counts are printed, and an unreadable one is CANNOT_TELL (opt-in: A11Y_CHECK_STORED_TOKEN_READERS=1)", () => {
+test("the declared repositories: every one is read, the counts are printed, and an unreadable one is CANNOT_TELL (opt-in: A11Y_CHECK_STORED_TOKEN_READERS=1)", () => {
   if (process.env[LIVE_FLAG] !== "1") return;
   const repos = process.env[LIVE_REPO] === undefined ? codeRepositories() : [process.env[LIVE_REPO]];
   assert.ok(repos.length > 0, "CANNOT_TELL: no repository was declared, so nothing was read. An empty list certifies no repository.");
