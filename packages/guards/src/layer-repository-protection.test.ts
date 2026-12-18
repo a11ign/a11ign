@@ -531,7 +531,7 @@ const RELEASE_COLUMN = "release-shape";
 const RELEASE_WORKFLOW = ".github/workflows/release.yml";
 const VERSION_PR_JOB = "version-pr";
 /**
- * The reusable per-merge workflow lives in `a11ign/toolchain` (#3712). This matches any `release*` workflow there ON
+ * The reusable per-merge workflow lives in `hey-proxie/toolchain` (`a11ign/toolchain` until 2026-12-18) (#3712). This matches any `release*` workflow there ON
  * PURPOSE: `release-shape` reads the shape and nothing else. That a call is THE shared workflow, by its name and a
  * full sha, is `release-standard`'s (#3962), so tightening this one would make two columns say the same thing.
  */
@@ -688,7 +688,7 @@ const CI_WORKFLOW = ".github/workflows/ci.yml";
 const WORKSPACE_MANIFEST = /^packages\/[^/]+\/package\.json$/;
 const LOCAL_WORKFLOW_CALL = /^\.\/(\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml)$/;
 const RSLIB_CONFIG = /^(?:.*\/)?rslib\.config\.[cm]?[jt]s$/;
-/** The shared workflow `a11ign/toolchain` publishes (#3712), pinned by a FULL sha: a tag or a branch moves under the repository. */
+/** The shared workflow `hey-proxie/toolchain` (`a11ign/toolchain` until 2026-12-18) publishes (#3712), pinned by a FULL sha: a tag or a branch moves under the repository. */
 const STANDARD_RELEASE_CALL = /^hey-proxie\/toolchain\/\.github\/workflows\/release-per-merge\.ya?ml@(.+)$/;
 const FULL_SHA = /^[0-9a-f]{40}$/;
 /** `tsx --test` and `node --test`, and not `--test-concurrency`, which a wrapper around rstest passes through. */
