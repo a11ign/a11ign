@@ -39,7 +39,7 @@ const REPO = fileURLToPath(new URL("../../..", import.meta.url));
 const WORKFLOW = join(REPO, ".github/workflows/release.yml");
 const REHEARSAL = join(REPO, "scripts/release-publish-rehearsal.ts");
 const SCORER_REQUIREMENTS = "packages/scorer/requirements.txt";
-const FULL_SHA_PIN = /^a11ign\/toolchain\/\.github\/workflows\/release-per-merge\.yml@[0-9a-f]{40}$/;
+const FULL_SHA_PIN = /^hey-proxie\/toolchain\/\.github\/workflows\/release-per-merge\.yml@[0-9a-f]{40}$/;
 
 interface Step { id?: string; name?: string; run?: string; env?: Record<string, string> }
 interface Job {
@@ -206,7 +206,7 @@ test("a `dist-tag` that is `latest` is REFUSED", () => {
 });
 
 test("a release call pinned to a branch rather than a full sha is REFUSED", () => {
-  const text = brokenAs((workflow) => { workflow.jobs!.release.uses = "a11ign/toolchain/.github/workflows/release-per-merge.yml@main"; });
+  const text = brokenAs((workflow) => { workflow.jobs!.release.uses = "hey-proxie/toolchain/.github/workflows/release-per-merge.yml@main"; });
   assert.deepEqual(refusals(text), ["the `release` call is not pinned to release-per-merge.yml by a full sha"]);
 });
 

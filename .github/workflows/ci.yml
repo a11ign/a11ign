@@ -481,7 +481,7 @@ jobs:
           if [ -n "$marker" ]; then echo "::error title=changeset::$marker"; fi
           [ "$status" = 0 ] || exit "$status"
           echo "settled=true" >> "$GITHUB_OUTPUT"
-      # #4136: `no-release: <reason>` IN THE BODY SETTLES A REFUSAL HERE AS IT DOES IN THE SHARED CHECK (a11ign/toolchain
+      # #4136: `no-release: <reason>` IN THE BODY SETTLES A REFUSAL HERE AS IT DOES IN THE SHARED CHECK (hey-proxie/toolchain
       # `changeset-required.yml`, #4127), because two vocabularies are two rules: this job's `npm pack` answer decides WHICH pull
       # requests owe a changeset, and the line says why one that does owes none. `scripts/ci-changed.ts --no-release` is the parser
       # (the shared script's, case for case). THE BODY IS READ LIVE, never from the event payload: that copy is stale on a rerun, which is
