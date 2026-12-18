@@ -535,7 +535,7 @@ const VERSION_PR_JOB = "version-pr";
  * PURPOSE: `release-shape` reads the shape and nothing else. That a call is THE shared workflow, by its name and a
  * full sha, is `release-standard`'s (#3962), so tightening this one would make two columns say the same thing.
  */
-const PER_MERGE_CALL = /^a11ign\/toolchain\/\.github\/workflows\/[^@]*release[^@]*\.ya?ml@/;
+const PER_MERGE_CALL = /^hey-proxie\/toolchain\/\.github\/workflows\/[^@]*release[^@]*\.ya?ml@/;
 
 type WorkflowStep = { uses?: unknown; run?: unknown };
 type WorkflowJob = { name?: unknown; needs?: unknown; uses?: unknown; permissions?: unknown; steps?: WorkflowStep[] };
@@ -689,7 +689,7 @@ const WORKSPACE_MANIFEST = /^packages\/[^/]+\/package\.json$/;
 const LOCAL_WORKFLOW_CALL = /^\.\/(\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml)$/;
 const RSLIB_CONFIG = /^(?:.*\/)?rslib\.config\.[cm]?[jt]s$/;
 /** The shared workflow `a11ign/toolchain` publishes (#3712), pinned by a FULL sha: a tag or a branch moves under the repository. */
-const STANDARD_RELEASE_CALL = /^a11ign\/toolchain\/\.github\/workflows\/release-per-merge\.ya?ml@(.+)$/;
+const STANDARD_RELEASE_CALL = /^hey-proxie\/toolchain\/\.github\/workflows\/release-per-merge\.ya?ml@(.+)$/;
 const FULL_SHA = /^[0-9a-f]{40}$/;
 /** `tsx --test` and `node --test`, and not `--test-concurrency`, which a wrapper around rstest passes through. */
 const NODE_TEST_RUNNER = /\b(?:tsx|node)\b[^;&|\n]*\s--test(?![\w-])/;
@@ -1163,7 +1163,7 @@ test("#3718 POSITIVE CONTROLS: the action step reads DRIFT, a `version-pr` job r
   assert.match(jobOnly.detail, /job `version-pr` has the version pull request job's name/);
   assert.doesNotMatch(jobOnly.detail, /changesets/, "this fixture has no action step: the job name alone reads it");
   assert.equal(releaseShapeCell(PER_MERGE_CALLER).state, "OK");
-  assert.match(releaseShapeCell(PER_MERGE_CALLER).detail, /calls a11ign\/toolchain\/\.github\/workflows\/release\.yml@v1/);
+  assert.match(releaseShapeCell(PER_MERGE_CALLER).detail, /calls hey-proxie\/toolchain\/\.github\/workflows\/release\.yml@v1/);
   const commented = shapeOf(COMMENTS_DESCRIBE_A_VERSION_PR);
   assert.equal(commented.state, "OK", commented.detail);
   assert.match(commented.detail, /pushes the merge's tag/);
@@ -1206,7 +1206,7 @@ jobs:
 test("#3777 POSITIVE CONTROL: the consumer gate called with its PR-comment grant reads OK, because the grant opens nothing", () => {
   const cell = shapeOf(CONSUMER_GATE_WITH_GRANT);
   assert.equal(cell.state, "OK", cell.detail);
-  assert.match(cell.detail, /calls a11ign\/toolchain\/\.github\/workflows\/release-per-merge\.yml@/);
+  assert.match(cell.detail, /calls hey-proxie\/toolchain\/\.github\/workflows\/release-per-merge\.yml@/);
 });
 
 test("#3777: only the call to the local consumer gate is excused the grant; every other signal still reads DRIFT beside it", () => {
@@ -1345,7 +1345,7 @@ test("#3962 NEGATIVE CONTROL, RED FIRST: agent-org's release as it stood reads D
   assert.equal(releaseShapeCell(AGENT_ORG_RELEASE_BEFORE).state, "OK", "it tags the merge itself: per-merge, which is all `release-shape` reads");
   const cell = standardOf({}, { workflow: AGENT_ORG_RELEASE_BEFORE })[RELEASE_STANDARD_COLUMN];
   assert.equal(stateOf(cell), "DRIFT");
-  assert.match(cell?.detail ?? "", /no job calls a11ign\/toolchain\/\.github\/workflows\/release-per-merge\.yml@<40 hex>; no job calls a reusable workflow at all/);
+  assert.match(cell?.detail ?? "", /no job calls hey-proxie\/toolchain\/\.github\/workflows\/release-per-merge\.yml@<40 hex>; no job calls a reusable workflow at all/);
   assert.equal(stateOf(standardOf({}, { workflow: STANDARD_CALLER })[RELEASE_STANDARD_COLUMN]), "OK", "and the remedy, once applied, stops the complaint");
 });
 
@@ -1403,7 +1403,7 @@ test("#3962: release-standard -- only the shared workflow pinned by a FULL sha i
   }
   const other = cell(`hey-proxie/toolchain/.github/workflows/release.yml@${STANDARD_SHA}`);
   assert.equal(stateOf(other), "DRIFT", "another workflow of the toolchain is not the one");
-  assert.match(other?.detail ?? "", /the calls are a11ign\/toolchain\/\.github\/workflows\/release\.yml@/);
+  assert.match(other?.detail ?? "", /the calls are hey-proxie\/toolchain\/\.github\/workflows\/release\.yml@/);
   assert.equal(stateOf(cell(`someone-else/toolchain/.github/workflows/release-per-merge.yml@${STANDARD_SHA}`)), "DRIFT");
   assert.equal(stateOf(standardOf({}, { workflow: { kind: "refused" } })[RELEASE_STANDARD_COLUMN]), "CANNOT_TELL");
   assert.equal(stateOf(standardOf({}, { workflow: releaseFile("jobs: [") })[RELEASE_STANDARD_COLUMN]), "CANNOT_TELL");

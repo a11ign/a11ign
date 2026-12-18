@@ -39,7 +39,7 @@ const REPO = fileURLToPath(new URL("../../..", import.meta.url));
 const WORKFLOW = join(REPO, ".github/workflows/release.yml");
 const REHEARSAL = join(REPO, "scripts/release-publish-rehearsal.ts");
 const SCORER_REQUIREMENTS = "packages/scorer/requirements.txt";
-const FULL_SHA_PIN = /^a11ign\/toolchain\/\.github\/workflows\/release-per-merge\.yml@[0-9a-f]{40}$/;
+const FULL_SHA_PIN = /^hey-proxie\/toolchain\/\.github\/workflows\/release-per-merge\.yml@[0-9a-f]{40}$/;
 
 interface Step { id?: string; name?: string; run?: string; env?: Record<string, string> }
 interface Job {
