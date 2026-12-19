@@ -45,8 +45,8 @@ test("a name the tool does not declare is refused, naming what it does declare",
   }));
 
 test("the bin is the one package.json declares, as an object or as a string", async () => {
-  await aTool({ bin: { "agent-org": "src/cli.mjs" } }, {}, (dir) => assert.equal(toolBin(dir), join(dir, "src/cli.mjs")));
+  await aTool({ bin: { atomaut: "src/cli.mjs" } }, {}, (dir) => assert.equal(toolBin(dir), join(dir, "src/cli.mjs")));
   await aTool({ bin: "bin/run.mjs" }, {}, (dir) => assert.equal(toolBin(dir), join(dir, "bin/run.mjs")));
 });
 
-test("a tool declaring no bin is refused", () => aTool({}, {}, (dir) => assert.throws(() => toolBin(dir), /declares no `agent-org`/)));
+test("a tool declaring no bin is refused", () => aTool({}, {}, (dir) => assert.throws(() => toolBin(dir), /declares no `atomaut`/)));
