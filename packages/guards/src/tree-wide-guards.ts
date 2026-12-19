@@ -31,7 +31,7 @@ import { toolRoot } from "../../../scripts/agent-org-newest-tag.ts";
 const IMPORTS_MARKER_SPECIFIER = /\b(?:from|import)\s*\(?\s*['"]@a11ign\/toolchain\/lib\/tree-wide-guard['"]/;
 /** #2623 (child 5 of #69): `agent-org`'s own copy of `tree-wide-guard.mjs`, by its declared export (#4407), is a SECOND valid resolved path --
  *  a travelling guard repointed at the copy must stay discovered, exactly as it was importing the original. Both are checked, never swapped. */
-export const MARKER_MODULES = [createRequire(join(toolRoot(), "package.json")).resolve("agent-org/tree-wide-guard")];
+export const MARKER_MODULES = [createRequire(join(toolRoot(), "package.json")).resolve("atomaut/tree-wide-guard")];
 /** Imported is not used -- the same distinction `git-spawn-classification.test.ts`'s own
  *  `usesCanonicalHelper` draws for the identical reason (a canonical helper pulled in and never called). */
 const CALLS_MARKER = /\bdeclareTreeWideGuard\(/;

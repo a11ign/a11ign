@@ -14,7 +14,7 @@ import { toolBin, toolExport, toolExportPath } from "../../../scripts/agent-org-
 async function aTool(manifest: object, files: Record<string, string>, body: (dir: string) => Promise<void> | void) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "tool-export-")));
   try {
-    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "agent-org", type: "module", ...manifest }));
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "atomaut", type: "module", ...manifest }));
     for (const [file, text] of Object.entries(files)) {
       mkdirSync(join(dir, file, ".."), { recursive: true });
       writeFileSync(join(dir, file), text);
@@ -41,12 +41,12 @@ test("toolExport imports the file the declared name maps to", () =>
 
 test("a name the tool does not declare is refused, naming what it does declare", () =>
   aTool({ exports: { "./greeting": "./src/greeting.mjs" } }, { "src/greeting.mjs": "export {};\n", "src/hidden.mjs": "export {};\n" }, (dir) => {
-    assert.throws(() => toolExportPath("hidden", dir), (error: Error) => /does not declare `agent-org\/hidden`/.test(error.message) && /greeting/.test(error.message));
+    assert.throws(() => toolExportPath("hidden", dir), (error: Error) => /does not declare `atomaut\/hidden`/.test(error.message) && /greeting/.test(error.message));
   }));
 
 test("the bin is the one package.json declares, as an object or as a string", async () => {
-  await aTool({ bin: { "agent-org": "src/cli.mjs" } }, {}, (dir) => assert.equal(toolBin(dir), join(dir, "src/cli.mjs")));
+  await aTool({ bin: { atomaut: "src/cli.mjs" } }, {}, (dir) => assert.equal(toolBin(dir), join(dir, "src/cli.mjs")));
   await aTool({ bin: "bin/run.mjs" }, {}, (dir) => assert.equal(toolBin(dir), join(dir, "bin/run.mjs")));
 });
 
-test("a tool declaring no bin is refused", () => aTool({}, {}, (dir) => assert.throws(() => toolBin(dir), /declares no `agent-org`/)));
+test("a tool declaring no bin is refused", () => aTool({}, {}, (dir) => assert.throws(() => toolBin(dir), /declares no `atomaut`/)));

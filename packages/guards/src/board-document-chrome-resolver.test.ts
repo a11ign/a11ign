@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 import { toolRoot } from "../../../scripts/agent-org-newest-tag.ts";
 // A declared export of the tool (`agent-org/board-document`, its `package.json` `exports`), never a path under its `src/` (#4407).
 const { resolveChromeBinary } = await import(
-  pathToFileURL(createRequire(join(toolRoot(), "package.json")).resolve("agent-org/board-document")).href);
+  pathToFileURL(createRequire(join(toolRoot(), "package.json")).resolve("atomaut/board-document")).href);
 
 /**
  * #280: `board-report.yml` had never once succeeded, on any route -- the publish step hardcoded

@@ -93,12 +93,12 @@ function manifestOf(root: string): { exports?: Record<string, unknown>; bin?: un
  */
 export function toolExportPath(subpath: string, root: string = toolRoot()): string {
   try {
-    // The platform's own resolution of a package's `exports` by self-reference (the tool is named `agent-org`), so a condition or a pattern in the map is read as node reads it.
-    return createRequire(join(root, "package.json")).resolve(`agent-org/${subpath}`);
+    // The platform's own resolution of a package's `exports` by self-reference (the tool is named `atomaut`), so a condition or a pattern in the map is read as node reads it.
+    return createRequire(join(root, "package.json")).resolve(`atomaut/${subpath}`);
   } catch (cause) {
     const declared = Object.keys(manifestOf(root).exports ?? {}).map((key) => key.slice(2));
-    throw new Error(`agent-org-newest-tag: the tool at ${root} does not declare \`agent-org/${subpath}\` in its package.json \`exports\`. `
-      + `It declares: ${declared.join(", ") || "nothing"}. Ask agent-org to declare it; never reach for its \`src/\` by path.`, { cause });
+    throw new Error(`agent-org-newest-tag: the tool at ${root} does not declare \`atomaut/${subpath}\` in its package.json \`exports\`. `
+      + `It declares: ${declared.join(", ") || "nothing"}. Ask atomaut to declare it; never reach for its \`src/\` by path.`, { cause });
   }
 }
 
@@ -113,15 +113,15 @@ export function toolExport(subpath: string): Promise<any> {
 }
 
 /**
- * The tool's one executable, from the `bin` its `package.json` declares (`agent-org`), as a path. A string `bin` is the package's own name, an object names it.
+ * The tool's one executable, from the `bin` its `package.json` declares (`atomaut`, the tool's name since hey-proxie/atomaut#2496), as a path. A string `bin` is the package's own name, an object names it.
  * @param {string} [root]
  * @returns {string}
  */
 export function toolBin(root: string = toolRoot()): string {
   const { bin } = manifestOf(root);
-  const target = typeof bin === "string" ? bin : (bin && typeof bin === "object" ? (bin as Record<string, unknown>)["agent-org"] : undefined);
+  const target = typeof bin === "string" ? bin : (bin && typeof bin === "object" ? (bin as Record<string, unknown>)["atomaut"] : undefined);
   if (typeof target === "string") return join(root, target);
-  throw new Error(`agent-org-newest-tag: the tool at ${root} declares no \`agent-org\` in its package.json \`bin\`, so there is no executable to run.`);
+  throw new Error(`agent-org-newest-tag: the tool at ${root} declares no \`atomaut\` in its package.json \`bin\`, so there is no executable to run.`);
 }
 
 /** @param {string} url @returns {string[]} */

@@ -161,7 +161,7 @@ echo "$@" >> "$FAKE_GIT_LOG"
 function installStandInTool(root: string): void {
   mkdirSync(join(root, "src"), { recursive: true });
   const exports = { "./acceptance-commands": "./src/commands.mjs", "./acceptance-file": "./src/file.mjs" };
-  writeFileSync(join(root, "package.json"), JSON.stringify({ name: "agent-org", type: "module", exports }));
+  writeFileSync(join(root, "package.json"), JSON.stringify({ name: "atomaut", type: "module", exports }));
   writeFileSync(join(root, "src/commands.mjs"), STAND_IN_COMMANDS);
   writeFileSync(join(root, "src/file.mjs"), STAND_IN_FILE);
 }
