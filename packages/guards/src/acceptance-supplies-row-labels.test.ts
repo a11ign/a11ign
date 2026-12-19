@@ -164,7 +164,7 @@ export const acceptanceSourceOfThisPullRequest = (body) => ({ kind: process.env.
 function installStandInTool(root: string): void {
   mkdirSync(join(root, "src"), { recursive: true });
   mkdirSync(join(root, "node_modules"), { recursive: true });
-  writeFileSync(join(root, "package.json"), JSON.stringify({ name: "agent-org", type: "module", exports: { "./acceptance-commands": "./src/stand-in.ts" } }));
+  writeFileSync(join(root, "package.json"), JSON.stringify({ name: "atomaut", type: "module", exports: { "./acceptance-commands": "./src/stand-in.ts" } }));
   writeFileSync(join(root, "src/stand-in.ts"), STAND_IN_TOOL);
   symlinkSync(join(REPO, "node_modules/tsx"), join(root, "node_modules/tsx"));
 }

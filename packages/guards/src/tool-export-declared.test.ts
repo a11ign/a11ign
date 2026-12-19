@@ -14,7 +14,7 @@ import { toolBin, toolExport, toolExportPath } from "../../../scripts/agent-org-
 async function aTool(manifest: object, files: Record<string, string>, body: (dir: string) => Promise<void> | void) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "tool-export-")));
   try {
-    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "agent-org", type: "module", ...manifest }));
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "atomaut", type: "module", ...manifest }));
     for (const [file, text] of Object.entries(files)) {
       mkdirSync(join(dir, file, ".."), { recursive: true });
       writeFileSync(join(dir, file), text);

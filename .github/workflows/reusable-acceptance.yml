@@ -134,7 +134,7 @@ jobs:
           # adds no `.acceptance/` file was narrowed to its `Closes` line and its Acceptance read as missing. Both calls pass it, the one in the full-history
           # step too; `PR_AUTHOR` is `env:` data from the event, never read from the body, a label or a branch.
           handed_on="$(PR_BODY="$body" env -u GH_TOKEN node -e "
-            const load = (name) => import(require('node:url').pathToFileURL(require('node:module').createRequire(process.env.AGENT_ORG_TOOL + '/package.json').resolve('agent-org/' + name)).href);
+            const load = (name) => import(require('node:url').pathToFileURL(require('node:module').createRequire(process.env.AGENT_ORG_TOOL + '/package.json').resolve('atomaut/' + name)).href);
             load('acceptance-commands').then((m) => {
               const body = process.env.PR_BODY;
               if (m.acceptanceSourceOfThisPullRequest(body, process.cwd(), process.env.PR_AUTHOR).kind === 'body') return process.stdout.write(body);
@@ -155,7 +155,7 @@ jobs:
           delimiter="PR_BODY_$(openssl rand -hex 16)"
           { echo "body<<${delimiter}"; printf '%s\n' "$handed_on"; echo "${delimiter}"; } >> "$GITHUB_OUTPUT"
           rows="$(PR_BODY="$handed_on" env -u GH_TOKEN node -e "
-            const load = (name) => import(require('node:url').pathToFileURL(require('node:module').createRequire(process.env.AGENT_ORG_TOOL + '/package.json').resolve('agent-org/' + name)).href);
+            const load = (name) => import(require('node:url').pathToFileURL(require('node:module').createRequire(process.env.AGENT_ORG_TOOL + '/package.json').resolve('atomaut/' + name)).href);
             load('acceptance-commands').then((m) => {
               const declaration = m.extractClosesDeclaration(process.env.PR_BODY);
               if (declaration.kind !== 'closes') return;
@@ -192,7 +192,7 @@ jobs:
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           if node -e "
-            const load = (name) => import(require('node:url').pathToFileURL(require('node:module').createRequire(process.env.AGENT_ORG_TOOL + '/package.json').resolve('agent-org/' + name)).href);
+            const load = (name) => import(require('node:url').pathToFileURL(require('node:module').createRequire(process.env.AGENT_ORG_TOOL + '/package.json').resolve('atomaut/' + name)).href);
             Promise.all([load('acceptance-commands'), load('acceptance-file')]).then(([commands, file]) => {
               const text = file.sectionsTextOf(commands.acceptanceSourceOfThisPullRequest(process.env.PR_BODY, process.cwd(), process.env.PR_AUTHOR));
               process.exit(text !== null && commands.hasFullHistoryDeclaration(text) ? 0 : 1);

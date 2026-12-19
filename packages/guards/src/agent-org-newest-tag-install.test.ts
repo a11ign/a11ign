@@ -28,7 +28,7 @@ type Invocation = { command: string; args: string[] };
 /** A tag directory as `git clone` leaves it: a manifest, and a lockfile only when asked. */
 function tagDirectory({ lockfile }: { lockfile: boolean }): string {
   const dir = tempDir("newest-tag-install-");
-  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "agent-org", version: "0.0.0" }));
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "atomaut", version: "0.0.0" }));
   if (lockfile) writeFileSync(join(dir, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
   return dir;
 }
