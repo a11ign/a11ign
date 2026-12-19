@@ -41,7 +41,7 @@ test("toolExport imports the file the declared name maps to", () =>
 
 test("a name the tool does not declare is refused, naming what it does declare", () =>
   aTool({ exports: { "./greeting": "./src/greeting.mjs" } }, { "src/greeting.mjs": "export {};\n", "src/hidden.mjs": "export {};\n" }, (dir) => {
-    assert.throws(() => toolExportPath("hidden", dir), (error: Error) => /does not declare `agent-org\/hidden`/.test(error.message) && /greeting/.test(error.message));
+    assert.throws(() => toolExportPath("hidden", dir), (error: Error) => /does not declare `atomaut\/hidden`/.test(error.message) && /greeting/.test(error.message));
   }));
 
 test("the bin is the one package.json declares, as an object or as a string", async () => {

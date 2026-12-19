@@ -93,12 +93,12 @@ function manifestOf(root: string): { exports?: Record<string, unknown>; bin?: un
  */
 export function toolExportPath(subpath: string, root: string = toolRoot()): string {
   try {
-    // The platform's own resolution of a package's `exports` by self-reference (the tool is named `agent-org`), so a condition or a pattern in the map is read as node reads it.
+    // The platform's own resolution of a package's `exports` by self-reference (the tool is named `atomaut`), so a condition or a pattern in the map is read as node reads it.
     return createRequire(join(root, "package.json")).resolve(`atomaut/${subpath}`);
   } catch (cause) {
     const declared = Object.keys(manifestOf(root).exports ?? {}).map((key) => key.slice(2));
-    throw new Error(`agent-org-newest-tag: the tool at ${root} does not declare \`agent-org/${subpath}\` in its package.json \`exports\`. `
-      + `It declares: ${declared.join(", ") || "nothing"}. Ask agent-org to declare it; never reach for its \`src/\` by path.`, { cause });
+    throw new Error(`agent-org-newest-tag: the tool at ${root} does not declare \`atomaut/${subpath}\` in its package.json \`exports\`. `
+      + `It declares: ${declared.join(", ") || "nothing"}. Ask atomaut to declare it; never reach for its \`src/\` by path.`, { cause });
   }
 }
 
