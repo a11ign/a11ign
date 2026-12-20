@@ -487,3 +487,19 @@ Worker 0.20.0 added frozen-page mode (A11-697, #131), an opt-in `frozenPage` cap
 **a11ign's Action now takes worker 0.20.1 (A11-696)**, which has all of the changes above, so its captures are
 protocol 31. The fleet's pin moves separately, in `a11ign/control`, once the self-agreement gate holds on the trial
 boxes (A11-696).
+
+## 31 → 37 (2026-12-20): a11ign's Action takes worker 0.23.8 (A11-771)
+
+`screenreader-worker` 0.23.8 moves the capture protocol from 31 to 37, one bump at a time:
+
+- **31 → 32** (A11-710): the Tab walk ends on the page or at its cap, never on the clock; a walk that reaches its safety limit fails the capture.
+- **32 → 33** (A11-737): a page that opens a JavaScript dialog fails the capture at once (`page-js-dialog`).
+- **33 → 34** (A11-743): every capture carries `dialogEvents`, the page dialogs that opened or closed while it ran.
+- **34 → 35** (A11-749): the configured form's walks end on "no next form field", on silence, or on 25 identical announcements.
+- **35 → 36** (A11-762): the Tab walk starts from the page as it loaded; a page whose tab-stop count changed is loaded again first.
+- **36 → 37** (A11-763): the structure sweeps end on a step plan from the page's census, not on the clock.
+
+**The cost is a recapture.** Captures cached at 36 or below are not reused. The worker also adds fault codes
+(`page-js-dialog`, `focus-walk-deadline`, `structure-sweeps-skipped`, `ended-on-error-page`, `page-typed-into`), each with an
+entry in `FAULT_REMEDIATION`. The core has no protocol gate of its own, so nothing else here changes; the fleet's pin
+moves separately, in `a11ign/control` (A11-771).

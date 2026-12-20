@@ -244,6 +244,47 @@ export const FAULT_REMEDIATION: Record<string, FaultRemediation> = {
       + "answering, and what the screen reader was reading. If you operate the worker, whether Edge is still "
       + "running on its desktop.",
   },
+  "page-typed-into": {
+    what: "A key press reached a form field of your page during the capture, outside the moments the worker "
+      + "types on purpose (a quick-navigation key typed into the page, which happens when the screen reader is "
+      + "not in browse mode), so it stopped rather than read a page it had changed.",
+    tryThis: "Run the capture again. If it repeats for the same page, an input is taking focus while the screen "
+      + "reader reads (an autofocus search box, a restored form draft): the capture's state of that field is what to look at.",
+    whereToLook: "the worker's message, which names the text and the field it went into.",
+  },
+  "page-js-dialog": {
+    what: "The page opened a JavaScript dialog (an alert, a confirm, a prompt or a \"leave this page?\" prompt) "
+      + "during the capture, so the worker stopped at once rather than record the screen reader reading the "
+      + "dialog instead of your page.",
+    tryThis: "Running the capture again will not help: the same page opens the same dialog. Find what raises it "
+      + "(a consent prompt, an unload handler) and capture a state of the page where it is not raised.",
+    whereToLook: "the worker's message and the capture's `jsDialog` mark, which names the dialog's type and message.",
+  },
+  "focus-walk-deadline": {
+    what: "The Tab walk reached its wall-clock safety limit before it came back to where it began, so the worker "
+      + "refused the capture: a walk the clock cut short differs in length from one that finished, and the two "
+      + "could not be told apart.",
+    tryThis: "Run the capture again. If it repeats for the same page, the page has more tab stops than the walk "
+      + "can read in its time, or the screen reader is slow on it: capture a smaller part of the page first.",
+    whereToLook: "the worker's message. If you operate the worker, how busy the machine was while the walk ran.",
+  },
+  "structure-sweeps-skipped": {
+    what: "The page has headings or links, and the capture found none of its structure (the screen reader never "
+      + "entered browse mode, or every sweep came back empty), so the worker refused it: an empty structure "
+      + "agrees with any other empty one, and agreement is not correctness.",
+    tryThis: "This is not retried automatically, because a fresh screen reader is not known to restore browse "
+      + "mode. If it affects many pages, the worker's screen reader is at fault: tell whoever operates it. If "
+      + "it affects one page, look at whether the page holds focus in a widget.",
+    whereToLook: "the worker's message. If you operate the worker, whether the screen reader is running normally on its desktop.",
+  },
+  "ended-on-error-page": {
+    what: "The page was reached, and then its own script sent the window to the browser's error page (or the "
+      + "document it ended on was not served: a status of 0, or outside 200 to 299), so the worker refused the "
+      + "capture rather than return a read of an error as your page.",
+    tryThis: "Running the capture again will not help: the page's own script does the same on every load. Look at "
+      + "what the page does after it loads (a retry redirect, a failing request that navigates away).",
+    whereToLook: "the worker's message and the capture's `endDocument` mark.",
+  },
   "page-not-calmed": {
     what: "The page kept moving (an animation that would not pause, or scrolling that would not settle), so the "
       + "worker refused to read it, because two reads of a moving page would disagree.",
