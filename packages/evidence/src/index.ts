@@ -327,6 +327,21 @@ export interface CaptureResult {
    */
   media?: { tag: string; autoplay: boolean; muted: boolean; controls: boolean; loop: boolean }[] | null;
   /**
+   * The page dialogs that opened or closed while the capture ran (capture protocol 34, A11-743). `null` (never `[]`)
+   * when the watch did not run or heard nothing, so a rule reading this makes no claim on `null`. The worker's own
+   * `DialogEvent` (`@a11ign/screenreader-worker/capture-events`), copied here because this package is types only.
+   */
+  dialogEvents?: {
+    event: "dialogOpened" | "dialogClosed";
+    step: number | null;
+    atMs: number;
+    role: "dialog" | "alertdialog";
+    name: string | null;
+    modal: boolean;
+    focusMovedIn: boolean | null;
+    trigger: "load" | "timer" | "scroll" | "focus" | "key" | "unknown";
+  }[] | null;
+  /**
    * Each form control's `autocomplete` ATTRIBUTE, from the DOM — 1.3.5 Identify Input Purpose (#170). Same
    * contract as `media`: `autocomplete` has no accessibility-tree equivalent, `null` means the census did not
    * run (NOT an empty page), and `autocomplete: null` on an entry means that control has no attribute. The
