@@ -14,9 +14,13 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
+import { sandboxGitEnv } from "./git-env.ts";
 import { checkDependabotConfig } from "@a11ign/toolchain/dependabot-config";
 
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+/** `git ls-files` of this repository is well under a megabyte; the node default (1 MiB) is the edge, so say 64 MiB. */
+const BYTES_PER_MIB = 1_048_576;
+const LS_FILES_BUFFER = 64 * BYTES_PER_MIB;
 const AUTO = ".github/workflows/dependabot-auto.yml";
 
 /**
@@ -43,7 +47,7 @@ const READ_AS_TEXT = new Set(["package.json", "pnpm-workspace.yaml", "lerna.json
 /** A scratch copy of this repository's tracked tree: the real text of what the generator reads, empty files for the rest, and all of `.github/`. */
 function scratchTree(): string {
   const scratch = mkdtempSync(join(tmpdir(), "dependabot-config-"));
-  const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: REPO_ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\0").filter(Boolean);
+  const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: REPO_ROOT, encoding: "utf8", env: sandboxGitEnv(), maxBuffer: LS_FILES_BUFFER }).split("\0").filter(Boolean);
   for (const path of tracked) {
     mkdirSync(dirname(join(scratch, path)), { recursive: true });
     if (path.startsWith(".github/") || READ_AS_TEXT.has(basename(path))) copyFileSync(join(REPO_ROOT, path), join(scratch, path));
