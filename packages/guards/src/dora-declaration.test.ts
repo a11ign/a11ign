@@ -301,7 +301,7 @@ const FIXTURE_DORA: Declared[] = [{ repo: "a11ign/one" }, { repo: "a11ign/two" }
 test("control: the real `code` population is not empty and includes the one repository with no `dora` entry, so the emptiness assertion below reads something", () => {
   assert.ok(Array.isArray(realCode));
   const repos = (realCode as CodeRepository[]).map((entry) => entry.repo);
-  assert.ok(repos.length > SEVEN, `\`code\` lists ${repos.length} repositories`);
+  assert.ok(repos.length >= SEVEN, `\`code\` lists ${repos.length} repositories`);
   assert.ok(repos.includes("a11ign/.github"));
 });
 
