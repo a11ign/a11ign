@@ -440,3 +440,107 @@ test("A11-536: the policy mints only for main's copy of this file, on `workflow_
   assert.ok(eventPattern.test("workflow_run"), "the control: the event the job runs on is admitted");
   for (const refused of ["pull_request_target", "pull_request", "workflow_dispatch"]) assert.doesNotMatch(refused, eventPattern);
 });
+
+// --- A11-789: a `github-actions-minor-and-patch` group is read from the workflow files' `uses:` pins ---------------------------------
+
+const ACTIONS_TITLE = "deps: Bump github/codeql-action/upload-sarif from 4.39.5 to 4.39.6 in the github-actions-minor-and-patch group";
+const ACTIONS_GROUP_TITLE = "deps: bump the github-actions-minor-and-patch group across 1 directory with 2 updates";
+const SHA_OLD = "915412ff23e8b7659517e607487dbeae018f2934";
+const SHA_NEW = "819595899d1cfe1cc8699600736abce75d59edb3";
+const SHA_OTHER = "0123456789abcdef0123456789abcdef01234567";
+const CODEQL = "github/codeql-action/upload-sarif";
+const pin = (action: string, sha: string, version: string, lead = "      - ") => `${lead}uses: ${action}@${sha} # v${version}`;
+const CODEQL_OLD = pin(CODEQL, SHA_OLD, "4.39.5");
+const CODEQL_NEW = pin(CODEQL, SHA_NEW, "4.39.6");
+const workflowFile = (filename: string, ...moves: [string, string][]): ChangedFile => ({ filename, patch: patchOf(...moves) });
+const SCORECARD: ChangedFile = workflowFile(".github/workflows/scorecard.yml", [CODEQL_OLD, CODEQL_NEW]);
+const ACTIONS_ACCEPTANCE = /^pnpm exec rstest run --config=scripts\/rstest\/rstest\.config\.ts --include packages\/guards\/src\/no-pull-request-target\.test\.ts$/m;
+
+test("A11-789: #5795's real title and patch give exactly the body the pull request was meant to carry", () => {
+  const run = runWriter({ title: ACTIONS_TITLE, files: [SCORECARD] });
+  assert.equal(run.code, 0, run.out);
+  assert.equal(run.body, [
+    "Dependency update by dependabot[bot] (ADR 0041): bump the github-actions-minor-and-patch group: github/codeql-action/upload-sarif 4.39.5 -> 4.39.6.",
+    "",
+    "Acceptance:",
+    "pnpm exec rstest run --config=scripts/rstest/rstest.config.ts --include packages/guards/src/no-pull-request-target.test.ts",
+    "",
+    "Closes: none -- dependency update by dependabot[bot] (ADR 0041)",
+    "",
+  ].join("\n"));
+  assert.equal(run.token, "token=edit-token\n");
+});
+
+const CHECKOUT_OLD = pin("actions/checkout", SHA_OTHER, "6.0.1");
+const CHECKOUT_NEW = pin("actions/checkout", SHA_NEW, "6.0.2");
+const REPEATED: ChangedFile[] = [
+  workflowFile(".github/workflows/ci.yml", [CHECKOUT_OLD, CHECKOUT_NEW], [CHECKOUT_OLD, CHECKOUT_NEW], [pin("octo-sts/action", SHA_OLD, "1.1.1", "        - "), pin("octo-sts/action", SHA_NEW, "1.1.2", "        - ")]),
+  workflowFile(".github/workflows/release.yml", [CHECKOUT_OLD, CHECKOUT_NEW]),
+];
+
+test("A11-789: a plural group title over two workflow files names each update once, an action repeated in a file included", () => {
+  const run = runWriter({ title: ACTIONS_GROUP_TITLE, files: REPEATED });
+  assert.match(run.body ?? run.out, /: actions\/checkout 6\.0\.1 -> 6\.0\.2, octo-sts\/action 1\.1\.1 -> 1\.1\.2\.$/m);
+  assert.equal(run.body?.match(/actions\/checkout 6\.0\.1/g)?.length, 1);
+  assert.match(run.body ?? "", ACTIONS_ACCEPTANCE);
+  assert.equal(run.body?.match(/^Acceptance:$/gm)?.length, 1);
+});
+
+test("A11-789: a pin without the `- ` and with several spaces before the `#` is read too", () => {
+  const spaced = `        uses: octo-sts/action@${SHA_OLD}   # v1.1.1`;
+  const moved = `        uses: octo-sts/action@${SHA_NEW}   # v1.1.2`;
+  const run = runWriter({ title: ACTIONS_TITLE, files: [workflowFile(".github/workflows/a.yaml", [spaced, moved])] });
+  assert.match(run.body ?? run.out, /: octo-sts\/action 1\.1\.1 -> 1\.1\.2\.$/m);
+});
+
+test("A11-789: pip groups and single npm bumps still get one-package-manager.test.ts", () => {
+  const pip = runWriter({ title: GROUP_TITLE, files: GROUP_FILES });
+  assert.match(pip.body ?? pip.out, /--include packages\/guards\/src\/one-package-manager\.test\.ts$/m);
+  const npm = runWriter({ title: "deps: bump yaml from 2.9.0 to 2.9.1", files: [{ filename: "package.json" }] });
+  assert.match(npm.body ?? npm.out, /--include packages\/guards\/src\/one-package-manager\.test\.ts$/m);
+});
+
+test("A11-789: each refusal is one change away from the accepted #5795 case", () => {
+  const moved = (from: string, to: string): ChangedFile[] => [workflowFile(".github/workflows/scorecard.yml", [from, to])];
+  const refusals: [string, ChangedFile[], RegExp][] = [
+    ["a major", moved(CODEQL_OLD, pin(CODEQL, SHA_NEW, "5.0.0")), /the group holds a major \(github\/codeql-action\/upload-sarif goes from 4\.39\.5 to 5\.0\.0, a major bump\)/],
+    ["a 0.x minor", moved(pin(CODEQL, SHA_OLD, "0.8.0"), pin(CODEQL, SHA_NEW, "0.9.0")), /the group holds a major \(.* goes from 0\.8\.0 to 0\.9\.0/],
+    ["a downgrade", moved(CODEQL_NEW, CODEQL_OLD), /goes from 4\.39\.6 to 4\.39\.5, a downgrade/],
+    ["a tag pin", moved(CODEQL_OLD, "      - uses: github/codeql-action/upload-sarif@v7"), /not a pinned 'uses:/],
+    ["a sha with no version comment", moved(CODEQL_OLD, `      - uses: ${CODEQL}@${SHA_NEW}`), /not a pinned 'uses:/],
+    ["a moved sha with an unmoved version", moved(CODEQL_OLD, pin(CODEQL, SHA_NEW, "4.39.5")), /stays at 4\.39\.5/],
+    ["a moved version with an unmoved sha", moved(CODEQL_OLD, pin(CODEQL, SHA_OLD, "4.39.6")), /keeps its sha while its version moves/],
+    ["a changed line that is not uses:", moved("      - run: echo old", "      - run: echo new"), /not a pinned 'uses:/],
+    ["a missing patch", [{ filename: ".github/workflows/scorecard.yml", patch: null }], /scorecard\.yml has no diff to read/],
+    ["an added action", [{ filename: ".github/workflows/scorecard.yml", patch: `@@ -1 +1,2 @@\n a\n+${CODEQL_NEW}` }], /no pinned version moves in the diff/],
+    ["a removed action", [{ filename: ".github/workflows/scorecard.yml", patch: `@@ -1,2 +1 @@\n a\n-${CODEQL_OLD}` }], /was added or removed, which is not a version bump/],
+  ];
+  assert.ok(runWriter({ title: ACTIONS_TITLE, files: [SCORECARD] }).body, "the control: the accepted case writes a body");
+  for (const [what, files, reason] of refusals) {
+    const run = runWriter({ title: ACTIONS_TITLE, files });
+    assert.equal(run.body, null, what);
+    writesNothing(run, reason);
+  }
+});
+
+test("A11-789: one action pinned to two different new shas in a file, or with unequal line counts, writes nothing", () => {
+  const twoShas = workflowFile(".github/workflows/ci.yml", [CHECKOUT_OLD, CHECKOUT_NEW], [CHECKOUT_OLD, pin("actions/checkout", SHA_OLD, "6.0.2")]);
+  writesNothing(runWriter({ title: ACTIONS_TITLE, files: [twoShas] }), /actions\/checkout is not pinned to one version in \.github\/workflows\/ci\.yml/);
+  const unequal = { filename: ".github/workflows/ci.yml", patch: `@@ -1,2 +1,3 @@\n-${CHECKOUT_OLD}\n-${CHECKOUT_OLD}\n+${CHECKOUT_NEW}` };
+  writesNothing(runWriter({ title: ACTIONS_TITLE, files: [unequal] }), /actions\/checkout has a different number of lines before and after/);
+  const control = workflowFile(".github/workflows/ci.yml", [CHECKOUT_OLD, CHECKOUT_NEW], [CHECKOUT_OLD, CHECKOUT_NEW]);
+  assert.match(runWriter({ title: ACTIONS_TITLE, files: [control] }).body ?? "", /actions\/checkout 6\.0\.1 -> 6\.0\.2\./);
+});
+
+test("A11-789: a workflow file mixed with a requirements file, action.yml, another file or an owned path writes nothing", () => {
+  const refused = /something other than the pip requirement files, whose updates can be read one by one from the diff, or the workflow files/;
+  writesNothing(runWriter({ title: ACTIONS_TITLE, files: [SCORECARD, CI_FILE] }), refused);
+  writesNothing(runWriter({ title: ACTIONS_TITLE, files: [SCORECARD, { filename: "action.yml", patch: "@@ -1 +1 @@\n-a\n+b" }] }), refused);
+  writesNothing(runWriter({ title: ACTIONS_TITLE, files: [SCORECARD, { filename: ".github/workflows/sub/x.yml", patch: "@@ -1 +1 @@\n-a\n+b" }] }), refused);
+  writesNothing(runWriter({ title: ACTIONS_TITLE, files: [{ filename: "action.yml", patch: patchOf([CODEQL_OLD, CODEQL_NEW]) }] }), refused);
+  writesNothing(runWriter({ title: ACTIONS_TITLE, files: [SCORECARD], owned: [".github/workflows/"] }), /touches an owned path \(\.github\/workflows\/\)/);
+});
+
+test("A11-789: a single-package title is not declared over a workflow file", () => {
+  writesNothing(runWriter({ title: "deps: bump yaml from 2.9.0 to 2.9.1", files: [SCORECARD] }), /touches something other than the manifests and the lockfile/);
+});

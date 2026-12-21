@@ -49,8 +49,11 @@ name: dependency-pr-body
 # A11-517) is read the same way: its package and versions are not trusted either. Each update is read from the diff of the
 # pip requirement files (`requirements-ci.txt`, `packages/<name>/requirements.txt`; the files API's `patch`, so still nothing
 # checked out) and every one must be a minor or patch move of a plain `name==x.y.z` pin (a `0.0.x` move counts as breaking here, as
-# it does in `scripts/dependency-changeset.ts`). A group is declared only over those files; one that changes a `package.json` or the
-# lockfile waits, because those diffs do not say which section a range sits in. A plain single-package title (no group) is declared only over
+# it does in `scripts/dependency-changeset.ts`). A group is declared only over those files, or (A11-789, Dependabot's
+# `github-actions-minor-and-patch` group) only over `.github/workflows/*.yml` files, each changed line a
+# `uses: <action>@<40-hex sha> # v<x.y.z>` pin read by the same version rules, its `Acceptance:` being `no-pull-request-target.test.ts`;
+# a mix of the two kinds, or a group that changes a `package.json` or the
+# lockfile, waits, because those diffs do not say which section a range sits in. A plain single-package title (no group) is declared only over
 # `package.json` and the lockfile, as before: nothing reads its requirements diff. The fragment names the updates the DIFF holds. Dependabot's
 # original body (release notes quoting `Closes #123` lines of OTHER projects) is deliberately dropped: kept, it could
 # close a row here or duplicate the `Acceptance:` section.
@@ -154,18 +157,40 @@ jobs:
           group_title_pattern='^deps: [Bb]ump the ([A-Za-z0-9._-]+) group( in /[A-Za-z0-9._/-]*| across [0-9]+ director(y|ies))? with [0-9]+ updates?$'
           group_single_title_pattern='^deps: [Bb]ump ([@A-Za-z0-9._/-]+) from ([0-9][0-9A-Za-z.+-]*) to ([0-9][0-9A-Za-z.+-]*)( in /[A-Za-z0-9._/-]*)? in the ([A-Za-z0-9._-]+) group( across [0-9]+ director(y|ies))?$'
           requirements_files='^(requirements-ci\.txt|packages/[^/]+/requirements\.txt)$'
-          requirements_what="the pip requirement files, whose updates can be read one by one from the diff"
+          requirements_what="the pip requirement files, whose updates can be read one by one from the diff, or the workflow files"
+          workflow_files='^\.github/workflows/[^/]+\.ya?ml$'
+          actions_line='^(- )?uses: ([A-Za-z0-9._-]+/[A-Za-z0-9._-]+(/[A-Za-z0-9._/-]+)?)@([0-9a-f]{40}) +# v([0-9]+\.[0-9]+\.[0-9]+)$'
+          reader=pip
+          acceptance_test=one-package-manager.test.ts
           manifest_files='^(package\.json|packages/[^/]+/package\.json|pnpm-lock\.yaml)$'
           pin_line='^([A-Za-z0-9][A-Za-z0-9._-]*)==([0-9]+)\.([0-9]+)\.([0-9]+)$'
+          # The changed lines of every file, as `file<TAB>sign<TAB>content`; a file with no `patch` is a `NOPATCH` line.
+          diff_lines() {
+            jq -r '.[] | .filename as $f | if .patch == null then "\($f)\tNOPATCH\t" else (.patch | split("\n")[] | select(test("^[-+]")) | "\($f)\t\(.[0:1])\t\(.[1:])") end' <<< "$pr_files"
+          }
+          # One update's move from x.y.z to x.y.z: prints why and returns 2 for a major (a `0.x` minor and a `0.0.x` move count),
+          # 1 for an unmoved version or a downgrade, and prints nothing and returns 0 for a minor or patch bump.
+          check_move() {
+            local name="$1" was_version="$2" now_version="$3"
+            local -a o n
+            IFS=. read -r -a o <<< "$was_version"; IFS=. read -r -a n <<< "$now_version"
+            if [ "${o[0]}" != "${n[0]}" ] || { [ "${o[0]}" = 0 ] && [ "${o[1]}" != "${n[1]}" ]; } || { [ "${o[0]}.${o[1]}" = 0.0 ] && [ "${o[2]}" != "${n[2]}" ]; }; then
+              echo "$name goes from $was_version to $now_version, a major bump"; return 2
+            fi
+            [ "$was_version" != "$now_version" ] || { echo "$name stays at $now_version"; return 1; }
+            if [ "$(printf '%s\n%s\n' "$was_version" "$now_version" | sort -V | head -n1)" != "$was_version" ]; then
+              echo "$name goes from $was_version to $now_version, a downgrade"; return 1
+            fi
+          }
           # A group's title names no package and no version, so each update is read from the diff of the requirements files
           # (the files API's `patch`, never a checkout). On success it prints one `name old -> new` line per update. It prints
           # the reason instead, and returns 2 for a major bump or 1 for anything else it cannot prove is a minor or patch bump of
           # a pin it can compare: a line that is not a pin, a pin added or removed, a downgrade, a file with no diff to read.
           group_updates() {
-            local lines file sign content name version key was_version now_version removed=0
+            local lines file sign content name version key was_version now_version removed=0 status message
             local -A was now
-            local -a keys out o n
-            lines="$(jq -r '.[] | .filename as $f | if .patch == null then "\($f)\tNOPATCH\t" else (.patch | split("\n")[] | select(test("^[-+]")) | "\($f)\t\(.[0:1])\t\(.[1:])") end' <<< "$pr_files")"
+            local -a keys out
+            lines="$(diff_lines)"
             while IFS=$'\t' read -r file sign content; do
               [ -n "$file" ] || continue
               if [ "$sign" = NOPATCH ]; then echo "$file has no diff to read"; return 1; fi
@@ -187,16 +212,42 @@ jobs:
             for key in "${keys[@]}"; do
               was_version="${was[$key]:-}"; now_version="${now[$key]:-}"
               [[ -n "$was_version" && -n "$now_version" ]] || { echo "${key#* } was added or removed, which is not a version bump"; return 1; }
-              IFS=. read -r -a o <<< "$was_version"; IFS=. read -r -a n <<< "$now_version"
-              if [ "${o[0]}" != "${n[0]}" ] || { [ "${o[0]}" = 0 ] && [ "${o[1]}" != "${n[1]}" ]; } || { [ "${o[0]}.${o[1]}" = 0.0 ] && [ "${o[2]}" != "${n[2]}" ]; }; then
-                echo "${key#* } goes from $was_version to $now_version, a major bump"; return 2
-              fi
-              [ "$was_version" != "$now_version" ] || { echo "${key#* } stays at $now_version"; return 1; }
-              if [ "$(printf '%s\n%s\n' "$was_version" "$now_version" | sort -V | head -n1)" != "$was_version" ]; then
-                echo "${key#* } goes from $was_version to $now_version, a downgrade"; return 1
-              fi
+              status=0; message="$(check_move "${key#* }" "$was_version" "$now_version")" || status=$?
+              [ "$status" = 0 ] || { echo "$message"; return "$status"; }
               out+=("${key#* } $was_version -> $now_version")
             done
+            printf '%s\n' "${out[@]}" | sort -u
+          }
+          # The same for a group over the workflow files: each update is a `uses: <action>@<40-hex sha> # v<x.y.z>` line. One action may
+          # appear many times in a file (`actions/checkout` does), so for each action in each file every old line must agree on one
+          # sha and version, so must every new line, there must be as many new lines as old, and the sha must move with the version.
+          actions_updates() {
+            local lines file sign content key was_all now_all was_pin now_pin status message
+            local -A was now
+            local -a out
+            local keys=""
+            lines="$(diff_lines)"
+            while IFS=$'\t' read -r file sign content; do
+              [ -n "$file" ] || continue
+              if [ "$sign" = NOPATCH ]; then echo "$file has no diff to read"; return 1; fi
+              content="$(sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' <<< "$content")"
+              if [[ ! "$content" =~ $actions_line ]]; then echo "$file changes a line that is not a pinned 'uses: <action>@<sha> # v<x.y.z>'"; return 1; fi
+              key="$file ${BASH_REMATCH[2]}"; keys+="$key"$'\n'
+              if [ "$sign" = - ]; then was[$key]+="${BASH_REMATCH[4]} ${BASH_REMATCH[5]}"$'\n'; else now[$key]+="${BASH_REMATCH[4]} ${BASH_REMATCH[5]}"$'\n'; fi
+            done <<< "$lines"
+            [ -n "${was[*]:-}" ] || { echo "no pinned version moves in the diff"; return 1; }
+            while IFS= read -r key; do
+              [ -n "$key" ] || continue
+              was_all="$(printf '%s' "${was[$key]:-}")"; now_all="$(printf '%s' "${now[$key]:-}")"
+              [[ -n "$was_all" && -n "$now_all" ]] || { echo "${key#* } was added or removed, which is not a version bump"; return 1; }
+              [ "$(wc -l <<< "$was_all")" = "$(wc -l <<< "$now_all")" ] || { echo "${key#* } has a different number of lines before and after in ${key% *}"; return 1; }
+              [ "$(sort -u <<< "$was_all" | wc -l)" = 1 ] && [ "$(sort -u <<< "$now_all" | wc -l)" = 1 ] || { echo "${key#* } is not pinned to one version in ${key% *}"; return 1; }
+              was_pin="$(head -n1 <<< "$was_all")"; now_pin="$(head -n1 <<< "$now_all")"
+              status=0; message="$(check_move "${key#* }" "${was_pin#* }" "${now_pin#* }")" || status=$?
+              [ "$status" = 0 ] || { echo "$message"; return "$status"; }
+              [ "${was_pin% *}" != "${now_pin% *}" ] || { echo "${key#* } keeps its sha while its version moves"; return 1; }
+              out+=("${key#* } ${was_pin#* } -> ${now_pin#* }")
+            done < <(printf '%s' "$keys" | sort -u)
             printf '%s\n' "${out[@]}" | sort -u
           }
           if [[ "$PR_TITLE" =~ $title_pattern ]]; then
@@ -209,11 +260,11 @@ jobs:
             subject="$name"; summary="bump $name from $old to $new"
             allowed_files="$manifest_files"; allowed_what="the manifests and the lockfile"
           elif [[ "$PR_TITLE" =~ $group_title_pattern ]]; then
-            subject="the ${BASH_REMATCH[1]} group"
+            subject="the ${BASH_REMATCH[1]} group"; group=1
             allowed_files="$requirements_files"; allowed_what="$requirements_what"
           elif [[ "$PR_TITLE" =~ $group_single_title_pattern ]]; then
             # one update inside a group: its package and versions are not trusted, so its updates are read from the diff as a group's are
-            subject="the ${BASH_REMATCH[5]} group"
+            subject="the ${BASH_REMATCH[5]} group"; group=1
             allowed_files="$requirements_files"; allowed_what="$requirements_what"
           else
             echo "::notice::not auto-declared: the title is not 'deps: [Bb]ump <package> from <x.y.z> to <x.y.z>' or 'deps: [Bb]ump the <group> group ... with <n> updates' or 'deps: [Bb]ump <package> from <x.y.z> to <x.y.z> ... in the <group> group ...', so it waits like any other pull request"
@@ -221,6 +272,10 @@ jobs:
           fi
           pr_files="$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files")"
           files="$(jq -r '.[].filename' <<< "$pr_files")"
+          # A group's files choose its reader: all pip requirement files, or all workflow files; a mix of the two is read by neither.
+          if [ -n "${group:-}" ] && [ -n "$files" ] && ! grep -qvE "$workflow_files" <<< "$files"; then
+            allowed_files="$workflow_files"; reader=actions; acceptance_test=no-pull-request-target.test.ts
+          fi
           if [ -z "$files" ] || grep -qvE "$allowed_files" <<< "$files"; then
             echo "::notice::not auto-declared: $subject touches something other than $allowed_what, so it waits like any other pull request"
             exit 0
@@ -239,7 +294,8 @@ jobs:
             done <<< "$owned"
           done <<< "$files"
           if [ -z "${summary:-}" ]; then
-            status=0; updates="$(group_updates)" || status=$?
+            status=0
+            if [ "$reader" = actions ]; then updates="$(actions_updates)" || status=$?; else updates="$(group_updates)" || status=$?; fi
             if [ "$status" = 2 ]; then
               echo "::notice::not auto-declared: the group holds a major ($updates), so it waits for a human like any other pull request"
               exit 0
@@ -254,7 +310,7 @@ jobs:
           Dependency update by dependabot[bot] (ADR 0041): $summary.
 
           Acceptance:
-          pnpm exec rstest run --config=scripts/rstest/rstest.config.ts --include packages/guards/src/one-package-manager.test.ts
+          pnpm exec rstest run --config=scripts/rstest/rstest.config.ts --include packages/guards/src/$acceptance_test
 
           Closes: none -- dependency update by dependabot[bot] (ADR 0041)
           EOF
