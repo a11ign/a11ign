@@ -382,8 +382,8 @@ export interface CaptureResult {
     /**
      * `focusOrder` (A11-589) and, from capture protocol 40 (A11-808), `postSubmitFields`: each disclosure not shown
      * closed again when that reading started, so it may be of a page the presses changed. `[]` means every one was
-     * closed, or nothing had been pressed. Absent means not recorded: no sweep ran before the walk (up to protocol
-     * 39), or the worker release is before 0.14.0.
+     * closed, or nothing had been pressed. Absent means not recorded: no sweep ran before the walk,
+     * or the worker release is before 0.14.0.
      */
     leftOpen?: string[];
     activated?: number;
