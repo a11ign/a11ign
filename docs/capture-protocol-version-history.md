@@ -503,3 +503,15 @@ boxes (A11-696).
 (`page-js-dialog`, `focus-walk-deadline`, `structure-sweeps-skipped`, `ended-on-error-page`, `page-typed-into`), each with an
 entry in `FAULT_REMEDIATION`. The core has no protocol gate of its own, so nothing else here changes; the fleet's pin
 moves separately, in `a11ign/control` (A11-771).
+
+## 37 → 38 (2026-12-21): a11ign's Action takes worker 0.23.11 (A11-793)
+
+`screenreader-worker` 0.23.11 moves the capture protocol from 37 to 38. It adds no fault code, and its runtime
+dependencies are 0.23.8's (`@guidepup/guidepup` 0.31.0), so NVDA does not move:
+
+- **0.23.9** records `startMoved` on the focus reset.
+- **0.23.10** stops the configured walks typing into a focused field.
+- **0.23.11** (A11-782, sw#166): on a frozen page, the reload before the Tab walk prepares the page as the first load did, so the deadline sweeps reach the rest of an infinite feed.
+
+**The cost is a recapture.** Captures cached at 37 or below are not reused. The fleet's pin moves separately, in
+`a11ign/control`, once the self-agreement gate holds on the trial boxes (A11-793).
