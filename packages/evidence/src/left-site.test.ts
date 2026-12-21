@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import type { CaptureResult } from "./index.js";
 import { announcesANewWindow, leftSite, leftSiteReason, withinTheSite, type SiteBoundCapture } from "./left-site.js";
 
 // Quoted from run 34767932873's `a11ign-result.json` (#915's rehearsal 2).
@@ -182,4 +183,64 @@ test("#1377: the cut still names nothing twice, and still leaves what ran before
   assert.deepEqual(within.structure?.headings, ["W 3C Web Accessibility Initiative Home, heading, level 1"],
     "the headings sweep ran before the excursion and is kept");
   assert.equal(notExamined.includes("headings"), false);
+});
+
+/** A capture that pressed last (protocol 40): a recorded excursion from the `press` step, after every reading. */
+function pressExcursion(order: string): SiteBoundCapture {
+  const shape = rehearsalShape({ diagnostics: [{ event: "probeOrder", order }] });
+  shape.interaction!.stateChanges = [{ control: "Menu, button" }];
+  shape.interaction!.formChanges = [
+    { control: EMBED, kind: "taskButton", after: "Opening new window" },
+    { control: "Subscribe, button", kind: "submit", after: "Want to subscribe to this channel?" },
+  ];
+  shape.interaction!.leftSite = { control: EMBED, kind: "taskButton", phase: "press", from: shape.url,
+    to: "https://www.youtube.com/", evidence: "Opening new window" };
+  return shape;
+}
+
+for (const order of ["sweep,focus,press", "focus,sweep,press"]) {
+  test(`A11-808: under ${order}, a press excursion keeps every reading and drops what came after`, () => {
+    const capture = pressExcursion(order);
+    const left = leftSite(capture)!;
+    assert.equal(left.phase, "press");
+    const { capture: within, notExamined } = withinTheSite(capture, left);
+
+    assert.deepEqual(within.structure, capture.structure, "every list was read before the first press");
+    assert.deepEqual(within.interaction!.focusOrder, capture.interaction!.focusOrder);
+    assert.deepEqual(within.interaction!.controls, capture.interaction!.controls);
+    assert.deepEqual(within.interaction!.stateChanges, capture.interaction!.stateChanges);
+    assert.deepEqual(within.interaction!.formChanges, [capture.interaction!.formChanges![0]]);
+    assert.deepEqual(notExamined, ["navigatedOnSubmit", "postSubmitNames", "postSubmitFields", "routeChange"]);
+    for (const gone of notExamined) assert.equal(gone in within.interaction!, false, `${gone} came after`);
+  });
+}
+
+test("A11-808: a route-change excursion in a press-last capture keeps the presses", () => {
+  const capture = pressExcursion("sweep,focus,press");
+  capture.interaction!.leftSite = { control: "You Tube Home, link", kind: "route", phase: "routeChange" };
+  const { capture: within, notExamined } = withinTheSite(capture, leftSite(capture)!);
+  assert.deepEqual(notExamined, ["routeChange"]);
+  assert.deepEqual(within.interaction!.postSubmitFields, capture.interaction!.postSubmitFields);
+});
+
+test("A11-808: a mark naming no press step cuts a sweep excursion as it always did", () => {
+  const marked = rehearsalShape({ diagnostics: [{ event: "probeOrder", order: "sweep,focus" }] });
+  const unmarked = rehearsalShape();
+  assert.deepEqual(withinTheSite(marked, leftSite(marked)!).notExamined,
+    withinTheSite(unmarked, leftSite(unmarked)!).notExamined);
+  assert.ok(withinTheSite(marked, leftSite(marked)!).notExamined.includes("postSubmitFields"));
+});
+
+test("A11-808: the exported capture type carries a `press` excursion, and the reader takes it as it is", () => {
+  // The typecheck is half of this test: a `CaptureResult` whose union lacks `press` does not compile.
+  const capture: CaptureResult = {
+    screenReader: "NVDA",
+    url: "https://www.w3.org/WAI",
+    transcript: [],
+    interaction: {
+      controls: [], formChanges: [], stateChanges: [], postSubmitFields: [],
+      leftSite: { control: "Search, button", kind: "submit", phase: "press", from: "https://www.w3.org/WAI", to: null, evidence: "" },
+    },
+  };
+  assert.equal(leftSite(capture)?.phase, "press");
 });

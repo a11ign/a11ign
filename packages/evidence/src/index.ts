@@ -290,7 +290,8 @@ export interface CaptureInteraction {
   leftSite?: {
     control: string;
     kind: string | null;
-    phase: "sweep" | "focus" | "configuredForm" | "routeChange";
+    /** `press` from capture protocol 40 (A11-808): a press made after every reading. `ProbePhase` is this union. */
+    phase: "sweep" | "focus" | "press" | "configuredForm" | "routeChange";
     from: string;
     to: string | null;
     evidence: string;
@@ -380,9 +381,10 @@ export interface CaptureResult {
     complete?: boolean;
     why?: string;
     /**
-     * `focusOrder` only (A11-589): each disclosure not shown closed again when the Tab walk started, so the walk
-     * may be of a page the sweep changed. `[]` means every one was closed. Absent means not recorded: no sweep ran
-     * before the walk, or the worker release is before 0.14.0.
+     * `focusOrder` (A11-589) and, from capture protocol 40 (A11-808), `postSubmitFields`: each disclosure not shown
+     * closed again when that reading started, so it may be of a page the presses changed. `[]` means every one was
+     * closed, or nothing had been pressed. Absent means not recorded: no sweep ran before the walk,
+     * or the worker release is before 0.14.0.
      */
     leftOpen?: string[];
     activated?: number;
