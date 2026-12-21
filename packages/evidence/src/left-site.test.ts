@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
+import type { CaptureResult } from "./index.js";
 import { announcesANewWindow, leftSite, leftSiteReason, withinTheSite, type SiteBoundCapture } from "./left-site.js";
 
 // Quoted from run 34767932873's `a11ign-result.json` (#915's rehearsal 2).
@@ -228,4 +229,18 @@ test("A11-808: a mark naming no press step cuts a sweep excursion as it always d
   assert.deepEqual(withinTheSite(marked, leftSite(marked)!).notExamined,
     withinTheSite(unmarked, leftSite(unmarked)!).notExamined);
   assert.ok(withinTheSite(marked, leftSite(marked)!).notExamined.includes("postSubmitFields"));
+});
+
+test("A11-808: the exported capture type carries a `press` excursion, and the reader takes it as it is", () => {
+  // The typecheck is half of this test: a `CaptureResult` whose union lacks `press` does not compile.
+  const capture: CaptureResult = {
+    screenReader: "NVDA",
+    url: "https://www.w3.org/WAI",
+    transcript: [],
+    interaction: {
+      controls: [], formChanges: [], stateChanges: [], postSubmitFields: [],
+      leftSite: { control: "Search, button", kind: "submit", phase: "press", from: "https://www.w3.org/WAI", to: null, evidence: "" },
+    },
+  };
+  assert.equal(leftSite(capture)?.phase, "press");
 });

@@ -290,7 +290,8 @@ export interface CaptureInteraction {
   leftSite?: {
     control: string;
     kind: string | null;
-    phase: "sweep" | "focus" | "configuredForm" | "routeChange";
+    /** `press` from capture protocol 40 (A11-808): a press made after every reading. `ProbePhase` is this union. */
+    phase: "sweep" | "focus" | "press" | "configuredForm" | "routeChange";
     from: string;
     to: string | null;
     evidence: string;

@@ -23,9 +23,10 @@
 import type { CaptureInteraction, CaptureStructure } from "./index.js";
 
 /** The steps a capture runs, and the evidence each one writes, in the worker's own order. */
-export type ProbePhase = "sweep" | "focus" | "press" | "configuredForm" | "routeChange";
+export type ProbePhase = NonNullable<CaptureInteraction["leftSite"]>["phase"];
 
-const PHASES: readonly ProbePhase[] = ["sweep", "focus", "press", "configuredForm", "routeChange"];
+/** Keyed by the union, so a phase the wire type gains and this reader is not told of fails the typecheck. */
+const PHASES: Record<ProbePhase, true> = { sweep: true, focus: true, press: true, configuredForm: true, routeChange: true };
 
 /** Where the examination ended, and how this module knows. */
 export interface LeftSite {
@@ -160,7 +161,7 @@ export function leftSite(capture: SiteBoundCapture): LeftSite | null {
 
 function recordedLeftSite(capture: SiteBoundCapture): LeftSite | null {
   const recorded = capture.interaction?.leftSite;
-  if (!recorded || typeof recorded.control !== "string" || !PHASES.includes(recorded.phase as ProbePhase)) {
+  if (!recorded || typeof recorded.control !== "string" || !Object.hasOwn(PHASES, String(recorded.phase))) {
     return null;
   }
   return {
