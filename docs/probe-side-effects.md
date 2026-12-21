@@ -35,6 +35,12 @@ caret IS reset between phases. This is the one fact the whole table below is org
 
 ## The table
 
+**Up to capture protocol 39.** From protocol 40 (A11-808) rows 1a and 2 do not run inside the sweep: the
+form-field sweep presses nothing, and a `press` step runs after both passes (rows 1 to 8, in either `probeOrder`)
+and after the Elements List comparison (rows 12 and 12a). It reloads the page first if a probe may have changed it,
+walks the form fields again, makes row 1a's activations, then row 2's re-read. So under protocol 40 no sweep or
+Tab walk can observe a press, and an activation that leaves the site is recorded as `leftSite.phase: "press"`.
+
 Read top-to-bottom as the order `navigateByStructure` actually runs things. "Resets?" says whether the
 probe re-establishes a KNOWN precondition before acting, or inherits whatever the previous phase left.
 

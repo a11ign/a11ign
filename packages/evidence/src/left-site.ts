@@ -23,9 +23,9 @@
 import type { CaptureInteraction, CaptureStructure } from "./index.js";
 
 /** The steps a capture runs, and the evidence each one writes, in the worker's own order. */
-export type ProbePhase = "sweep" | "focus" | "configuredForm" | "routeChange";
+export type ProbePhase = "sweep" | "focus" | "press" | "configuredForm" | "routeChange";
 
-const PHASES: readonly ProbePhase[] = ["sweep", "focus", "configuredForm", "routeChange"];
+const PHASES: readonly ProbePhase[] = ["sweep", "focus", "press", "configuredForm", "routeChange"];
 
 /** Where the examination ended, and how this module knows. */
 export interface LeftSite {
@@ -83,6 +83,9 @@ type Fields = Record<string, unknown>;
  * `sweepEveryStructuralType` (headings, landmarks, then form fields, which ACTIVATE controls as the sweep
  * walks them), `EXTRA_SWEEPS` (graphics, links, lists, frames), the table probe and the post-submit re-read,
  * then `probePasses`' focus pass, the configured form and `probeRouteChange`.
+ *
+ * From capture protocol 40 (A11-808) nothing is pressed until every sweep and the focus pass have read the page:
+ * the presses and the post-submit re-read are a `press` step of their own, and the `probeOrder` mark names it.
  */
 interface Step {
   phase: ProbePhase;
@@ -104,6 +107,12 @@ const FOCUS_STEP: Step = {
   structure: [],
   interaction: ["focusContext", "focusReveal", "focusOrder", "focusEvents", "dialogEscape", "arrowNavigation",
     "typedFeedback"],
+};
+/** What the `press` step writes. In a capture without one, the form-field and extra sweeps wrote these. */
+const PRESS_STEP: Step = {
+  phase: "press",
+  structure: [],
+  interaction: ["formChanges", "stateChanges", "navigatedOnSubmit", "postSubmitNames", "postSubmitFields"],
 };
 const LATER_STEPS: readonly Step[] = [
   { phase: "configuredForm", structure: [], interaction: [] },
@@ -193,12 +202,22 @@ function spokenAddress(announcements: readonly string[]): string | null {
   return null;
 }
 
-/** The worker's step order for this capture: sweep first unless its `probeOrder` mark says focus first. */
+/**
+ * The worker's step order for this capture, from its `probeOrder` mark: sweep first unless the mark says focus
+ * first, and a `press` step after both only when the mark names one.
+ */
 function stepsFor(capture: SiteBoundCapture): readonly Step[] {
   const mark = (capture.diagnostics ?? []).find(
     (m): m is { event: string; order?: string } => (m as { event?: unknown })?.event === "probeOrder");
-  const focusFirst = typeof mark?.order === "string" && mark.order.startsWith("focus");
-  return focusFirst ? [FOCUS_STEP, ...SWEEP_STEPS, ...LATER_STEPS] : [...SWEEP_STEPS, FOCUS_STEP, ...LATER_STEPS];
+  const order = typeof mark?.order === "string" ? mark.order.split(",") : [];
+  const pressesLast = order.includes("press");
+  const sweeps = pressesLast ? SWEEP_STEPS.map(withoutWhatIsPressed) : SWEEP_STEPS;
+  const passes = order[0] === "focus" ? [FOCUS_STEP, ...sweeps] : [...sweeps, FOCUS_STEP];
+  return [...passes, ...(pressesLast ? [PRESS_STEP] : []), ...LATER_STEPS];
+}
+
+function withoutWhatIsPressed(step: Step): Step {
+  return { ...step, interaction: step.interaction.filter((channel) => !PRESS_STEP.interaction.includes(channel)) };
 }
 
 /** The index of the step the activation happened IN: the form-field step for the sweep. */
@@ -212,8 +231,10 @@ function stepOfActivation(steps: readonly Step[], phase: ProbePhase): number {
  *
  * Every field written by a later step is removed, and named in `notExamined`. The form-field step is cut
  * INSIDE: fields up to and including the control that left, and activations up to and including that one
- * -- its own announcement ("Opening new window") is the page's behaviour. A route-change or focus-pass
- * excursion removes that whole step, because nothing in it is known to precede the activation.
+ * -- its own announcement ("Opening new window") is the page's behaviour. A `press` step is cut inside too,
+ * but only its activations: every list and the Tab walk were read before it, so they are whole. A
+ * route-change or focus-pass excursion removes that whole step, because nothing in it is known to precede
+ * the activation.
  *
  * Pure: the input is not modified.
  */
@@ -224,8 +245,9 @@ export function withinTheSite<T extends SiteBoundCapture>(capture: T, left: Left
   const structure: Fields = { ...(capture.structure ?? {}) };
   const interaction: Fields = { ...(capture.interaction ?? {}) };
   const notExamined: string[] = [];
-  const cutInside = left.phase === "sweep";
-  if (cutInside) notExamined.push(...cutTheFormFieldStep(structure, interaction, left));
+  const cutInside = left.phase === "sweep" || left.phase === "press";
+  if (left.phase === "sweep") notExamined.push(...cutTheFormFieldStep(structure, interaction, left));
+  if (left.phase === "press") notExamined.push(...cutThePressStep(interaction, left));
   for (const [i, step] of steps.entries()) {
     if (i < at || (i === at && cutInside)) continue;
     notExamined.push(...removeStep(step, structure, interaction));
@@ -242,16 +264,30 @@ function cutTheFormFieldStep(structure: Fields, interaction: Fields, left: LeftS
   const cut: string[] = kept.length < fields.length ? ["formFields"] : [];
   structure.formFields = kept;
   if (Array.isArray(interaction.controls)) interaction.controls = [...kept];
-  if (Array.isArray(interaction.formChanges)) {
-    const changes = interaction.formChanges as NonNullable<NonNullable<SiteBoundCapture["interaction"]>["formChanges"]>;
-    const through = changes.findIndex((c) => c.control === left.control && announcesANewWindow(c.after));
-    interaction.formChanges = changes.slice(0, through < 0 ? changes.length : through + 1);
-  }
+  cutFormChangesAfter(interaction, left);
   if (Array.isArray(interaction.stateChanges)) {
     interaction.stateChanges = (interaction.stateChanges as NonNullable<NonNullable<SiteBoundCapture["interaction"]>["stateChanges"]>)
       .filter((s) => kept.includes(s.control));
   }
   return cut;
+}
+
+function cutFormChangesAfter(interaction: Fields, left: LeftSite): void {
+  if (!Array.isArray(interaction.formChanges)) return;
+  const changes = interaction.formChanges as NonNullable<NonNullable<SiteBoundCapture["interaction"]>["formChanges"]>;
+  const through = changes.findIndex((c) => c.control === left.control && announcesANewWindow(c.after));
+  interaction.formChanges = changes.slice(0, through < 0 ? changes.length : through + 1);
+}
+
+/**
+ * The worker presses nothing after leaving, so every state change it holds came before the excursion or is it.
+ * The post-submit re-read did not: it is read after the presses.
+ */
+function cutThePressStep(interaction: Fields, left: LeftSite): string[] {
+  cutFormChangesAfter(interaction, left);
+  const afterThePresses = ["navigatedOnSubmit", "postSubmitNames", "postSubmitFields"];
+  for (const channel of afterThePresses) delete interaction[channel];
+  return afterThePresses;
 }
 
 /**

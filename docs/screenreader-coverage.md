@@ -36,6 +36,14 @@ is real.
 **Every one of the six above is gated on `probeFocus`** — they act on whatever the focus walk landed on,
 so without it they have nothing to act upon and report their own absence rather than a page fact.
 
+**From capture protocol 40 (A11-808) every sweep and the Tab walk are read before anything is pressed.** The
+form-field sweep only reads, and every press (disclosure, submit, task and toggle) runs afterwards in a `press` step
+of its own, followed by the post-submit re-read; the `probeOrder` mark names it (`sweep,focus,press`). So the
+structure lists and the Tab walk are of the page as loaded, the contents of a panel only a press opens are in neither
+(`stateChanges[].after` still says what the press exposed), and `observed.postSubmitFields.leftOpen` names every
+disclosure not shown closed when the re-read started. The paragraph below describes captures up to protocol 39, and
+what `restored` records, which is unchanged.
+
 **The Tab walk is of the page as loaded, or the record says what it was not.** The sweep presses a collapsed control to
 hear what it does, and the disclosure probe then presses it a second time when focus reports an expanded button, so
 the rest of the sweep and the walk do not read what the first press opened. `stateChanges[].restored` is `true` when
