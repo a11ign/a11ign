@@ -16,12 +16,12 @@ on:
     workflows: [ci]
     types: [requested, completed]
 
-# Each `ci` run's request and its completion are each their own group (the run id and the action) and are never cancelled, so a red `gate` is never left
-# uncommented because another run arrived. Two runs for one pull request do not race to a wrong approval: `approve` acts only while the pull request's head
-# is still the commit its `ci` run tested, and re-reads the commits after approving.
+# LOCAL OVERRIDE of the generated block (A11-795, the Owner's decision on #5799): one group per Dependabot branch, and a newer `ci` run cancels the one before it, so superseded
+# runs do not pile up. `approve` acts only while the pull request's head is still the commit its `ci` run tested and re-reads the commits after approving, so a cancelled run
+# cannot leave a wrong approval. `dependabot-config.test.ts` reads this block back, and `--write` restores the generator's own (a group per run id, never cancelled).
 concurrency:
-  group: dependabot-auto-${{ github.event.workflow_run.id }}-${{ github.event.action }}
-  cancel-in-progress: false
+  group: dependabot-auto-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
 
 permissions: {}
 
