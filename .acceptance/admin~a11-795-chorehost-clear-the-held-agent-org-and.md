@@ -1,12 +1,12 @@
-`dependabot-auto.yml` has listened for `pull_request_target` on a public repository, which GitHub refuses to start since 2026-12-04, so its last 77 runs ended `startup_failure`. This takes `@a11ign/toolchain` 0.17.4 (exact, in the root, `cli`, `judge` and `scorer` manifests; the lockfile moves only that package), regenerates the workflow with `dependabot-config --write`, which now runs on `workflow_run` of `ci`, and rewrites the two Octo STS policies to the `workflow_run` subject (`...:ref:refs/heads/main`) and event. No permission, actor or `job_workflow_ref` changed. `no-pull-request-target.test.ts` drops its by-name exception for `dependabot-auto.yml`, so the guard covers every workflow.
+`a11ign/agent-org` now redirects to hey-proxie/atomaut, whose tickets live on the HEY board, so a11ign stops declaring it as a code repository: it leaves `code` in `.agent-org/project.json`, the `agent-org` clone key in `.agent-org/host.json`, `docs/code-repository-protection.json` and `docs/repository-access.json`. The `tracker` and `dora` entries stay (ADR 0041 pins the `dora` table). The DORA guard's control now reads "at least seven", since seven `code` entries remain.
 
-Put `main`'s copy of `dependabot-auto.yml` back and `no-pull-request-target.test.ts` fails, naming `dependabot-auto.yml` as an offender.
+Put the `agent-org` entry back in `project.json` `code` and `dora-declaration.test.ts` and `layer-repository-protection.test.ts` fail on the key-set checks.
 
 Acceptance:
 
 ```bash
-bash -c 'set -euo pipefail; pnpm exec dependabot-config --check'
-bash -c 'set -euo pipefail; ! grep -n "^  pull_request_target:" .github/workflows/dependabot-auto.yml'
-bash -c 'set -euo pipefail; for f in package.json packages/cli/package.json packages/judge/package.json packages/scorer/package.json; do grep -q "\"@a11ign/toolchain\": \"0.17.4\"" $f; done'
-bash -c 'set -euo pipefail; for t in dependabot-config no-pull-request-target toolchain-package boundary-report-job walk-scope-copy-matches-toolchain bootstrap-copies-match-toolchain bootstrap-copies-gate-match-toolchain bootstrap-copies-changed-match-toolchain; do node --test packages/guards/src/$t.test.ts; done'
+bash -c 'set -euo pipefail; ! grep -n "\"a11ign/agent-org\"" docs/code-repository-protection.json docs/repository-access.json'
+bash -c 'set -euo pipefail; node -e "const p=require(\"./.agent-org/project.json\"); if(p.code.some((c)=>c.key===\"agent-org\")||p.code.length!==7||p.dora.length!==7) process.exit(1)"'
+bash -c 'set -euo pipefail; node -e "const h=require(\"./.agent-org/host.json\"); if(\"agent-org\" in h.clones||\"toolchain\" in h.clones||h.tool!==\"/home/agent/repos/agent-org\") process.exit(1)"'
+bash -c 'set -euo pipefail; pnpm exec rstest run --config scripts/rstest/rstest.config.ts packages/guards/src/dora-declaration.test.ts packages/guards/src/layer-repository-protection.test.ts packages/guards/src/no-stored-github-token-readers.test.ts packages/guards/src/octo-sts-trusted-issuers.test.ts packages/guards/src/branch-protection.test.ts'
 ```
