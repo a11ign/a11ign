@@ -48,7 +48,7 @@ human or agent, *working on* the repo rather than using it.
 
 | doc | read it when |
 |---|---|
-| [nvda-worker-runbook.md](./nvda-worker-runbook.md) | a worker misbehaves — has the error-string → real-cause table, because **the messages are misleading**: `"NVDA not installed"` usually means a version mismatch |
+| [nvda-worker-runbook.md](./nvda-worker-runbook.md) | a worker misbehaves — has the error-string → real-cause table, because **the messages are misleading**: `"NVDA cannot be started"` hides the real reason |
 | [ufffc-investigation.md](./ufffc-investigation.md) | before re-investigating a stray character in announcements — includes the seven theories that were wrong |
 | [nvda-correctness-audit.md](./nvda-correctness-audit.md) | you need to know whether what we capture is what NVDA actually says |
 | [edge-rollback-on-workers-7-8-9.md](./edge-rollback-on-workers-7-8-9.md) | workers 7, 8 or 9 stop at the Edge step of `provision-role.yml` while the pinned MSI reports installed — the cause (Edge self-updated past the pin; the MSI declines, then the rename finds no `setup.exe`), with the event log that shows it (#4732) |

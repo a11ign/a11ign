@@ -212,7 +212,8 @@ That is a working install. `--json` gives you the full transcript alongside the 
 | `fetch failed` / `ECONNREFUSED` | Routes A/B: the worker is not reachable. Check `A11Y_WORKER`, and that the worker machine is up and its firewall allows 8765 |
 | `WARNING: 0 announcements captured` | The worker is running but NVDA produced no speech. **This is a worker problem, not a clean page.** Re-run with `--debug` and read `documentReady` first |
 | `Local worker VM ... did not become healthy` | Route A: the VM booted but the worker task did not start. `pnpm run worker:ctl status` |
-| `NVDA not installed` | Almost always a **version mismatch**, not a missing install |
+| `NVDA is not installed` | The NVDA that guidepup expects is missing. Run `npx @guidepup/setup install nvda` from the repo |
+| `nvda.start failed: ...` | NVDA would not start. The runbook's table (linked below) lists the causes |
 | `nvda.start failed: NVDA is not supported` | You ran the capture in **session 0** — `utmctl exec` and SSH both land there and cannot drive NVDA. Use a scheduled task with `LogonType Interactive` |
 | VM state `unknown`, worker unreachable, but the bundle is there | **UTM is not running.** `utmctl` is a client for the app, not a daemon; `worker-ctl.sh` launches it for you. `pgrep -x UTM` to confirm |
 | It worked a minute ago and now nothing responds | Something else is driving the worker. There is **one** VM and **one** NVDA here, so another shell, agent, or a `capture-check` run restarts it out from under you. `worker-ctl.sh status` before assuming breakage |
