@@ -38,7 +38,7 @@ cd a11y-witness
 pnpm install
 ```
 
-Node 20 or newer.
+Node 24 or newer.
 
 The rule-based (axe-core) layer is **optional** and not installed by this. Add it only if
 you want it and do not already run axe elsewhere — it pulls ~536 MB of Chromium:

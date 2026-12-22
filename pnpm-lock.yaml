@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@a11ign/screenreader-worker': 0.23.11
+  '@a11ign/screenreader-worker': 0.26.0
 
 importers:
 
@@ -24,14 +24,14 @@ importers:
         specifier: ^0.11.0
         version: 0.11.0(@a11ign/scorer@packages+scorer)(@anthropic-ai/sdk@1.17.0)(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)
       '@a11ign/screenreader-worker':
-        specifier: 0.23.11
-        version: 0.23.11
+        specifier: 0.26.0
+        version: 0.26.0
       '@anthropic-ai/sdk':
         specifier: ^1.17.0
         version: 1.17.0
       '@guidepup/guidepup':
-        specifier: ^0.31.0
-        version: 0.31.0
+        specifier: ^0.41.1
+        version: 0.41.1
       a11ign:
         specifier: 0.2.7
         version: link:packages/cli
@@ -46,8 +46,8 @@ importers:
         specifier: ^10.0.1
         version: 10.0.1(eslint@10.16.0)
       '@guidepup/setup':
-        specifier: 0.29.3
-        version: 0.29.3
+        specifier: 0.30.0
+        version: 0.30.0
       '@microsoft/api-extractor':
         specifier: ^7.61.1
         version: 7.61.1(@types/node@26.6.11)
@@ -187,9 +187,9 @@ packages:
     peerDependencies:
       '@a11ign/judge': ^0.5.12
 
-  '@a11ign/screenreader-worker@0.23.11':
-    resolution: {integrity: sha512-6r/CqvwWLT5jX1GW/ryTgs/Q8C3rplV2LPuKeDMavock4WyvRVkbuiBUtFWaTgC9aRrvAXfFbRNWLht47SUqSA==}
-    engines: {node: '>=20'}
+  '@a11ign/screenreader-worker@0.26.0':
+    resolution: {integrity: sha512-ynjElll6tMeaRUNIMMTceYpV52eVMc5JCEnIZmvmi6ddepALueswvPOSVakQWIVYt6HL5KrAC4uPg6FeKU3XqA==}
+    engines: {node: '>=24'}
     hasBin: true
 
   '@a11ign/toolchain@0.15.0':
@@ -545,14 +545,16 @@ packages:
     resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
-  '@guidepup/guidepup@0.31.0':
-    resolution: {integrity: sha512-r3eKTep4fdSajiSGEJI0KHHjKvJ6e4wyMhHIGbr+ztW04CcE91CRMRbTaM5JQwZKvRiOfj3kFVKaYIx+CFJWMw==}
+  '@guidepup/guidepup@0.41.1':
+    resolution: {integrity: sha512-PVDNHzKXhIuZAtNHdiCnMyq5wFywv5D8H5G4lYE1WGbUoZjkcyE4Er7IbiqZA29WZtsLnKpc4Y1oqUVR2TnUEA==}
+    engines: {node: '>=24'}
 
   '@guidepup/record@0.3.0':
     resolution: {integrity: sha512-0PyoVl9yt/k34oYCWoo3WUKy452zsJDrz1xOq0SKeQM0RDD8M1emTRNEjuFU7+/BpZHisWaNXRRGIrnGvEkizg==}
 
-  '@guidepup/setup@0.29.3':
-    resolution: {integrity: sha512-p5rPR0e2aaFNsfod+YpHLm/7BAQ7bZm7c44Dq4Hxe72+890kiWUEYr998eCYPeTxWbVb9Pr9cl7lRAIjnuDkKQ==}
+  '@guidepup/setup@0.30.0':
+    resolution: {integrity: sha512-mmc3hDyRVp+Sa+4vfKOYNcUSebTVKW4YRO4ZVbQi1atjJlKgnHHPtIPp298d42/LrDVAL8J3nCl6PEN4sYIdCQ==}
+    engines: {node: '>=24'}
     hasBin: true
 
   '@humanfs/core@0.19.2':
@@ -1276,6 +1278,11 @@ packages:
     resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
 
+  dbus-native@0.15.2:
+    resolution: {integrity: sha512-J1IBi4LmbqrFhroN66Dj1tCCTP6TVbZgUKhWQZf3uS6t93yRWEcRRDjOZV9N6boGRhOp/BOjLliFm9vWu1QZOA==}
+    engines: {node: '>=22.12.0'}
+    hasBin: true
+
   debug@2.6.9:
     resolution: {integrity: sha512-bC7ElrdJaJnPbAP+1EotYvqZsb3ecl5wi6Bfi6BJTUcNowp6cvspg0jXznRTKDjm/E7AdgFBVeAPVMNcKGsHMA==}
     peerDependencies:
@@ -1452,9 +1459,6 @@ packages:
   globals@17.15.0:
     resolution: {integrity: sha512-OyBOdPnzu9B2lFpums9/4wcyNHx4haAxY2X5PgO9LqCvXJgKYMMr/1y4TU7om/vTy4eYqRsVes1ZTJEJYKap8Q==}
     engines: {node: '>=18'}
-
-  graceful-fs@4.2.11:
-    resolution: {integrity: sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==}
 
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
@@ -1767,13 +1771,12 @@ packages:
   safe-buffer@5.2.1:
     resolution: {integrity: sha512-rp3So07KcdmmKbGvgaNxQSJr7bGVSVk5S9Eq1F+ppbRo70+YeaDxkw5Dd8NPN+GD6bjnYm2VuPuCXmpuYvmCXQ==}
 
+  sax@2.0.0:
+    resolution: {integrity: sha512-/uNnF3CshqWeVUk22AKAqN8GSYZL0zUX8dO1IB3GaR+cBHQjCMf41GoQWXX0HIKvUK4AxLhcsY6EYxOVxSzIfg==}
+    engines: {node: '>=22'}
+
   semver@7.7.4:
     resolution: {integrity: sha512-vFKC2IEtQnVhpT78h1Yp8wzwrf8CM+MzKMHGJZfBtzhZNycRFnXsHk6E5TxIkkMsgNS7mdX3AGB7x2QM2di4lA==}
-    engines: {node: '>=10'}
-    hasBin: true
-
-  semver@7.8.5:
-    resolution: {integrity: sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==}
     engines: {node: '>=10'}
     hasBin: true
 
@@ -1957,6 +1960,14 @@ packages:
     resolution: {integrity: sha512-si7QWI6zUMq56bESFvagtmzMdGOtoxfR+Sez11Mobfc7tm+VkUckk9bW2UeffTGVUbOksxmSw0AA2gs8g71NCQ==}
     engines: {node: '>=12'}
 
+  xml2js@0.6.2:
+    resolution: {integrity: sha512-T4rieHaC1EXcES0Kxxj4JWgaUQHDk+qwHcYOCFHfiwKz7tOVPLq7Hjq9dM1WCMhylqMEfP7hMcOIChvotiZegA==}
+    engines: {node: '>=4.0.0'}
+
+  xmlbuilder@11.0.1:
+    resolution: {integrity: sha512-fDlsI/kFEx7gLvbecc0/ohLG50fugQp8ryHzMTuW9vSa1GJ0XYWKnhsUx7oie3G98+r56aTQIUB4kht42R3JvA==}
+    engines: {node: '>=4.0'}
+
   xmlbuilder@15.1.1:
     resolution: {integrity: sha512-yMqGBqtXyeN1e3TGYvgNgDVZ3j84W4cwkOXQswghol6APgZWaff9lnbvN7MHYJOiXsvGPXtjTYJEiC9J2wv9Eg==}
     engines: {node: '>=8.0'}
@@ -1988,7 +1999,7 @@ snapshots:
   '@a11ign/screenreader-fleet@0.11.0(@a11ign/scorer@packages+scorer)(@anthropic-ai/sdk@1.17.0)(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)':
     dependencies:
       '@a11ign/judge': 0.5.1(@a11ign/scorer@packages+scorer)(@anthropic-ai/sdk@1.17.0)
-      '@a11ign/screenreader-worker': 0.23.11
+      '@a11ign/screenreader-worker': 0.26.0
       '@a11ign/toolchain': 0.5.0(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)
     transitivePeerDependencies:
       - '@a11ign/scorer'
@@ -1997,22 +2008,26 @@ snapshots:
       - '@rslib/core'
       - '@rstest/core'
       - '@rstest/coverage-v8'
+      - supports-color
       - typescript
 
   '@a11ign/screenreader-fleet@0.14.0(@a11ign/judge@packages+judge)(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)':
     dependencies:
       '@a11ign/judge': link:packages/judge
-      '@a11ign/screenreader-worker': 0.23.11
+      '@a11ign/screenreader-worker': 0.26.0
       '@a11ign/toolchain': 0.15.0(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)
     transitivePeerDependencies:
       - '@rslib/core'
       - '@rstest/core'
       - '@rstest/coverage-v8'
+      - supports-color
       - typescript
 
-  '@a11ign/screenreader-worker@0.23.11':
+  '@a11ign/screenreader-worker@0.26.0':
     dependencies:
-      '@guidepup/guidepup': 0.31.0
+      '@guidepup/guidepup': 0.41.1
+    transitivePeerDependencies:
+      - supports-color
 
   '@a11ign/toolchain@0.15.0(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)':
     dependencies:
@@ -2318,9 +2333,13 @@ snapshots:
       '@eslint/core': 1.2.1
       levn: 0.4.1
 
-  '@guidepup/guidepup@0.31.0':
+  '@guidepup/guidepup@0.41.1':
     dependencies:
+      dbus-native: 0.15.2
+      debug: 4.4.3
       plist: 4.0.0
+    transitivePeerDependencies:
+      - supports-color
 
   '@guidepup/record@0.3.0':
     dependencies:
@@ -2329,11 +2348,11 @@ snapshots:
       - supports-color
     optional: true
 
-  '@guidepup/setup@0.29.3':
+  '@guidepup/setup@0.30.0':
     dependencies:
       chalk: 4.1.2
       commander: 15.0.0
-      semver: 7.8.5
+      semver: 7.8.6
       undici: 8.12.3
       unzipper: 0.12.5
     optionalDependencies:
@@ -3036,6 +3055,10 @@ snapshots:
       shebang-command: 2.0.0
       which: 2.0.2
 
+  dbus-native@0.15.2:
+    dependencies:
+      xml2js: 0.6.2
+
   debug@2.6.9:
     dependencies:
       ms: 2.0.0
@@ -3215,7 +3238,7 @@ snapshots:
 
   fs-extra@11.3.1:
     dependencies:
-      graceful-fs: 4.2.11
+      graceful-fs: 4.2.12
       jsonfile: 6.2.1
       universalify: 2.0.1
 
@@ -3235,8 +3258,6 @@ snapshots:
       is-glob: 4.0.3
 
   globals@17.15.0: {}
-
-  graceful-fs@4.2.11: {}
 
   graceful-fs@4.2.12: {}
 
@@ -3520,9 +3541,9 @@ snapshots:
 
   safe-buffer@5.2.1: {}
 
-  semver@7.7.4: {}
+  sax@2.0.0: {}
 
-  semver@7.8.5: {}
+  semver@7.7.4: {}
 
   semver@7.8.6: {}
 
@@ -3674,7 +3695,7 @@ snapshots:
       bluebird: 3.7.2
       duplexer2: 0.1.4
       fs-extra: 11.3.1
-      graceful-fs: 4.2.11
+      graceful-fs: 4.2.12
       node-int64: 0.4.0
 
   update-check@1.5.4:
@@ -3705,6 +3726,13 @@ snapshots:
       ansi-styles: 6.2.3
       string-width: 5.1.2
       strip-ansi: 7.2.0
+
+  xml2js@0.6.2:
+    dependencies:
+      sax: 2.0.0
+      xmlbuilder: 11.0.1
+
+  xmlbuilder@11.0.1: {}
 
   xmlbuilder@15.1.1: {}
 

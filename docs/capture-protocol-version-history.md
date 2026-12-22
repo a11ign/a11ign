@@ -515,3 +515,17 @@ dependencies are 0.23.8's (`@guidepup/guidepup` 0.31.0), so NVDA does not move:
 
 **The cost is a recapture.** Captures cached at 37 or below are not reused. The fleet's pin moves separately, in
 `a11ign/control`, once the self-agreement gate holds on the trial boxes (A11-793).
+
+## 38 → 41 (2026-12-22): a11ign's Action takes worker 0.26.0, on guidepup 0.41.1 and NVDA 2026.3.2 (A11-813)
+
+`screenreader-worker` 0.26.0 moves the capture protocol from 38 to 41, and its runtime dependency from `@guidepup/guidepup`
+0.31.0 to 0.41.1, so **NVDA moves from 2026.1.1 to 2026.3.2** and Node 24 is required:
+
+- **38 → 39** (A11-804): after a `budget` stop, a heading, graphic or link sweep's forward walk starts at the page's top.
+- **39 → 40** (A11-808): nothing is pressed until every sweep and the Tab walk have read the page, in a new `press` step.
+- **40 → 41** (A11-810): a walk from the top records the page's first element.
+
+The guidepup move raises no protocol number: `guidepupVersion` and `screenReaderVersion` are already in the cache key.
+
+**The cost is a recapture.** Captures cached at 38 or below, or taken with NVDA 2026.1.1, are not reused. The fleet's pin
+moves separately, in `a11ign/control`, once the self-agreement gate holds on the trial boxes (A11-813).

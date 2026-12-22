@@ -242,7 +242,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 22 }
+        with: { node-version: 24 }
       # `github.base_ref` is EMPTY on a merge_group event -- it exists only for pull_request. The base
       # there is `github.event.merge_group.base_ref`, and GitHub's own payload documents that as the FULL
       # ref (`refs/heads/main`), not the short name `pull_request` gives (`main`) -- two different shapes
@@ -315,7 +315,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 22, cache: pnpm }
+        with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: The tool at the newest release tag, cloned for this run, with `agent-org` on PATH (#3534)
         run: node scripts/agent-org-newest-tag.ts --dest="$RUNNER_TEMP/agent-org"
@@ -336,7 +336,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 22 }
+        with: { node-version: 24 }
       - name: boundary-check, with no baseline
         run: |
           version="$(node -p "require('./package.json').config.boundaryCheckToolchain")"
@@ -560,7 +560,7 @@ jobs:
           fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 22, cache: pnpm }
+        with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: The tool at the newest release tag, cloned for this run, with `agent-org` on PATH (#3534)
         run: node scripts/agent-org-newest-tag.ts --dest="$RUNNER_TEMP/agent-org"
@@ -649,7 +649,7 @@ jobs:
           fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 22, cache: pnpm }
+        with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: The tool at the newest release tag, cloned for this run, with `agent-org` on PATH (#3534)
         run: node scripts/agent-org-newest-tag.ts --dest="$RUNNER_TEMP/agent-org"
@@ -759,7 +759,7 @@ jobs:
         with:
           fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 22 }
+        with: { node-version: 24 }
       - name: The tool at the newest release tag, cloned for this run, with `agent-org` on PATH (#3534)
         run: node scripts/agent-org-newest-tag.ts --dest="$RUNNER_TEMP/agent-org"
       - name: Which paths did this PR change, and does its body sign them off?
@@ -781,10 +781,10 @@ jobs:
   # `success` here, never a skip. A body or label event skips the job by name, as `ts` does (the three types above), and `gate` reads that skip as passing. The paths are judged against
   # the first parent of the checked-out commit: the merge ref of a pull request or a merge-queue entry (this workflow has no `push` trigger).
   #
-  # THE TOOLS ARE THE RELEASE'S, NOT THIS FILE'S. `release.yml`'s call passes none of `pnpm-version`, `changesets-version` or `node-version`, so the release runs what the called workflow
-  # (pinned there by SHA) defaults to, and so does this job: pnpm is read from `package.json`'s `packageManager`, which is what the called workflow's `setup` step hands
-  # `pnpm/action-setup` where it is set; `changesets-version` (`3.0.3`) is used only where there is NO lockfile, which is the `else` below; and Node is the default `22`. When Dependabot moves
-  # the called workflow's SHA, read those three defaults again.
+  # THE TOOLS ARE THE RELEASE'S, NOT THIS FILE'S. `release.yml`'s call passes `node-version: "24"` (A11-813) and neither `pnpm-version` nor `changesets-version`, so the release runs what the called workflow
+  # (pinned there by SHA) defaults to for those two, and so does this job: pnpm is read from `package.json`'s `packageManager`, which is what the called workflow's `setup` step hands
+  # `pnpm/action-setup` where it is set; `changesets-version` (`3.0.3`) is used only where there is NO lockfile, which is the `else` below; and Node is the 24 `release.yml` passes. When Dependabot moves
+  # the called workflow's SHA, read those two defaults again.
   #
   # THERE IS NO SECOND STEP, DELIBERATELY. a11ign/agent-org's job also runs the consumer's install of the candidate tag (`pnpm install --frozen-lockfile --ignore-scripts`), because
   # this repository's `scripts/agent-org-newest-tag.ts` clones and installs a11ign/agent-org's tags (its `TOOL_REPO_URL`). No clone of a tag of THIS repository that is then installed was found
@@ -824,7 +824,7 @@ jobs:
         if: steps.touched.outputs.touched == 'true'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.touched.outputs.touched == 'true'
-        with: { node-version: 22 }
+        with: { node-version: 24 }
       - name: The release's version step, dry-run on a scratch clone -- install, changeset version, lockfile refresh
         if: steps.touched.outputs.touched == 'true'
         run: |

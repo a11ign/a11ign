@@ -62,16 +62,16 @@
     "@a11ign/judge": "0.2.3",
     "@a11ign/scorer": "0.2.1",
     "@a11ign/screenreader-fleet": "^0.11.0",
-    "@a11ign/screenreader-worker": "^0.23.11",
+    "@a11ign/screenreader-worker": "^0.26.0",
     "@anthropic-ai/sdk": "^1.17.0",
-    "@guidepup/guidepup": "^0.31.0",
+    "@guidepup/guidepup": "^0.41.1",
     "a11ign": "0.2.7"
   },
   "devDependencies": {
     "@a11ign/toolchain": "0.17.4",
     "@changesets/cli": "3.1.0",
     "@eslint/js": "^10.0.1",
-    "@guidepup/setup": "0.29.3",
+    "@guidepup/setup": "0.30.0",
     "@microsoft/api-extractor": "^7.61.1",
     "@rslib/core": "1.1.1",
     "@rstest/core": "0.12.6",
@@ -93,7 +93,7 @@
   ],
   "pnpm": {
     "overrides": {
-      "@a11ign/screenreader-worker": "0.23.11"
+      "@a11ign/screenreader-worker": "0.26.0"
     }
   }
 }
