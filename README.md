@@ -219,7 +219,7 @@ cd control && pnpm run doctor --json    # same, machine-readable
 ```
 
 ```bash
-pnpm install                       # Node 20+
+pnpm install                       # Node 24+
 pnpm run witness https://example.com --task "Find the contact details"
 ```
 

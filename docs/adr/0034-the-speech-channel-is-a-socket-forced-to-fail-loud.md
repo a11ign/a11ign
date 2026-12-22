@@ -2,7 +2,11 @@
 
 ## Status
 
-Accepted. Implemented in `speech-channel.mjs` and used by `ensureSpeechChannel`; recorded in CLAUDE.md's
+Superseded by A11-813 (2026-12-22). guidepup 0.41.1 runs the relay itself (`tls.createServer`) and never calls
+`tls.connect`, so the shim had nothing to wrap and `screenreader-worker` 0.26.0 removes it. A mute NVDA now goes straight
+to a restart, and an open port 6837 is no proof that NVDA is alive: only speech is.
+
+Was: accepted. Implemented in `speech-channel.mjs` and used by `ensureSpeechChannel`; recorded in CLAUDE.md's
 "The speech channel is a socket, and a dead one looks exactly like a healthy NVDA" section as an incident
 history, including a correction of the section's own earlier (wrong) claim — but never as a decision record
 stating what was tried and rejected before landing here.

@@ -230,9 +230,9 @@ inputs:
     required: false
     default: "true"
   node-version:
-    description: Node version for the run.
+    description: Node version for the run. 24 or later, because the screen-reader client (guidepup) requires it.
     required: false
-    default: "22"
+    default: "24"
 
 outputs:
   findings:
@@ -404,7 +404,7 @@ runs:
     # #2301: `corepack pnpm install --frozen-lockfile`, NOT `npm ci`. The repository's only lockfile is now
     # `pnpm-lock.yaml` (`package-lock.json` was deleted when the publish path moved to pnpm), and `npm ci`
     # refuses to run without an npm lockfile, so leaving it here would have broken every run of this Action
-    # at its first install step. `corepack` ships with the Node this action sets up (22 by default, and every
+    # at its first install step. `corepack` ships with the Node this action sets up (24 by default, and every
     # version through 24), reads the pinned pnpm from `packageManager` in the root manifest, and needs no
     # separate setup step, which is why it is not `pnpm/action-setup` (that one reads the CONSUMER's
     # workspace, not this action's checkout). Frozen, like `npm ci` was: a lockfile that disagrees with a
@@ -419,7 +419,7 @@ runs:
 
     # Cache the NVDA install (31 s). Keyed on the LOCKFILE plus the RESOLVED MANIFEST -- publish
     # blocker B4. Two things used to be conflated here: the CLIENT that drives NVDA (`@guidepup/guidepup`,
-    # pinned in pnpm-lock.yaml at 0.31.0) and the INSTALLER that fetches NVDA itself
+    # pinned in pnpm-lock.yaml) and the INSTALLER that fetches NVDA itself
     # (`@guidepup/setup`, invoked below), which was not a declared dependency at all -- `npx --yes
     # @guidepup/setup ...` fetched whatever npm currently published, on every run, unversioned and outside
     # every cache key. `@guidepup/setup` is now a pinned devDependency (see package.json), so the lockfile
@@ -429,8 +429,7 @@ runs:
     # version argument (confirmed against its source -- `selectTargets` matches by screen-reader id/name
     # only) and reads no override. What it DOES read is `node_modules/@guidepup/guidepup/manifest.json`,
     # shipped inside the already-pinned client package, which names NVDA's exact resolved build under a
-    # verified sha256 -- `"version": "0.2.1-2026.1.1"` at the pin this project currently carries, matching
-    # the fleet's own `screenReaderVersion` exactly. So the RESOLVED build is hashed directly rather than
+    # verified sha256 -- `"version": "0.2.1-2026.3.2"` at guidepup 0.41.1. So the RESOLVED build is hashed directly rather than
     # typed by hand: stronger than "tell the installer a version" would have been, because the manifest
     # IS the ground truth the installer reads, sha256 and all, not a proxy for it.
     #

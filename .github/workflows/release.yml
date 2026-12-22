@@ -503,6 +503,8 @@ jobs:
       gate-check: gate
       # #3946: every merge that carries a changeset goes to `next`; `latest` moves on a qualified reading, in the promotion row.
       dist-tag: next
+      # A11-813: guidepup 0.41.1 needs Node 24, and the called workflow defaults to 22, which `engine-strict` refuses at its install.
+      node-version: "24"
       # A11-546: the scorer's pinned Python requirements get their own CycloneDX SBOM beside the package's, attested and attached
       # to the Release of `@a11ign/scorer`. The path is inside that package's directory, as the called workflow requires.
       python-requirements: packages/scorer/requirements.txt
@@ -544,7 +546,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 22 }
+        with: { node-version: 24 }
       - name: The tool at the newest release tag, cloned for this run, with `agent-org` on PATH (#3534)
         run: node scripts/agent-org-newest-tag.ts --dest="$RUNNER_TEMP/agent-org"
 
@@ -593,7 +595,7 @@ jobs:
       at: ${{ steps.move.outputs.at }}
     steps:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 22, registry-url: "https://registry.npmjs.org" }
+        with: { node-version: 24, registry-url: "https://registry.npmjs.org" }
 
       # Trusted publishing needs npm 11.5.1 or newer, and Node 22 ships 10.x (the same floor and the same reason as `guards`).
       - name: Upgrade npm to the trusted-publishing floor, and refuse below it

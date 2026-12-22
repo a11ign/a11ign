@@ -9,6 +9,10 @@ own "guidepup is pinned at 0.31.0, and the version is EVIDENCE" section is an in
 decision record: it never states the alternative (a caret range) or says what would justify moving off
 this pin.
 
+**Note, 2026-12-22 (A11-813):** the exact pin is now `0.41.1`, held by `@a11ign/screenreader-worker` 0.26.0, and it brings
+NVDA 2026.3.2 and Node 24. It was taken for two advisories (GHSA-pgj9-93hp-rgjq, GHSA-39p5-r5x9-2v8x) and for speech that
+0.31.0 dropped when two messages shared a socket chunk. The decision below is unchanged.
+
 ## Context
 
 guidepup is the library that drives NVDA and returns what it spoke; every capture's transcript passes
