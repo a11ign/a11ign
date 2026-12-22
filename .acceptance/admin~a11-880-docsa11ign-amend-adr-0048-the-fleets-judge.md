@@ -5,7 +5,7 @@ ADR 0048 no longer says that `@a11ign/screenreader-fleet` installed on its own g
 Acceptance:
 
 ```bash
-bash -c 'set -euo pipefail; f=$(ls docs/adr/0048-*.md); ! grep -q "still gets judge" $f; grep -q "screenreader-fleet@0.16.1. the judge peer is optional (.peerDependenciesMeta.)" $f; grep -q "installed on its own gets" $f; grep -q "no dependency but the two layers" $f'
+bash -c 'set -euo pipefail; f=$(ls docs/adr/0048-*.md); if grep -q "still gets judge" $f; then exit 1; fi; grep -q "screenreader-fleet@0.16.1. the judge peer is optional (.peerDependenciesMeta.)" $f; grep -q "installed on its own gets" $f; grep -q "no dependency but the two layers" $f'
 bash -c 'set -euo pipefail; f=$(ls docs/adr/0048-*.md); grep -q "resolves to the consumer.s single copy" $f; grep -q "refused by npm (.ERESOLVE.)" $f; grep -q "pnpm reports an unmet peer but completes the install" $f; grep -q "0\.11\.0, which lists judge as a plain dependency" $f'
 bash -c 'set -euo pipefail; f=$(ls docs/adr/0048-*.md); grep -q "^\*\*Amended 2026-12-22 by \[A11-776\]" $f; grep -q "^\*\*Proposed, 2026-12-05\.\*\*" $f'
 ```
