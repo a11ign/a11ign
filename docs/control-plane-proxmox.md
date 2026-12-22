@@ -18,7 +18,7 @@ already says the pipeline talks to workers over HTTP.
 | | `a11y-control` | `a11y-lab` |
 |---|---|---|
 | fleet SSH key, Ansible | **yes** | no |
-| node_modules, venv, scorer | no | **yes** |
+| the core's install, venv, scorer | no | **yes** |
 | the corpus | no | **yes**, on a mounted volume |
 | can provision / deploy / **sleep** | yes | no |
 | can **wake** | yes | **yes** — a magic packet needs no secret |
@@ -42,6 +42,7 @@ pct create 120 local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst \
   --cores 1 --memory 1024 --swap 512 \
   --rootfs local-lvm:8 \
   --net0 name=eth0,bridge=vmbr0,ip=dhcp,firewall=0 \
+  --ssh-public-keys <your public key file> \
   --unprivileged 1 --onboot 1 --start 1
 
 # LAB — the capture pipeline and the judge, corpus on a SEPARATE volume
@@ -49,7 +50,7 @@ pct create 121 local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst \
   --hostname a11y-lab \
   --cores 2 --memory 4096 --swap 1024 \
   --rootfs local-lvm:32 \
-  --mp0 /mnt/pve/<storage>/a11y-runs,mp=/opt/a11y/runs \
+  --mp0 /mnt/pve/<storage>/a11y-runs,mp=/srv/a11y-runs \
   --net0 name=eth0,bridge=vmbr0,ip=dhcp,firewall=0 \
   --features nesting=1 \
   --unprivileged 1 --onboot 1 --start 1
@@ -65,15 +66,19 @@ pct create 121 local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst \
 - **`--mp0` on the lab.** The corpus is 74 MB, 5,323 captures, **~3 h 46 m of measured fleet time**, and
   it is what `evidence:check` diffs against. On a mounted volume it is covered by Proxmox's backup job
   and the container becomes disposable. In the rootfs, the crown jewels are hostage to a container you
-  might rebuild while debugging.
+  might rebuild while debugging. The volume is mounted at `/srv/a11y-runs`, where control's lab plays
+  expect it, and the bootstrap links the checkout's `runs` to it. Not at `/opt/a11y/runs`: the checkout
+  cannot then be cloned into `/opt/a11y`.
+- **`--ssh-public-keys` on control.** You set this container up over SSH as `root`, from your own machine
+  (below), with the key `A11Y_PVE_KEY` names.
 - **The workers must be able to reach the LAB.** Not just the other way round. Every capture makes the
   worker's browser fetch dataset pages from it on `:5050` — `host-address.mjs` exists because a wrong
   answer there produces captured error pages, which is evidence rot rather than an outage.
 - **Lab `--memory 4096`.** The judge is our own scorer (a frozen MiniLM encoder plus 27 KB of heads), not
   a rented API, so it runs here. 2 GB orchestrates and is too tight to score comfortably.
-- **Control `--memory 1024`, `--rootfs 8`.** It holds node, git, ansible and a checkout — no
-  `node_modules`, no venv, no corpus. `deploy.yml` computes `codeVersion` by importing
-  `code-version.mjs` by path, which needs nothing but node stdlib.
+- **Control `--memory 1024`, `--rootfs 8`.** It holds node, git, ansible and a checkout of
+  [`a11ign/control`](https://github.com/a11ign/control) with that package's production dependencies — no
+  core, no venv, no corpus.
 - **`--unprivileged 1`.** Neither needs kernel capabilities. `nesting=1` on the lab is only so pipx and
   npm's sandboxing behave.
 - **`--onboot 1`.** A control plane that does not survive a Proxmox reboot has reintroduced the problem
@@ -87,21 +92,58 @@ One script builds either, so the shared half cannot drift:
 ```bash
 pct enter 120   # control
 apt-get update && apt-get install -y curl
-A11Y_ROLE=control bash <(curl -fsSL https://raw.githubusercontent.com/a11ign/screenreader-fleet/main/packages/worker-fleet/src/provisioning/bootstrap-control-plane.sh)
+curl -fsSL https://deb.nodesource.com/setup_24.x | bash - && apt-get install -y nodejs
+A11Y_ROLE=control bash <(curl -fsSL https://raw.githubusercontent.com/a11ign/screenreader-fleet/main/src/provisioning/bootstrap-control-plane.sh)
 
 pct enter 121   # lab
 apt-get update && apt-get install -y curl
-A11Y_REPO_PATH=/opt/a11y A11Y_ROLE=lab bash <(curl -fsSL https://raw.githubusercontent.com/a11ign/screenreader-fleet/main/packages/worker-fleet/src/provisioning/bootstrap-control-plane.sh)
+curl -fsSL https://deb.nodesource.com/setup_24.x | bash - && apt-get install -y nodejs
+A11Y_REPO_PATH=/opt/a11y A11Y_ROLE=lab bash <(curl -fsSL https://raw.githubusercontent.com/a11ign/screenreader-fleet/main/src/provisioning/bootstrap-control-plane.sh)
 ```
+
+Node 24 is installed first on purpose. Left without one, the script installs NodeSource's current
+release, and from Node 25 that has no `corepack`, which the lab's install and control's both need.
 
 `bash <(curl ...)` rather than `curl | bash`: the role comes from the environment, and a piped script
 cannot be handed one cleanly. `A11Y_ROLE=both` remains the default for a single-box setup — the thing to
 grow out of, not the target.
 
-That installs Node, git, the repo, **ansible-core plus the three collections**, and generates the
-fleet's SSH key. It prints the public half — that is what workers must trust.
+What each role clones:
 
-It is idempotent: re-run it after any change and every step skips itself when already done.
+| `A11Y_ROLE` | [`a11ign/control`](https://github.com/a11ign/control), at `~/control` | the core, at `A11Y_REPO_PATH` | laid under the core's `packages/` |
+|---|---|---|---|
+| `control` | yes | no | nothing |
+| `lab` | yes | yes | `nvda-worker`, `worker-fleet`, `lab`, `control` |
+| `both` | yes | yes | as `lab` |
+
+A laid directory is a copy, not a clone: of the release `deploy-pins.json` names, except `control`,
+which is copied from the commit `~/control` is on. Both roles install git. `control` also installs
+**ansible-core plus the collections** and `gh`, and generates the fleet's SSH key, printing the public
+half — that is what workers must trust. `lab` installs the core's dependencies, the Python venv and the
+scorer's encoder, and clones the corpus.
+
+You can re-run it: what is already done is skipped, and the checkouts and laid copies are brought up to
+date. A checkout left on a detached commit, as a lab job leaves the core, stays where it is.
+
+### Then, for `control`
+
+The script does not install control's dependencies or your inventory, and it leaves the control host
+without the `pnpm` command that both playbooks below may run there. On the control host:
+
+```bash
+corepack enable pnpm
+```
+
+Then, from **your own** checkout of `a11ign/control` (where your `inventory.yml` is), with
+`A11Y_CONTROL_HOST` and `A11Y_PVE_KEY` set:
+
+```bash
+pnpm run fleet:inventory-install       # the fleet definition, onto the control host
+pnpm run fleet:control-host-install    # pnpm and control's dependencies there
+```
+
+The second one stops if the control host has no `tsx` loader under `/opt/a11y-tsx`, and names the command
+that installs it. Run that command there, then run the playbook again.
 
 ## The corpus is its own private repo
 
@@ -120,7 +162,8 @@ Recapturing after an update gives a *different* corpus. It is also 3 h 46 m of f
 Git suits it: 42 MB of pretty-printed JSON packs to 4 MB, and `git diff` shows exactly which
 announcements changed between recaptures — a research capability, not just recovery.
 
-`pnpm run corpus:backup` remains the belt to that repo's braces: a local verified archive, so the corpus
+`corpus:backup`, a script of [`a11ign/lab`](https://github.com/a11ign/lab), remains the belt to that
+repo's braces: a local verified archive, so the corpus
 does not depend on one vendor. It refuses to report success without a destination and verifies by
 reading the copy back.
 
@@ -133,11 +176,12 @@ the exact thing this move exists to stop.
 Two ways it reaches a worker:
 
 ```bash
-# a box being built from scratch — served during the PXE install
-packages/worker-fleet/src/provisioning/bare-metal/serve-bootstrap.sh ~/.ssh/<fleet key filename>.pub
+# a box being built from scratch — served during the PXE install by the install server.
+# From your own control checkout, with A11Y_PVE_KEY set, as for the two commands above:
+ANSIBLE_CONFIG=ansible/ansible.cfg ansible-playbook ansible/install-server.yml
 
-# a box already running — needs a way in already, so this is for rotation
-cd packages/control/ansible
+# a box already running — needs a way in already, so this is for rotation. On the control host:
+cd ~/control/ansible
 ansible-playbook ssh-key.yml -l <host> -e a11y_operator_key="$(cat ~/.ssh/<fleet key filename>.pub)"
 ```
 
@@ -153,11 +197,20 @@ here. They are **deprecated** — "The UTM is deprecated, that was a testing thi
 
 ## Verify it, before trusting it
 
+On the control host:
+
 ```bash
-pnpm run doctor                    # every check names its own fix
+cd ~/control
 pnpm run fleet:discover            # does it see the workers, and does the inventory agree
-cd packages/control/ansible && ansible a11y_workers -m ansible.windows.win_ping
+cd ~/control/ansible && ansible a11y_workers -m ansible.windows.win_ping
 ```
 
-The middle one is the specific answer to "is this box on the right network" — if it can scan and find
+On the lab, with `A11Y_WORKERS` set:
+
+```bash
+cd /opt/a11y
+pnpm exec a11ign-doctor            # every check names its own fix
+```
+
+`fleet:discover` is the specific answer to "is this box on the right network" — if it can scan and find
 workers, it shares a segment with them, which is what Wake-on-LAN needs.
