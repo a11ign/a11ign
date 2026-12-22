@@ -60,12 +60,14 @@ control plane (any OS)                    worker (Windows, logged-on desktop)
                                             ├─▶ Edge  (--app window, own profile)
                                             └─▶ NVDA  (via @guidepup/guidepup)
                                                   │
-                                       speech read back over a TLS
-                                       channel on 127.0.0.1:6837
+                                       NVDA sends speech over TLS to a
+                                       relay the worker hosts on 127.0.0.1:6837
 ```
 
 The worker is a **scheduled task**, not a service, because a service has no desktop.
-Speech is captured over NVDA's Remote Access channel — *not* from audio. The VM has
+Speech is captured over NVDA's Remote Access channel — *not* from audio. The worker
+process hosts the relay on 127.0.0.1:6837 and NVDA connects to it (guidepup 0.41.1,
+worker 0.26.0 and later; before that it was the other way round). The VM has
 no sound device at all and this is fine; do not go hunting for audio problems.
 
 ## Provision a fresh Windows machine
@@ -119,23 +121,25 @@ all of them.
 | `showSpeechViewerAtStartup = False` | that window's focus event pollutes probe results | every probe returns `"NVDA Speech Viewer"`; **capture-check still passes** |
 | `ForegroundLockTimeout = 0` **in the live session** | Edge must be able to take focus. A registry write is NOT enough: the value is cached per session and Windows does not reliably consume it at logon, so it is applied via `SystemParametersInfo` by provisioning and re-applied by `run-server.cmd` on every start | **0 phrases, no error at all** |
 | Firewall `NotifyOnListen = False` | the allow-app dialog is unclickable on a VM | session frozen |
-| guidepup and NVDA versions paired | see below | `"NVDA not installed"` |
+| guidepup and NVDA versions paired | see below | `"NVDA is not installed"` |
 
 ### Version pairing
 
-`@guidepup/guidepup` **≤0.27** looks for the old NVDA Remote *add-on* certificate.
-NVDA **2026.1.x** ships Remote Access in core and has no such add-on, so the pair
-cannot connect. Since **0.29.0** guidepup accepts both certificate paths, and
-resolves the install from `%LOCALAPPDATA%\guidepup` (override:
-`GUIDEPUP_SCREEN_READERS_PATH`) instead of the old `HKCU\Software\Guidepup\Nvda`
-registry pointer — which is what makes the install survive temp cleanup.
+Current pairing (worker 0.26.0 and later): guidepup **0.41.1** + NVDA **0.2.1-2026.3.2**, on Node **24**.
 
 Always run `npx @guidepup/setup install nvda` **from the repo**: it reads the local
 `@guidepup/guidepup`'s `manifest.json` to pick the NVDA build, which is what keeps
 the two in lockstep. Note the `@guidepup/setup` CLI was rewritten in 0.24.0 into
 `setup` / `install` subcommands; the old `--nvda-install-dir` flag is gone.
 
-Known-good pairing (2026-07-25): guidepup **0.29.2** + NVDA **0.2.1-2026.1.1**.
+guidepup resolves the install from `%LOCALAPPDATA%\guidepup` (override:
+`GUIDEPUP_SCREEN_READERS_PATH`), which is what makes it survive temp cleanup.
+
+History: `@guidepup/guidepup` **≤0.27** looked for the old NVDA Remote *add-on*
+certificate. NVDA **2026.1.x** ships Remote Access in core and has no such add-on, so
+that pair could not connect. **0.29.0** accepted both certificate paths and replaced the
+`HKCU\Software\Guidepup\Nvda` registry pointer with the folder above. The pairing on
+2026-07-25 was guidepup **0.29.2** + NVDA **0.2.1-2026.1.1**.
 
 ## Verify a worker
 
@@ -216,12 +220,15 @@ The error text is often actively misleading. This table is the shortcut.
 
 | What you see | What it actually means | Fix |
 |---|---|---|
-| `Timed out waiting for NVDA to be running` **on the first capture after a boot** | nothing is wrong. Windows is still settling after auto-logon. This was the pool's DOMINANT failure and it got misdiagnosed as a bad clone, a stub install and a wedged worker, because whichever VM had been up longest worked and freshly booted ones did not — so the fault looked like it moved between guests | already handled: the start is retried once after 8 s. If you see it in a capture's diagnostics as `nvdaStartAttempt`, the retry did its job |
-| `Timed out waiting for NVDA to be running`, **repeatedly, and no `nvda.log` anywhere** | the install is a stub — payload deleted, `nvda.exe` launches and dies | reinstall NVDA (Layer 4). Check `nvda.log` under `C:\Users\witness\AppData\Local\Temp` **with an explicit path**: `$env:LOCALAPPDATA` under `utmctl exec` resolves to SYSTEM's profile, not the worker's |
-| `Cannot connect to NVDA` / `ECONNREFUSED 127.0.0.1:6837` **in server.log** | the speech channel dropped mid-capture | nothing to do — the worker forgets the reused NVDA and stays up; the next capture cold-starts one. It used to exit(1) here and the scheduled task did **not** reliably restart it |
-| `NVDA not installed` | **rarely** a missing install. Thrown by `NVDAClient.connect` when the speech-channel cert is absent — usually guidepup too old for this NVDA | upgrade guidepup ≥0.29.2 |
-| `NVDA is not supported` | `getNVDAInstallationPath()` found nothing at guidepup's cache path | `npx @guidepup/setup install nvda` from the repo |
-| `NVDA is running but not speaking` | **should now be rare — the speech channel is probed before every capture.** The cause: guidepup reaches NVDA over a TLS socket (NVDA Remote, 127.0.0.1:6837) and speech is *pushed* back over it, so when that socket goes half-open every keystroke still succeeds and nothing is ever spoken. Guidepup reconnects only on a socket `error`, which a half-open connection never raises — no keepalive, no read timeout, no `reconnect()`. Previously NVDA answers keystrokes but its speech channel has died. It is stochastic: across the corpus ~45% of NVDA instances survive to the 25-capture recycle, while in a tight loop on a swapping host lifespans of 5-9 were measured. Reuse is causal (with `reuseScreenReader:false`, 8 of 8 ran clean) | **nothing to do.** The worker retries once itself on a fresh NVDA before answering, so the caller never sees it. Do **not** reboot the guest, and do **not** lower `MAX_CAPTURES_PER_NVDA` — most instances reach 25, so recycling early costs more than it saves. Watch `/health.vitals.recoveries`: if it climbs, suspect host memory first |
+| `Timed out waiting for NVDA to be running` **on the first capture after a boot** | nothing is wrong. Windows is still settling after auto-logon. This was the pool's DOMINANT failure and it got misdiagnosed as a bad clone, a stub install and a wedged worker, because whichever VM had been up longest worked and freshly booted ones did not — so the fault looked like it moved between guests | already handled: the start is retried once after 8 s. If you see a `nvdaStartAttempt` in a capture's diagnostics, the retry did its job. Since worker 0.26.0 the worker does not show this text: see the two start-failure rows below |
+| `Timed out waiting for NVDA to be running`, **repeatedly, and no `nvda.log` anywhere** | the install is a stub — payload deleted, `nvda.exe` launches and dies | reinstall NVDA (Layer 4). Since worker 0.26.0 the worker does not show this text: see the two start-failure rows below. Check `nvda.log` under `C:\Users\witness\AppData\Local\Temp` **with an explicit path**: `$env:LOCALAPPDATA` under `utmctl exec` resolves to SYSTEM's profile, not the worker's |
+| `nvda.start failed: nvda.start timed out after 60000ms` (worker 0.26.0 and later) | NVDA did not join the worker's relay. From source, not reproduced on a box: guidepup waits 30 s twice for NVDA, and the worker's own 60 s limit expires first, so guidepup's `Timed out waiting for NVDA to be running` is never shown | the two rows above: first capture after a boot, or a stub install with no `nvda.log` |
+| `nvda.start failed: NVDA cannot be started` (worker 0.26.0 and later) | a start that guidepup gave up on itself. guidepup keeps the real reason as the error's `cause`, and the worker prints only the message. From source, not reproduced on a box, it is one of: `Cannot start the NVDA relay: port 6837 on 127.0.0.1 is in use...` (another guidepup session holds the port); `Cannot connect to NVDA`; or an NVDA that would not quit | check whether another guidepup driver is running on the machine, and whether there is an `nvda.log` (rows above) |
+| `Cannot connect to NVDA` **in server.log** | from source: NVDA's connection to the relay closed mid-capture, it did not rejoin within guidepup's 10 s, and nothing awaited the rejection | nothing to do — the worker forgets the reused NVDA and stays up; the next capture cold-starts one. It used to exit(1) here and the scheduled task did **not** reliably restart it |
+| `ECONNREFUSED 127.0.0.1:6837` **in server.log** | a worker **older than 0.26.0**. guidepup 0.41.1 listens on that port and never connects to it | the worker handles it the same way; bring it up to the pinned release |
+| `NVDA is not installed` (older guidepup: `NVDA not installed`) | the NVDA that guidepup's own `manifest.json` names is not in its cache folder. Not a certificate problem. (In the old guidepup text it was usually a version mismatch: the speech-channel cert was absent) | `npx @guidepup/setup install nvda` from the repo |
+| `NVDA is not supported` | on guidepup 0.41.1, only that the system is not Windows. From older guidepup it could also mean a missing install, or session 0 (below) | on an older worker: `npx @guidepup/setup install nvda` from the repo, and run in the interactive session |
+| `NVDA is running but not speaking` | **should be rare — NVDA is asked to speak before every capture** (`readLine`, 1000 ms for the first phrase). A silent one is restarted **once** and probed again for 10 s; `...before this capture, and a fresh screen reader did not fix it` means it stayed silent. `...(afterStart.lastSpoken was empty and the read-through produced N phrase(s))` is thrown after the read, with no restart first. NVDA can stop speaking while still answering keystrokes, and it is stochastic: across the corpus ~45% of NVDA instances survived to the 25-capture recycle, while in a tight loop on a swapping host lifespans of 5-9 were measured. Reuse is causal (with `reuseScreenReader:false`, 8 of 8 ran clean) | **nothing to do.** The worker retries once itself on a fresh NVDA before answering, so the caller never sees it. Do **not** reboot the guest, and do **not** lower `MAX_CAPTURES_PER_NVDA` — most instances reach 25, so recycling early costs more than it saves. Watch `/health.vitals.recoveries`: if it climbs, suspect host memory first |
 | every capture on a worker slow (~45s) *and* mute failures *and* `/health` blackouts | **the host is out of memory, not the worker degrading.** A worker VM costs the host ~7 GB, not its configured 4096 MB; guests get swapped out from under NVDA. This exact pattern was misread as "the workers are dying" for a day | control's `pnpm run doctor` prints what the host can hold. Run fewer workers, or `A11Y_MAX_WORKERS=N`. Note the host's own load counts — a `pnpm test` on the Mac competes with the guests |
 | 0 phrases, `afterStart.lastSpoken` empty, no error | Three candidates, in order of likelihood: **`ForegroundLockTimeout` is not 0 in the live session** (Edge cannot take focus, so there is nothing to read); no interactive desktop; or a modal dialog freezing the session | run `packages/worker-fleet/src/provisioning/apply-foreground-lock-timeout.ps1` **in the interactive session** and re-capture; otherwise log in at the console and dismiss the dialog *there* — it never surfaces over SSH |
 | every probe `after` is `"NVDA Speech Viewer"` | Speech Viewer enabled; probes record that window, not the page | patch `nvda.ini` |
@@ -267,27 +274,34 @@ See docs/local-worker-vm.md for the full set.
 
 ## Worker dead, guest alive, `server.log` ends in a stack trace
 
+This trace is from a worker **older than 0.26.0**:
+
 ```
 Error: Cannot connect to NVDA
 connect ECONNREFUSED 127.0.0.1:6837
 ```
 
 Something else on the machine drove NVDA. It is a single machine-wide resource: a second
-driver (`capture-check`, a stray `capture.mjs` run, a manual Guidepup script) stops the same
-NVDA the worker is reusing, and the worker then connects to a corpse. The socket error arrives
+driver (`capture-check`, a stray `capture.mjs` run, a manual Guidepup script) stopped the same
+NVDA the worker was reusing, and the worker then connected to a corpse. The socket error arrived
 asynchronously, outside any request handler.
+
+**A second driver is still forbidden.** On 0.26.0 and later, from source and not reproduced on a
+box: a second guidepup driver quits the worker's NVDA first and only then tries port 6837, which
+the worker holds. So the worker loses its NVDA **and** the second driver fails to start.
 
 Mitigated on three sides now, but worth knowing when triaging an old worker:
 
-- the worker probes NVDA's port before reusing it, and cold-starts if nothing answers
-  (`lastSpokenPhrase()` is NOT a liveness check — it reads Guidepup's local phrase log and
-  answers happily while NVDA is dead);
+- the worker asks NVDA to speak before every capture, and restarts it once if nothing comes back
+  (an open port 6837 and `lastSpokenPhrase()` are NOT liveness checks: the worker itself hosts the
+  relay on that port, and the phrase log is local, so both answer happily while NVDA is dead);
 - `capture-check` refuses to run while a worker is serving, and says how to stop it;
 - `a11ysrv` has `RestartCount 5` so a crashed worker comes back. Before that it went to
   "Ready" and stayed there: the at-logon trigger covers reboots, not process death.
 
-If a cold start reports **"NVDA is already running"**, a leftover instance is blocking it. The
-worker clears that itself (`nvda.stop()` then retry). By hand:
+**"NVDA is already running"** is thrown by guidepup 0.41.1 only for its own session in the same
+process. An NVDA left by another process is quit by guidepup's `start()`. The worker clears its
+own leftover session (`nvda.stop()` then start). If it persists, restart the worker by hand:
 
 ```powershell
 Stop-ScheduledTask -TaskName a11ysrv
@@ -301,7 +315,9 @@ the leftover state in the first place — it is how this failure was reproduced.
 ## `nvda.start failed: NVDA is not supported`
 
 You ran the capture in **session 0**. Guidepup cannot drive NVDA without an interactive
-desktop, and reports it as an unsupported platform rather than a missing session.
+desktop, and older guidepup reported it as an unsupported platform rather than a missing session.
+guidepup 0.41.1 throws this text only on a system that is not Windows; what session 0 shows on it
+has not been measured. The rule is unchanged.
 
 `utmctl exec` and bare SSH both land in session 0. Neither can run a capture, however correct
 everything else is. Run it through a scheduled task with `LogonType Interactive` instead:
@@ -313,14 +329,14 @@ Register-ScheduledTask -TaskName capcheck -Action $a -Principal $p
 Start-ScheduledTask -TaskName capcheck
 ```
 
-Note the two failure modes read almost identically and are not the same thing:
-`"NVDA is not supported"` is the wrong session, `"NVDA not installed"` is a Guidepup/NVDA
-version mismatch (see above).
+Note two texts that read almost identically and are not the same thing: in older guidepup,
+`"NVDA is not supported"` was the wrong session and `"NVDA not installed"` a Guidepup/NVDA
+version mismatch. On 0.41.1, `"NVDA is not installed"` is a missing NVDA (see the table above).
 
 Also: stopping the worker with `Stop-Process` leaves its NVDA **orphaned** — the process
-survives, still holding port 6837, because the clean shutdown path never runs. The next cold
-start recovers from that by itself, but if you are debugging by hand, expect to see NVDA
-running with no worker attached.
+survives, because the clean shutdown path never runs. It no longer holds port 6837 (the relay
+died with the worker), and the next start quits it. If you are debugging by hand, expect to see
+NVDA running with no worker attached.
 
 ## `utmctl` reports the VM as `unknown`, or fails, while the bundle is clearly there
 
@@ -422,43 +438,55 @@ the fallback, since the guest agent needs neither the network nor a working powe
 
 ### The speech channel is a socket, and a dead one looks exactly like a healthy NVDA
 
-See `docs/adr/0034-the-speech-channel-is-a-socket-forced-to-fail-loud.md` for the decision and the two
-rejected alternatives (restarting NVDA; a bare `socket.destroy()`). This is the incident that forced it.
+**How it works now** (worker 0.26.0 and later, guidepup 0.41.1):
 
-This is the root cause of the pool's most expensive fault, and the fix is one round trip.
+- The worker process hosts the relay on 127.0.0.1:6837, and NVDA connects to it.
+- An open port 6837 therefore proves nothing about NVDA: it stays open with NVDA dead.
+- The only proof of life is speech. Before every capture `ensureSpeechChannel` asks NVDA to read
+  the current line and waits for a phrase.
+- A mute NVDA goes straight to **one** restart. If it is still silent, the capture fails as
+  `screen-reader-mute`. There is no reconnect step.
 
-Guidepup reaches NVDA over a **TLS socket to NVDA Remote on 127.0.0.1:6837**, and speech is *pushed*
-back over it. Keystrokes are writes; speech is a read. So when that socket goes half-open:
+The socket rebuild described below was removed with that release, and
+`docs/adr/0034-the-speech-channel-is-a-socket-forced-to-fail-loud.md` is **superseded**.
 
-- `nvda.next()` still succeeds — the write is accepted
-- nothing is ever spoken back
-- NVDA looks completely healthy and says nothing
+**The incident, on guidepup 0.29 to 0.31.** It is why the probe runs before every capture.
 
-Guidepup cannot notice. Checked in 0.29.2: it reconnects only on a socket `error` event, a half-open
-TCP connection raises none, and there is **no keepalive, no read timeout and no heartbeat** in its
-client. (Guidepup also has **no debug mode**: two env vars, no logging. Its config was identical on
-healthy and failing guests, so misconfiguration was never the cause.)
+It was the root cause of the pool's most expensive fault, and the fix was one round trip.
+
+Guidepup then reached NVDA over a **TLS socket to NVDA Remote on 127.0.0.1:6837**, and speech was
+*pushed* back over it. Keystrokes were writes; speech was a read. So when that socket went half-open:
+
+- `nvda.next()` still succeeded — the write was accepted
+- nothing was ever spoken back
+- NVDA looked completely healthy and said nothing
+
+Guidepup could not notice. Checked in 0.29.2: it reconnected only on a socket `error` event, a
+half-open TCP connection raised none, and there was **no keepalive, no read timeout and no heartbeat**
+in its client. (Guidepup also had **no debug mode**: two env vars, no logging. Its config was identical
+on healthy and failing guests, so misconfiguration was never the cause.)
 
 > **This section used to say the only way to rebuild the channel was `stop()` + `start()`, because
-> `NVDAClient` "is not exported". That is wrong and it cost real time.** `NVDAClient.js` ends with
-> `exports.NVDAClient = NVDAClient` — it is absent from the package *index*, not from the module. More
-> importantly, **guidepup's reconnect logic already works; it is starved of its trigger.** Lines 99-110
-> disconnect, reconnect, re-join the channel and reset the failure counter — all of it hanging off an
-> `error` event that a half-open socket never emits.
+> `NVDAClient` "is not exported". That was wrong and it cost real time.** `NVDAClient.js` ended with
+> `exports.NVDAClient = NVDAClient` — it was absent from the package *index*, not from the module. More
+> importantly, **guidepup's reconnect logic already worked; it was starved of its trigger.** Lines 99-110
+> disconnected, reconnected, re-joined the channel and reset the failure counter — all of it hanging off
+> an `error` event that a half-open socket never emitted.
 >
-> So `speech-channel.mjs` hands it that event: `socket.destroy(err)` emits `'error'` and guidepup
-> recovers itself, in **under a second instead of ~23 s**, without touching NVDA. Note `destroy()` with
-> no argument emits only `'close'`, which guidepup ignores — that distinction is the whole trick and is
-> asserted in the tests. The socket is captured by wrapping `tls.connect`, because `NVDA#client` and
-> `NVDAClient#socket` are genuine `#private` fields and unreachable by reflection.
+> So `speech-channel.mjs` handed it that event: `socket.destroy(err)` emitted `'error'` and guidepup
+> recovered itself, in **under a second instead of ~23 s**, without touching NVDA. `destroy()` with
+> no argument emitted only `'close'`, which guidepup ignored — that distinction was the whole trick and
+> was asserted in the tests. The socket was captured by wrapping `tls.connect`, because `NVDA#client` and
+> `NVDAClient#socket` were genuine `#private` fields and unreachable by reflection.
 >
-> This matters beyond speed: **repeated NVDA restarts are what produce the `nvdaHelperRemote
+> This mattered beyond speed: **repeated NVDA restarts are what produce the `nvdaHelperRemote
 > (injection_terminate)` modal that wedges a guest**, so the expensive remedy was feeding the fault it
-> was treating. `ensureSpeechChannel` now rebuilds the socket first and only restarts NVDA if the probe
-> still hears nothing.
+> was treating. `ensureSpeechChannel` therefore rebuilt the socket before it restarted NVDA. It now
+> restarts NVDA directly, which is acceptable because that restart is bounded to one and follows only
+> a measured silence.
 >
 > When reading a dependency's behaviour, read the dependency. Both wrong claims above came from its
-> public API surface rather than its source, which is in `node_modules` and is 316 lines.
+> public API surface rather than its source, which is in `node_modules` and was 316 lines.
 
 So `ensureSpeechChannel` probes it *before* committing a capture: clear the log, `readLine`, check a
 phrase came back. Measured across all three guests, 7 interleaved rounds each, same page, same tool:

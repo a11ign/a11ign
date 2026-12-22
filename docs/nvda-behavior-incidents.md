@@ -225,7 +225,7 @@ Converted so far, ~5.4 s per capture:
 
 | site | was | now |
 |---|---|---|
-| cold-start readiness | 3000 ms | poll until NVDA's Remote port answers |
+| cold-start readiness | 3000 ms | poll until NVDA's Remote port answers (until worker 0.26.0; since then the spoken probe decides) |
 | `probeDisclosure` after `act()` | 1200 ms | `waitForAnnouncement` — wait for speech, then quiet |
 | `reportFocusedControl` | 1200 ms | poll until a phrase exists |
 
@@ -237,16 +237,18 @@ correct use — the gap between two checks of a condition, not a substitute for 
 Two of them were worse than wasteful, because a short guess did not merely cost time:
 
 - `SPEECH_RECONNECT_MS` (750 ms) slept once then probed ONCE. A reconnect taking 751 ms was reported as
-  a failed socket rebuild, and the remedy for that is restarting NVDA — the expensive action that
-  produces the `injection_terminate` modal which wedges a guest. It now polls to a 6 s budget.
+  a failed socket rebuild, and the remedy for that was restarting NVDA — the expensive action that
+  produces the `injection_terminate` modal which wedges a guest. It was changed to poll to a 6 s budget.
+  Worker 0.26.0 removed the reconnect and that budget with it.
 - `NVDA_SETTLE_MS` (3 s) slept then probed once, and the next line THROWS `SCREEN_READER_MUTE`. A screen
   reader needing 3.1 s became a false capture failure that the run paid for with a whole retry. Now
   polled to a 10 s budget; only then is silence a finding.
 
 Verified `evidence:check` 48/48 SAME, so no recapture, and canaries stable 3/3 per page.
 
-**Two traps when doing this.** A condition must be *sufficient*: `screenReaderResponds()` only proves
-the Remote port accepts a TCP connection, not that NVDA's virtual buffer is navigable. And the deadline
+**Two traps when doing this.** A condition must be *sufficient*: `screenReaderResponds()`, since removed,
+only proved that the Remote port accepted a TCP connection, not that NVDA's virtual buffer was navigable.
+Since worker 0.26.0 an open port proves nothing about NVDA at all: the worker hosts it. And the deadline
 must exceed the slowest honest answer, because silence is a legitimate finding — if a probe gives up
 early, "nothing was said" and "we stopped listening" become the same observation.
 

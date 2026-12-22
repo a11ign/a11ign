@@ -340,7 +340,7 @@ Throughput scales by running more workers, not more threads ([ADR 0001](./docs/a
 It also means a second shell or agent driving the same worker will see your restarts as
 breakage; `worker-ctl.sh status` is the arbiter.
 
-When a worker breaks, the error messages lie — `"NVDA not installed"` usually means a version mismatch, not a missing install. [`docs/nvda-worker-runbook.md`](./docs/nvda-worker-runbook.md) maps error string to actual cause, and [`src/provisioning/diagnose-nvda-worker.ps1`](https://github.com/a11ign/screenreader-fleet/blob/main/src/provisioning/diagnose-nvda-worker.ps1) in `a11ign/screenreader-fleet` applies that table automatically across six layers.
+When a worker breaks, the error messages lie — most failed starts do not name their cause. [`docs/nvda-worker-runbook.md`](./docs/nvda-worker-runbook.md) maps error string to actual cause, and [`src/provisioning/diagnose-nvda-worker.ps1`](https://github.com/a11ign/screenreader-fleet/blob/main/src/provisioning/diagnose-nvda-worker.ps1) in `a11ign/screenreader-fleet` applies that table automatically across six layers.
 
 ## How we know it works
 
