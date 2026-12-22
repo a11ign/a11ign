@@ -477,7 +477,7 @@ pnpm install
 pnpm run witness https://www.w3.org/WAI --task "Learn about web accessibility"
 ```
 
-Node 20 or later for both. `pnpm install` builds the workspace, so the clone has no separate build step.
+Node 24 or later for both. `pnpm install` builds the workspace, so the clone has no separate build step.
 
 **Either command needs a capture worker and will not invent one.** A screen reader is a Windows desktop
 application: there is no Docker image, and no flag substitutes for the machine. Run on a Mac or Linux box

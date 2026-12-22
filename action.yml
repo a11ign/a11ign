@@ -230,7 +230,7 @@ inputs:
     required: false
     default: "true"
   node-version:
-    description: Node version for the run. 24 or later, because the screen-reader client (guidepup) requires it.
+    description: Node version for the run. The screen-reader client (guidepup) requires 24 or later, and the install uses corepack, which Node 25 and later do not ship.
     required: false
     default: "24"
 
