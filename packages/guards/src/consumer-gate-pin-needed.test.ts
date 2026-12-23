@@ -284,10 +284,12 @@ function acceptanceFileFault(script: string): string | null {
 test("#5212: the repair writes its own .acceptance/ file, named for the commit, checks the branch differs by that file and consumer-gate.yml alone, and the body points at it", () => {
   const script = workflow.jobs.repair.steps.find((s) => s.env?.BRANCH !== undefined)?.run ?? "";
   assert.equal(acceptanceFileFault(script), null);
-  assert.match(script, /cat > "\$acceptance_file" <<EOF\n\s*[^\n]*\n\n\s*Acceptance:\n\s*pnpm exec rstest run [^\n]*generate-consumer-gate\.test\.ts\n\s*EOF/, "the file holds the Acceptance: command the body used to");
+  assert.match(script, /cat > "\$acceptance_file" <<EOF\n\s*[^\n]*\n\n\s*Acceptance:\n\s*pnpm exec rstest run [^\n]*generate-consumer-gate\.test\.ts\n\s*bash -c 'pin=[^\n]*git diff --quiet "\\\$pin" HEAD -- action\.yml'\n\s*EOF/,
+    "the file holds the Acceptance: command the body used to, and one that fails when the committed pin is stale (A11-882)");
   const body = script.slice(script.indexOf('cat > "$body_file"'));
   assert.doesNotMatch(body, /^\s*Acceptance:$/m, "an Acceptance: block in the body is the deprecated fallback (ADR 0044), and a second source");
   assert.match(body, /Closes: none -- /, "the body keeps Closes");
+  assert.match(body, /A stale pin fails \\`consumer-gate \/ check-pin\\` on the committed workflow/, "the body says what fails on a stale pin (A11-882)");
 });
 
 test("#5212: THE OLD WORKFLOW FAILS IT -- a repair that writes only consumer-gate.yml, one with a fixed name, and one that never checks the paths are each refused", () => {

@@ -5,7 +5,8 @@ The `windows-2022` run of the Action is `action-smoke`; no command below can sta
 Acceptance:
 
 ```bash
-bash -c 'set -euo pipefail; pnpm exec rstest run --config scripts/rstest/rstest.config.ts packages/cli/src/action packages/cli/src/own-version.test.ts packages/guards/src/pnpm-workspace.test.ts packages/guards/src/declared-versions-match-lockfile.test.ts packages/guards/src/packed-manifests.test.ts'
+bash -c 'set -euo pipefail; pnpm exec rstest run --config scripts/rstest/rstest.config.ts packages/cli/src/action packages/cli/src/own-version.test.ts packages/guards/src/pnpm-workspace.test.ts packages/guards/src/declared-versions-match-lockfile.test.ts packages/guards/src/packed-manifests.test.ts packages/guards/src/consumer-gate-pin-needed.test.ts'
 ```
 
 After the merge of pull request 5814: the smoke assertion that found no activated control says what it asked for and what it read.
+The pin repair that consumer-gate-pin.yml opens says what fails on a stale pin, and its acceptance checks the committed pin.
