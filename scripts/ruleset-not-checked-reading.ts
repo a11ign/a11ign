@@ -8,15 +8,13 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./cli-flags.ts";
 import { readingOf, writeReading } from "./ci-health.ts";
-import { hintFor, type Fetch } from "./octo-sts-exchange.ts";
+import { cut, hintFor, type Fetch } from "./octo-sts-exchange.ts";
 
 export const READING_NAME = "nightly-ruleset-read";
 const MINUTE_MS = 60_000;
 /** The nightly's cron is 06:17 UTC, and GitHub starts it up to about 20 hours late: the slot's date is the run's creation time less this. */
 const SLOT_OFFSET_MS = (6 * 60 + 17) * MINUTE_MS;
 const API_TIMEOUT_MS = 30_000;
-/** The service's message can be a whole error page; the reading's text is capped at 3,500 characters. */
-const MAX_MESSAGE = 2000;
 
 export type World = { env: Record<string, string | undefined>; fetch: Fetch; now: () => Date; log: (line: string) => void };
 
@@ -24,10 +22,9 @@ export type World = { env: Record<string, string | undefined>; fetch: Fetch; now
 export const periodOf = (createdAt: Date) => new Date(createdAt.getTime() - SLOT_OFFSET_MS).toISOString().slice(0, "YYYY-MM-DD".length);
 
 export function notCheckedReading({ cause, message, runUrl, createdAt }: { cause: string; message: string; runUrl: string; createdAt: Date }) {
-  const short = message.length > MAX_MESSAGE ? `${message.slice(0, MAX_MESSAGE)} [cut]` : message;
   return readingOf({
     name: READING_NAME, title: "Nightly ruleset check", period: periodOf(createdAt), cadenceDays: 1,
-    text: [`Not checked: ${cause}. No token came, so no ruleset was read.`, short, hintFor(message), runUrl].filter(Boolean).join("\n"),
+    text: [`Not checked: ${cause}. No token came, so no ruleset was read.`, cut(message), hintFor(message), runUrl].filter(Boolean).join("\n"),
     misses: [{ id: "ruleset-read", label: "Nightly ruleset check", value: `not checked: ${cause}`, target: "checked every night" }],
   });
 }

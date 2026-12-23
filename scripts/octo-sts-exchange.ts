@@ -5,6 +5,7 @@
 // step, and left the job red when no token came, which read as a failed product check. This makes the same exchange, waits longer, and ends in
 // `token` or `not-checked`; the latter carries the cause and the service's whole answer. A broken job (no `id-token` permission, bad arguments)
 // still exits 1. Node built-ins and `cli-flags.ts` only, so it runs before anything is installed.
+import { createHash } from "node:crypto";
 import { appendFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./cli-flags.ts";
@@ -21,6 +22,10 @@ const REFUSAL_CODES = [3, 5, 7, 9, 16];
 const HTTP_TOO_MANY = 429;
 const HTTP_SERVER_ERROR = 500;
 const HTTP_NO_CONTENT = 204;
+/** The most of an answer handed to later steps: an environment variable past about 128 KB fails the step. The log keeps the whole of it. */
+const MAX_MESSAGE = 2000;
+/** The identity's claims a trust policy is matched against, so a refusal can be compared with the policy. */
+const POLICY_CLAIMS = ["sub", "ref", "job_workflow_ref"];
 
 export type Cause = "refusal" | "outage";
 type Attempt = { token: string } | { cause: Cause; message: string };
@@ -40,6 +45,8 @@ const oneLine = (text: string) => text.replace(/\s*[\r\n]+\s*/g, " ").trim();
 /** A workflow command's data: `%` is the runner's escape character. */
 const escaped = (text: string) => oneLine(text).replaceAll("%", "%25");
 
+export const cut = (message: string) => (message.length > MAX_MESSAGE ? `${message.slice(0, MAX_MESSAGE)} [cut]` : message);
+
 function jsonOf(text: string): Record<string, unknown> | null {
   try {
     const parsed: unknown = JSON.parse(text);
@@ -55,6 +62,12 @@ function causeOf(status: number, body: Record<string, unknown> | null): Cause {
   return REFUSAL_CODES.includes(body?.code as number) ? "refusal" : "outage";
 }
 
+/** Only the named claims, never the token itself. */
+function claimsOf(jwt: string): string {
+  const claims = jsonOf(Buffer.from(jwt.split(".")[1] ?? "", "base64url").toString("utf8"));
+  return claims ? JSON.stringify(Object.fromEntries(POLICY_CLAIMS.map((name) => [name, claims[name]]))) : "unreadable";
+}
+
 /** GitHub's identity token for this run, fresh each attempt because one can expire during the waits. */
 async function identityToken(request: Request, fetch: Fetch, signal: AbortSignal): Promise<{ value: string } | { problem: string }> {
   const response = await fetch(`${request.idTokenUrl}&audience=${AUDIENCE}`, { headers: { Authorization: `Bearer ${request.idTokenBearer}` }, signal });
@@ -65,24 +78,35 @@ async function identityToken(request: Request, fetch: Fetch, signal: AbortSignal
   return { problem: `GitHub's identity token: HTTP ${response.status} ${response.ok ? "without a value" : oneLine(text)}` };
 }
 
-async function exchange(request: Request, fetch: Fetch): Promise<Attempt> {
+/**
+ * What a failed answer says. A 2xx body is NEVER echoed beyond its `message`: it may hold a token under another name or in a broken shape,
+ * which nothing has masked.
+ */
+function failureOf(response: Response, text: string): Attempt {
+  const body = jsonOf(text);
+  if (!response.ok) return { cause: causeOf(response.status, body), message: `${response.status} ${oneLine(text)}` };
+  const said = typeof body?.message === "string" ? `: ${oneLine(body.message)}` : "";
+  return { cause: "outage", message: `${response.status} without a token${said}` };
+}
+
+async function exchange(request: Request, { fetch, log }: World): Promise<Attempt> {
   const signal = AbortSignal.timeout(ATTEMPT_TIMEOUT_MS);
   const identity = await identityToken(request, fetch, signal);
   if ("problem" in identity) return { cause: "outage", message: identity.problem };
+  log(`octo-sts-exchange: identity claims: ${oneLine(claimsOf(identity.value))}`);
   // `scopes` repeats `scope` because `octo-sts/action` sends both.
   const query = new URLSearchParams({ scope: request.scope, scopes: request.scope, identity: request.identity });
   const response = await fetch(`${EXCHANGE_URL}?${query}`, { headers: { Authorization: `Bearer ${identity.value}` }, signal });
   const text = await response.text();
   const body = jsonOf(text);
   if (response.ok && typeof body?.token === "string" && /^\S+$/.test(body.token)) return { token: body.token };
-  const cause = response.ok ? "outage" : causeOf(response.status, body);
-  return { cause, message: `${response.status} ${oneLine(text)}` };
+  return failureOf(response, text);
 }
 
 /** A timeout or a network error is an outage, and says which. */
-async function attempt(request: Request, fetch: Fetch): Promise<Attempt> {
+async function attempt(request: Request, world: World): Promise<Attempt> {
   try {
-    return await exchange(request, fetch);
+    return await exchange(request, world);
   } catch (error) {
     const reason = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
     return { cause: "outage", message: oneLine(reason) };
@@ -93,7 +117,7 @@ async function attempt(request: Request, fetch: Fetch): Promise<Attempt> {
 async function exchangeWithRetries(request: Request, world: World): Promise<Attempt> {
   const attempts = WAIT_SECONDS.length + 1;
   for (let number = 1; ; number += 1) {
-    const result = await attempt(request, world.fetch);
+    const result = await attempt(request, world);
     if ("token" in result) return result;
     world.log(`octo-sts-exchange: attempt ${number} of ${attempts} (${result.cause}): ${result.message}`);
     if (number === attempts) return result;
@@ -110,11 +134,14 @@ function requiredEnv(env: World["env"], name: string): string {
 /** Masked BEFORE it is written anywhere. */
 function handOver(token: string, outputFile: string, world: World) {
   world.log(`::add-mask::${token}`);
+  // The hash finds this token in GitHub's audit log without showing it.
+  world.log(`octo-sts-exchange: token sha256: ${createHash("sha256").update(token).digest("hex")}`);
   appendFileSync(outputFile, `state=token\ntoken=${token}\n`);
 }
 
-function reportNotChecked({ cause, message }: { cause: Cause; message: string }, outputFile: string, world: World) {
-  const hint = hintFor(message);
+function reportNotChecked({ cause, message: whole }: { cause: Cause; message: string }, outputFile: string, world: World) {
+  const hint = hintFor(whole);
+  const message = cut(whole);
   appendFileSync(outputFile, `state=not-checked\ncause=${cause}\nmessage=${message}\n`);
   world.log(`::warning title=Ruleset NOT CHECKED (${cause})::${escaped(`No token came, so nothing was read. ${message} ${hint}`)}`);
   const summary = world.env.GITHUB_STEP_SUMMARY;

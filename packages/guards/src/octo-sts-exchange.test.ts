@@ -15,6 +15,8 @@ const night = await import("../../../scripts/ruleset-not-checked-reading.ts");
 
 const REFUSAL_BODY = '{"code":7, "message":"token exchange failure (StatusUnprocessableEntity)", "details":[]}';
 const TOKEN = "ghs_secretSecretSecret";
+const CLAIMS = { sub: "repo:x:ref:refs/heads/main", ref: "refs/heads/main", job_workflow_ref: "x/nightly.yml@refs/heads/main", actor: "someone" };
+const JWT = `head.${Buffer.from(JSON.stringify(CLAIMS)).toString("base64url")}.signature`;
 const ARGV = ["--scope=a11ign", "--identity=nightly-ruleset-read-org"];
 
 type Answer = Response | Error;
@@ -34,7 +36,7 @@ async function runExchange(answers: (() => Answer)[], argv = ARGV, extraEnv: Rec
   let exchanges = 0;
   const fetch = async (url: string, init?: RequestInit) => {
     calls.push({ url, init });
-    if (url.startsWith("https://actions.invalid/")) return answer(200, '{"value":"identity-jwt"}');
+    if (url.startsWith("https://actions.invalid/")) return answer(200, JSON.stringify({ value: JWT }));
     const next = answers[Math.min(exchanges++, answers.length - 1)]();
     if (next instanceof Error) throw next;
     return next;
@@ -73,6 +75,29 @@ test("an outage: a 503, a 429, a timeout, a network error, a non-JSON body, anot
     assert.match(output, /^state=not-checked\ncause=outage\nmessage=[^\n]+\n$/, `case ${at}`);
     assert.ok(log.every((line) => !line.includes("\n")), `case ${at}: a body cannot start a line of its own`);
   }
+});
+
+test("a 2xx that is not a usable token is never echoed, anywhere", async () => {
+  for (const body of [JSON.stringify({ token: `${TOKEN}\n` }), JSON.stringify({ access_token: TOKEN }), `{"token":"${TOKEN}`]) {
+    const { output, log, summary } = await runExchange([() => answer(200, body)]);
+    assert.ok(![output, summary, ...log].join("\n").includes(TOKEN), body);
+    assert.match(output, /cause=outage\nmessage=200 without a token\n/);
+  }
+  const said = await runExchange([() => answer(200, '{"message":"no such policy"}')]);
+  assert.match(said.output, /message=200 without a token: no such policy\n/);
+});
+
+test("the log names the claims a policy matches on and the token's hash, never the identity token", async () => {
+  const log = (await runExchange([success])).log.join("\n");
+  assert.ok(log.includes(JSON.stringify({ sub: CLAIMS.sub, ref: CLAIMS.ref, job_workflow_ref: CLAIMS.job_workflow_ref })));
+  assert.ok(!log.includes("someone") && !log.includes(JWT));
+  assert.match(log, /token sha256: [0-9a-f]{64}/);
+});
+
+test("a huge answer is logged whole and handed on cut", async () => {
+  const { output, log } = await runExchange([() => answer(503, "x".repeat(200_000))]);
+  assert.ok(output.length < 2100 && output.includes(" [cut]\n"));
+  assert.ok(log.some((line) => line.length > 200_000));
 });
 
 test("the last attempt decides the cause", async () => {

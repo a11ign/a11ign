@@ -340,6 +340,12 @@ jobs:
             exit 1
           fi
 
+      # Neither `token` nor `not-checked` means the exchange step said nothing, and every step below would be skipped: red, not a silent pass.
+      - name: Refuse an exchange that reported neither state
+        if: steps.octo.outputs.state != 'token' && steps.octo.outputs.state != 'not-checked'
+        run: |
+          echo '::error::CANNOT_TELL: the exchange step reported no state, so NOTHING WAS READ. This is not a pass.'
+          exit 1
       - name: Write the board's reading of a night that was not checked
         if: steps.octo.outputs.state == 'not-checked'
         env:

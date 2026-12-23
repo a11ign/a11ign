@@ -122,6 +122,8 @@ test("A11-877: a night that was not checked writes the reading, publishes it onl
   assert.equal(reading?.if, "steps.octo.outputs.state == 'not-checked'");
   assert.equal(reading?.env?.CAUSE, "${{ steps.octo.outputs.cause }}");
   assert.equal(reading?.env?.MESSAGE, "${{ steps.octo.outputs.message }}");
+  const silent = steps.find((s) => s.if === "steps.octo.outputs.state != 'token' && steps.octo.outputs.state != 'not-checked'");
+  assert.match(silent?.run ?? "", /exit 1/, "an exchange that reports no state is red, not a green job that read nothing");
   const upload = steps.find((s) => s.with?.name === "board-reading");
   assert.equal(upload?.if, "steps.octo.outputs.state == 'not-checked' && github.event_name == 'schedule'");
   const revoke = stepRunning(steps, "node scripts/octo-sts-exchange.ts --revoke");
