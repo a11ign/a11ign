@@ -333,8 +333,11 @@ export interface Branch {
   /** On the branch the loop acted on: how many observations after the action showed its screen again. `0` is a reading too (#5689). */
   readonly reobserved?: number;
   /** On the same branch, once `reobserved` is above 0: what the screen showed at the last of those observations, equal or not (#5689). */
-  readonly lastSeen?: Pick<Branch, "alerts" | "controls" | "messages">;
+  readonly lastSeen?: ScreenShown;
 }
+
+/** What a screen showed, as a branch holds it. */
+export type ScreenShown = Pick<Branch, "alerts" | "controls" | "messages">;
 
 export interface LoopResult {
   readonly outcome: "signed-in" | LoginOutcome;
@@ -400,7 +403,7 @@ function shownBy(o: ScreenObservation): Pick<Branch, "alerts" | "controls"> {
 }
 
 /** What the screen the loop acted on shows now, with the text that has appeared on it since. */
-function reshownBy(o: ScreenObservation, state: LoopState): Pick<Branch, "alerts" | "controls" | "messages"> {
+function reshownBy(o: ScreenObservation, state: LoopState): ScreenShown {
   const messages = o.texts?.filter((text) => !state.textActedOn.has(text.name));
   return { ...shownBy(o), ...(messages && { messages }) };
 }
@@ -409,7 +412,7 @@ function reshownBy(o: ScreenObservation, state: LoopState): Pick<Branch, "alerts
  * What a screen shows, as the trail would write it: the role and name of its alerts and controls, and its new text. A value is not
  * part of it, so a field that has been typed into reads the same as one that has not.
  */
-const readingOf = ({ alerts, controls, messages = [] }: Pick<Branch, "alerts" | "controls" | "messages">): string =>
+const readingOf = ({ alerts, controls, messages = [] }: ScreenShown): string =>
   JSON.stringify([
     ...[alerts, controls].map((nodes) => nodes.map(({ role, name }) => [role, name])),
     messages.map(({ role, name, within }) => [role, name, within]),

@@ -34,6 +34,7 @@ import {
 import { screenOf } from "../cli.js";
 import { AUTH_TRAIL_ENV, authTrailMark } from "./auth-trail.js";
 import type { Branch } from "./screen-loop.js";
+import { typedValues } from "./typed-values.js";
 import type { FlowStep } from "./flows.js";
 import { stateEntriesFor, type StateCookie, type StorageState } from "./scrub.js";
 import { parseStorageState, stateShapeProblem } from "./state-file.js";
@@ -983,6 +984,39 @@ async function codeBranches(site: ReturnType<typeof scriptedSite>, env: Record<s
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+test("NEGATIVE CONTROL: a code in groups or boxes, a regrouped or encoded seed, and pieces of a value are not messages (A11-25)", async () => {
+  const hidden = ["123 456", "123-456", "7", "probe", "@example.test", "JBSW", "JBSW-Y3DP-EHPK-3PXP"];
+  const env = { U: "probe@example.test", T: `otpauth://totp/app:user?secret=JBSW%20Y3DP%20EHPK%203PXP%3D%3D` };
+  const nodes = [...hidden, REFUSAL].map((name, index): AxNode => ({ id: String(index + 1), role: "StaticText", name, ignored: false }));
+  const { texts } = await observeScreen({ axNodes: async () => nodes } as AuthDriver, { kind: "heading", name: "Dashboard" }, typedValues(["U", "T"], env));
+  assert.deepEqual(texts?.map((t) => t.name), [REFUSAL]);
+});
+
+test("NEGATIVE CONTROL: a value typed by a fill: step, and one a control or an alert shows back, reach neither the mark nor the file (A11-25)", async () => {
+  const site = codeSite([
+    ["StaticText", "No tenant canarytenant4b1c"], ["alert", `No account for ${FAKE_USER}`], ["button", `Not ${FAKE_USER}?`], ["StaticText", REFUSAL],
+  ]);
+  const env = { ...FOUR_KEY_ENV, APP_TENANT: "canarytenant4b1c" };
+  const dir = mkdtempSync(join(tmpdir(), "interpreter-trail-"));
+  try {
+    const file = join(dir, "trail.json");
+    const marks: Marks = [];
+    await assert.rejects(cliSignIn({
+      plan: { login: [{ goto: "/login" }, { fill: { field: "Email address", fromEnv: "APP_TENANT" } }, { auto: true }, expectDashboard], auto: AUTO },
+      url: URL_UNDER_TEST, driver: site.driver, env, mark: (event, detail) => { marks.push({ event, detail }); }, bindTimeoutMs: BIND_MS, pacing: virtualPacing(),
+    }));
+    authTrailMark({ [AUTH_TRAIL_ENV]: file })("authLoop", marks.find((m) => m.event === "authLoop")?.detail ?? {});
+    const written = readFileSync(file, "utf8");
+    assert.ok(written.includes(REFUSAL) && written.includes("(left out: holds a typed value)"));
+    for (const value of ["canarytenant4b1c", FAKE_USER]) {
+      assert.ok(!written.includes(value), `the trail holds ${value}`);
+      assert.ok(!JSON.stringify(marks).includes(value), `the mark holds ${value}`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("POSITIVE CONTROL: a refusal that comes back as plain text is recorded with its role and the roles around it, and the outcome is unchanged (A11-25)", async () => {
   const site = codeSite([["status", ""], ["generic", "", 3], ["StaticText", REFUSAL, 4]]);
