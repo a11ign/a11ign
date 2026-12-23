@@ -12,7 +12,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import {
-  accusationFailure, activationCount, contractFailure, findingsFor, ruleLayerFailure,
+  accusationFailure, activationCount, noActivationReason, contractFailure, findingsFor, ruleLayerFailure,
 } from "./assert-action-report.ts";
 
 const CONFORMANT = {
@@ -141,4 +141,12 @@ test("a report with no outcomes is refused, not read as 'nothing asserted'", () 
   // Absence is not proof: a report shape that lost `outcomes` must not pass the smoke for that reason.
   assert.match(String(accusationFailure({ verdict: { findings: [] } }, "1.1.1")), /no outcomes/);
   assert.match(String(accusationFailure({ outcomes: null }, "1.1.1")), /no outcomes/);
+});
+
+test("noActivationReason says what was asked and what was read, and blames no flag", () => {
+  const reason = noActivationReason({ capture: { interaction: { formChanges: [], stateChanges: [] }, structure: { formFields: ["a", "b"] } } });
+
+  assert.match(reason, /--expect-activation asks for at least one activated control/);
+  assert.match(reason, /formChanges=0, stateChanges=0, form fields the sweep read=2\./);
+  assert.doesNotMatch(reason, /by default/);
 });

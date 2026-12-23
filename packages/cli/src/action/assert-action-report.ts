@@ -61,6 +61,19 @@ export function activationCount(report: Record<string, Loose>) {
 }
 
 /**
+ * Says what was expected and what the report holds, and names no cause: zero has more than one. It read "probe-forms is no longer on by
+ * default" on a run that had asked for it, where the keyboard had left the page and the press walk found no field (A11-882).
+ */
+export function noActivationReason(report: Record<string, Loose>) {
+  const capture = report?.capture ?? report;
+  const read = (list: unknown) => (Array.isArray(list) ? list.length : "not reported");
+  return "--expect-activation asks for at least one activated control, and the report holds none: "
+    + `formChanges=${read(capture?.interaction?.formChanges)}, stateChanges=${read(capture?.interaction?.stateChanges)}, `
+    + `form fields the sweep read=${read(capture?.structure?.formFields)}. No 3.3.1 or 4.1.3 finding can come from this run. `
+    + "Read the capture's pressWalk and formProbe marks for why.";
+}
+
+/**
  * Is `ruleBased` populated, the way it must be when the axe layer was asked to run and did?
  *
  * FOUND 2026-09-06: `chromium.launch()` needs the bundled browser, `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`
@@ -140,8 +153,7 @@ function main(argv: string[]) {
   if (contract) return fail(contract);
 
   if (flags.includes("--expect-activation") && activationCount(report) === 0) {
-    return fail("a default run activated no control: probe-forms is no longer on by default, so every " +
-      "3.3.1 and 4.1.3 finding is now unreachable while this job stays green");
+    return fail(noActivationReason(report));
   }
 
   if (flags.includes("--require-rule-layer")) {
