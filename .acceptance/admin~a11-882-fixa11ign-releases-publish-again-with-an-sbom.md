@@ -5,5 +5,5 @@ The `windows-2022` run of the Action is `action-smoke`; no command below can sta
 Acceptance:
 
 ```bash
-bash -c 'set -euo pipefail; pnpm exec rstest run --config scripts/rstest/rstest.config.ts packages/cli/src/action packages/cli/src/own-version.test.ts packages/guards/src/pnpm-workspace.test.ts packages/guards/src/declared-versions-match-lockfile.test.ts'
+bash -c 'set -euo pipefail; pnpm exec rstest run --config scripts/rstest/rstest.config.ts packages/cli/src/action packages/cli/src/own-version.test.ts packages/guards/src/pnpm-workspace.test.ts packages/guards/src/declared-versions-match-lockfile.test.ts packages/guards/src/packed-manifests.test.ts'
 ```
