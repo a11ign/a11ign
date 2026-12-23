@@ -1,6 +1,7 @@
+// no-token: none -- runs the workflow's shell behind a fake `gh`, `agent-org` and `sleep` put first on PATH; nothing reaches GitHub.
 /**
  * #4413: the #3211 agreement step in `ci.yml` must not read a run that CONCURRENCY cancelled as a verdict, and a pull-request description edit
- * that touched nothing a check reads must not cost the PR its green. Both pieces are shell inside the workflow, so this runs THAT SHELL, taken
+ * that touched nothing a check reads must not cost the PR its green. The pieces are shell inside the workflow, so this runs THAT SHELL, taken
  * out of the parsed `ci.yml` and never retyped here, on fixture run listings behind a fake `gh`:
  *   1. THE AGREEMENT STEP, in both directions of the pair (a code run reading its meta sibling, a meta run reading its code sibling):
  *      a cancelled sibling with a newer replacement yields the REPLACEMENT's verdict; a cancelled sibling alone is no failure; a genuine
@@ -9,11 +10,13 @@
  *      a `Field:` line or a section a check reads is not; and each of the refusals that would hide an unchecked edit (a base change, a label
  *      event, an unsettled previous meta run, an unreadable run list) is not.
  *
+ *   3. THE BOARD'S HOLD (A11-905): the `deliberateRefusals` step waits on `hold:board` alone, so no run is turned red by it.
+ *
  * EVERY "does not fail" ASSERTION SITS BESIDE ITS "does fail" TWIN on the same fixture shape, so neither can pass on an empty or inert script.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -23,8 +26,8 @@ import { parse as parseYaml } from "yaml";
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const CI_YML = join(REPO_ROOT, ".github/workflows/ci.yml");
 
-interface Step { id?: string; name?: string; run?: string }
-const workflow = parseYaml(readFileSync(CI_YML, "utf8")) as { jobs: Record<string, { steps?: Step[] }> };
+interface Step { id?: string; name?: string; run?: string; env?: Record<string, string | number> }
+const workflow = parseYaml(readFileSync(CI_YML, "utf8")) as { jobs: Record<string, { permissions?: Record<string, string>; steps?: Step[] }> };
 
 function stepScript(job: string, pick: (step: Step) => boolean): string {
   const step = workflow.jobs[job]?.steps?.find(pick);
@@ -33,9 +36,11 @@ function stepScript(job: string, pick: (step: Step) => boolean): string {
 }
 const AGREEMENT = stepScript("gate", (s) => s.name?.startsWith("The other kind of run on this head agrees") === true);
 const CLASSIFY = stepScript("bodyEdit", (s) => s.id === "classify");
+const HOLD_WAIT = stepScript("deliberateRefusals", (s) => s.name?.startsWith("This head matches what GitHub recorded") === true);
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
-// A fake `gh` that answers the two endpoints the scripts read from fixture files, and fails when a fixture is absent.
+// A fake `gh` that answers the endpoints the scripts read from fixture files, and fails when a fixture is absent.
+// `labels` holds one line for each label read, the `hold:` labels joined by a space; the last line answers every later read.
 
 interface Run { id: number; at: string; meta?: boolean; status?: string; conclusion?: string | null }
 interface Job { name: string; status?: string; conclusion?: string | null }
@@ -45,6 +50,10 @@ const FAKE_GH = `#!/bin/sh
 case "$2" in
   */actions/workflows/ci.yml/runs?*) cat "$FIXTURES/runs.json" ;;
   */actions/runs/*/jobs?*) id=\${2#*/actions/runs/}; id=\${id%%/*}; cat "$FIXTURES/jobs-$id.json" ;;
+  */pulls/*)
+    echo x >> "$FIXTURES/label-reads"; n=$(wc -l < "$FIXTURES/label-reads")
+    total=$(wc -l < "$FIXTURES/labels"); if [ "$n" -gt "$total" ]; then n=$total; fi
+    sed -n "\${n}p" "$FIXTURES/labels" ;;
   *) echo "fake gh: unexpected path $2" >&2; exit 2 ;;
 esac
 `;
@@ -155,6 +164,116 @@ test("a meta run: only cancelled code runs is a MISSING verdict that names the r
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
+// 1b. A board hold (A11-905): the `deliberateRefusals` step waits on it.
+
+/** A fake `agent-org` whose `merge-guard` exits with the next line of `guard` (the last line answers every later call), and a `sleep` that returns. */
+const FAKE_AGENT_ORG = `#!/bin/sh
+echo "$*" >> "$FIXTURES/guard-calls"
+n=$(wc -l < "$FIXTURES/guard-calls"); total=$(wc -l < "$FIXTURES/guard"); if [ "$n" -gt "$total" ]; then n=$total; fi
+exit "$(sed -n "\${n}p" "$FIXTURES/guard")"
+`;
+
+/** `labels`: what each label read answers. `guard`: what each `merge-guard` call exits with. */
+function holdStep({ labels, guard, polls = "10" }: { labels: string[]; guard: number[]; polls?: string }) {
+  const dir = fixtureDir({});
+  for (const [name, text] of [["agent-org", FAKE_AGENT_ORG], ["sleep", "#!/bin/sh\necho x >> \"$FIXTURES/sleeps\"\n"]]) {
+    writeFileSync(join(dir, "bin", name), text);
+    chmodSync(join(dir, "bin", name), 0o755);
+  }
+  writeFileSync(join(dir, "labels"), `${labels.join("\n")}\n`);
+  writeFileSync(join(dir, "guard"), `${guard.join("\n")}\n`);
+  const result = runScript(HOLD_WAIT, dir, { PR_NUMBER: "7", HOLD_POLLS: polls, HOLD_POLL_SECONDS: "0" });
+  const count = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8").split("\n").length - 1 : 0);
+  return { ...result, sleeps: count("sleeps"), guardCalls: count("guard-calls") };
+}
+
+/** What a code run's `gate` reads of a meta run whose `deliberateRefusals` is still waiting. */
+const META_WAITING: Job[] = [{ name: "deliberateRefusals", status: "in_progress", conclusion: null }];
+const HOLD_LABELLED: Run[] = [{ id: 100, at: T(0), status: "in_progress", conclusion: null }, { id: 101, at: T(1), meta: true, status: "in_progress", conclusion: null }];
+const HOLD_LIFTED: Run[] = [{ id: 100, at: T(0) }, { id: 101, at: T(1), meta: true, conclusion: "cancelled" }, { id: 102, at: T(2), meta: true, status: "in_progress", conclusion: null }];
+
+function holdOnThenOff() {
+  const waited = holdStep({ labels: ["hold:board", "hold:board", ""], guard: [0] });
+  const whileHeld = agree("code", 100, { runs: HOLD_LABELLED, jobs: { 101: META_WAITING } });
+  return { waited, whileHeld };
+}
+
+test("A11-905: code run, hold on, hold off: the hold is pending, both kinds end green", () => {
+  const { waited, whileHeld } = holdOnThenOff();
+  assert.equal(waited.code, 0, waited.out);
+  assert.equal(waited.sleeps, 2, "one wait for each read that showed the board's hold");
+  assert.match(waited.out, /the board holds #7 \(hold:board\).*\(2 of 10\)/, "a waiting job says why it waits");
+  assert.equal(waited.guardCalls, 1, "merge-guard is asked only once the label is gone");
+  assert.match(whileHeld.out, /no conclusion \('pending'\)/, "the code run reads the waiting meta run as pending");
+  assert.doesNotMatch(whileHeld.out, /concluded 'failure'/);
+
+  const code = agree("code", 100, { runs: HOLD_LIFTED, jobs: { 102: JOBS_OK } });
+  assert.equal(code.code, 0, code.out);
+  const meta = agree("meta", 102, { runs: HOLD_LIFTED });
+  assert.equal(meta.code, 0, meta.out);
+});
+
+test("A11-905: the same sequence with a failed `ts` in the code run ends red in both kinds", () => {
+  const { waited, whileHeld } = holdOnThenOff();
+  assert.equal(waited.code, 0, waited.out);
+  assert.match(whileHeld.out, /no conclusion \('pending'\)/);
+  const runs: Run[] = [{ id: 100, at: T(0), conclusion: "failure" }, ...HOLD_LIFTED.slice(1)];
+  // The code run's `gate` job is red at its first step, on `needs.ts.result`, before it reads anything.
+  const gateJob = workflow.jobs.gate?.steps?.find((s) => s.name === "Every job that ran, ran clean")?.run ?? assert.fail("no first gate step");
+  const code = runScript(gateJob.replace(/\$\{\{ needs\.ts\.result \}\}/, "failure").replace(/\$\{\{[^}]*\}\}/g, "success"), fixtureDir({}), {});
+  assert.equal(code.code, 1, code.out);
+  const meta = agree("meta", 102, { runs });
+  assert.equal(meta.code, 1, meta.out);
+  assert.match(meta.out, /\(100\) concluded 'failure'/);
+});
+
+test("A11-905: a person's hold, alone or beside the board's, fails at once", () => {
+  for (const holds of ["hold:ceo", "hold:board hold:ceo", "hold:ceo hold:board"]) {
+    const step = holdStep({ labels: [holds], guard: [3] });
+    assert.equal(step.code, 3, `${holds}: ${step.out}`);
+    assert.equal(step.sleeps, 0, holds);
+    assert.equal(step.guardCalls, 1, holds);
+  }
+});
+
+test("A11-905: a board hold that lands between the label read and merge-guard is waited out", () => {
+  const step = holdStep({ labels: ["", "hold:board", ""], guard: [1, 0] });
+  assert.equal(step.code, 0, step.out);
+  assert.equal(step.sleeps, 1);
+  assert.equal(step.guardCalls, 2);
+});
+
+test("A11-905: the wait ends, and then merge-guard's refusal fails the step", () => {
+  const step = holdStep({ labels: ["hold:board"], guard: [1], polls: "3" });
+  assert.equal(step.code, 1, step.out);
+  assert.equal(step.sleeps, 3);
+  assert.equal(step.guardCalls, 1);
+});
+
+test("A11-905: the step is given the repository, the number and a 45 minute limit that ends before `gate` stops polling", () => {
+  const env = workflow.jobs.deliberateRefusals?.steps?.find((s) => s.run === HOLD_WAIT)?.env ?? assert.fail("the step declares no env");
+  const gate = workflow.jobs.gate?.steps?.find((s) => s.run === AGREEMENT)?.env ?? assert.fail("the gate step declares no env");
+  assert.equal(env.GH_TOKEN, "${{ github.token }}");
+  assert.equal(env.REPO, "${{ github.repository }}");
+  assert.equal(env.PR_NUMBER, "${{ github.event.pull_request.number }}");
+  const waitSeconds = Number(env.HOLD_POLLS) * Number(env.HOLD_POLL_SECONDS);
+  assert.equal(waitSeconds, 45 * 60);
+  assert.ok(waitSeconds < Number(gate.ATTEMPTS) * Number(gate.POLL_SECONDS), "`gate` must still be polling when the wait ends");
+});
+
+test("A11-905: a refusal with no hold label fails at once with merge-guard's own status", () => {
+  const step = holdStep({ labels: [""], guard: [4] });
+  assert.equal(step.code, 4, step.out);
+  assert.equal(step.sleeps, 0);
+  assert.equal(step.guardCalls, 1);
+});
+
+test("A11-905: `gate` holds no write permission: a code run already red from a hold is rerun by hand", () => {
+  assert.deepEqual(workflow.jobs.gate?.permissions, { actions: "read" });
+  assert.equal(workflow.jobs.deliberateRefusals?.permissions, undefined, "the label read uses the workflow's read-only default");
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------------
 // 2. The prose-only classifier
 
 const BODY = [
@@ -225,6 +344,8 @@ test("a prose edit is still checked when skipping it could hide something", () =
   const cancelledBefore = classify(change, {}, { runs: [{ id: 300, at: T(0) }, { id: 301, at: T(1), meta: true, conclusion: "cancelled" }, SETTLED[2]] });
   assert.equal(cancelledBefore.proseOnly, false, "the edit before this one was cancelled by it, so its change may be unchecked");
   assert.match(cancelledBefore.out, /may be unchecked/);
+  const failedBefore = classify(change, {}, { runs: [{ id: 300, at: T(0) }, { id: 301, at: T(1), meta: true, conclusion: "failure" }, SETTLED[2]] });
+  assert.equal(failedBefore.proseOnly, false, "A11-905: skipping the checks after a refused edit would report green over the refusal");
   const stillRunning = classify(change, {}, { runs: [{ id: 301, at: T(1), meta: true, status: "in_progress", conclusion: null }, SETTLED[2]] });
   assert.equal(stillRunning.proseOnly, false, "an unsettled previous meta run is not a settled one");
 

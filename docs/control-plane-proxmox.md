@@ -92,17 +92,15 @@ One script builds either, so the shared half cannot drift:
 ```bash
 pct enter 120   # control
 apt-get update && apt-get install -y curl
-curl -fsSL https://deb.nodesource.com/setup_24.x | bash - && apt-get install -y nodejs
 A11Y_ROLE=control bash <(curl -fsSL https://raw.githubusercontent.com/a11ign/screenreader-fleet/main/src/provisioning/bootstrap-control-plane.sh)
 
 pct enter 121   # lab
 apt-get update && apt-get install -y curl
-curl -fsSL https://deb.nodesource.com/setup_24.x | bash - && apt-get install -y nodejs
 A11Y_REPO_PATH=/opt/a11y A11Y_ROLE=lab bash <(curl -fsSL https://raw.githubusercontent.com/a11ign/screenreader-fleet/main/src/provisioning/bootstrap-control-plane.sh)
 ```
 
-Node 24 is installed first on purpose. Left without one, the script installs NodeSource's current
-release, and from Node 25 that has no `corepack`, which the lab's install and control's both need.
+The script installs Node 24 when the host has no Node, or one older than 20, and stops if the Node
+already there has no `corepack`, which the lab's install and control's both need.
 
 `bash <(curl ...)` rather than `curl | bash`: the role comes from the environment, and a piped script
 cannot be handed one cleanly. `A11Y_ROLE=both` remains the default for a single-box setup — the thing to
@@ -117,24 +115,19 @@ What each role clones:
 | `both` | yes | yes | as `lab` |
 
 A laid directory is a copy, not a clone: of the release `deploy-pins.json` names, except `control`,
-which is copied from the commit `~/control` is on. Both roles install git. `control` also installs
-**ansible-core plus the collections** and `gh`, and generates the fleet's SSH key, printing the public
-half — that is what workers must trust. `lab` installs the core's dependencies, the Python venv and the
-scorer's encoder, and clones the corpus.
+which is copied from the commit `~/control` is on. Both roles install git and get the `pnpm` command.
+`control` also installs **ansible-core plus the collections** and `gh`, and generates the fleet's SSH key,
+printing the public half — that is what workers must trust. `lab` installs the core's dependencies, the
+Python venv and the scorer's encoder, and clones the corpus.
 
 You can re-run it: what is already done is skipped, and the checkouts and laid copies are brought up to
 date. A checkout left on a detached commit, as a lab job leaves the core, stays where it is.
 
 ### Then, for `control`
 
-The script does not install control's dependencies or your inventory, and it leaves the control host
-without the `pnpm` command that both playbooks below may run there. On the control host:
+The script does not install control's dependencies or your inventory.
 
-```bash
-corepack enable pnpm
-```
-
-Then, from **your own** checkout of `a11ign/control` (where your `inventory.yml` is), with
+From **your own** checkout of `a11ign/control` (where your `inventory.yml` is), with
 `A11Y_CONTROL_HOST` and `A11Y_PVE_KEY` set:
 
 ```bash

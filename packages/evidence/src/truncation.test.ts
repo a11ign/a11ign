@@ -44,6 +44,18 @@ test("`cap` is capped, not starved — they are different bugs", () => {
     [{ channel: "link", reason: "cap", kind: "capped" }]);
 });
 
+test("`budget` is a step limit, so the list is incomplete and capped rather than faulted", () => {
+  assert.deepEqual(captureWasTruncated([sweep("link", "budget", "exhausted")]),
+    [{ channel: "link", reason: "budget", kind: "capped" }]);
+});
+
+test("a list whose two walks `met` is still incomplete, and capped in both directions", () => {
+  assert.deepEqual(captureWasTruncated([sweep("link", "budget", "met")]), [
+    { channel: "link", reason: "budget", kind: "capped" },
+    { channel: "link", reason: "met", kind: "capped" },
+  ]);
+});
+
 test("`repeat` and `silent` are INFERENCES, never completion", () => {
   // Both have cost real evidence: stopping on a repeated phrase gave "graphics 5 of 66" on a page with four
   // identical avatar alts; stopping on a silent step gave "headings 3 of 10, no error anywhere". NVDA

@@ -40,13 +40,14 @@ export const NON_INTERFERENCE_CRITERIA = ["1.4.2", "2.1.2", "2.2.2", "2.3.1"] as
  */
 export type SweepStop =
   | "exhausted" | "repeat"
-  | "cap" | "deadline" | "error" | "silent" | "channelReset" | "focusModeStuck";
+  | "cap" | "deadline" | "error" | "silent" | "channelReset" | "focusModeStuck"
+  | "budget" | "met" | "browseModeNotEstablished";
 
 const SWEEP_RAN_OUT: readonly SweepStop[] = ["exhausted", "repeat"];
 
 /**
  * What each non-ran-out stop reason means, in plain language, for the reader of a rendered report --
- * round 4 of #40's own jargon rounds (#1791/#1851/#1855). The six codes here are exactly the ones
+ * round 4 of #40's own jargon rounds (#1791/#1851/#1855). There is one entry for each known code
  * `truncatedSweeps` selects; `exhausted`/`repeat` never reach this map because they mean the page ran
  * out, not us.
  */
@@ -57,6 +58,10 @@ const SWEEP_STOP_GLOSS: Record<Exclude<SweepStop, "exhausted" | "repeat">, strin
   silent: "no new speech arrived after retries, cause unknown",
   channelReset: "the screen reader's speech log was rebuilt mid-sweep, breaking continuity with what came before",
   focusModeStuck: "the page trapped keyboard focus and the sweep could not recover control of it",
+  budget: "used all the steps planned for this page before running out of elements",
+  met: "read down from the top after an earlier step limit, and stopped on reaching the part already read",
+  browseModeNotEstablished: "the screen reader could not be confirmed to be in browse mode, so the sweep stopped "
+    + "without pressing its next key",
 };
 
 export interface SweepOutcome {

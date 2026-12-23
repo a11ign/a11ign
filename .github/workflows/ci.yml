@@ -92,7 +92,8 @@ on:
     # `hold:<session>` label (2026-09-09), and a hold is placed by adding a label -- which changes no file
     # and moves no commit. Without these two types, a hold placed on a GREEN PR never re-runs the check
     # that would refuse it, and GitHub's auto-merge takes it: the change would protect only PRs that
-    # happen to be pushed to afterwards, which is not the population a hold is for.
+    # happen to be pushed to afterwards, which is not the population a hold is for. (`hold:board` alone is
+    # the exception since A11-905: it leaves the run waiting instead of red. See `deliberateRefusals`.)
     #
     # This is `edited`'s own lesson, one field along. A job reading an input no trigger watches cannot be
     # fixed by the person holding the input -- there, a PR body; here, a label.
@@ -145,8 +146,9 @@ jobs:
   #
   # THREE MORE REFUSALS, each a way a skip would hide something:
   #   * `changes.base` -- a retarget moves the diff `ownedPaths` reads, with no body change at all.
-  #   * AN UNSETTLED PREVIOUS META RUN. The group cancels the previous meta run, so edit A (Acceptance fixed) cancelled by edit B
-  #     (prose) would leave A's change checked by nobody. B is full when the run before it was cancelled or is still going.
+  #   * A PREVIOUS META RUN THAT DID NOT SUCCEED. The group cancels the previous meta run, so edit A (Acceptance fixed) cancelled by edit B
+  #     (prose) would leave A's change checked by nobody. And if A FAILED, a B that skips the checks reads as the newest answer and
+  #     reports green over it. B is full unless the run before it succeeded.
   #   * A FAILED READ of that run list. Not knowing is not prose.
   # `deliberateRefusals` is NOT skipped for prose: its `merge-guard --ci-gate` is where a `hold:` label is enforced, and a prose edit
   # landing after a hold would otherwise report green over the red that the label run left.
@@ -179,14 +181,14 @@ jobs:
               /^[ \t]*(\*\*|__)?[A-Za-z][A-Za-z -]*:/ { print; next }
               tolower($0) ~ /(^|[^a-z])(close[sd]?|fix(e[sd])?|resolve[sd]?)([^a-z]|$)/ { print; next }'
           }
-          # stdin: the listing of this workflow's runs on the head. `yes` if the meta run before this one did not settle as a verdict.
-          previous_meta_run_unsettled() {
+          # stdin: the listing of this workflow's runs on the head. `yes` if there is a meta run before this one and it did not succeed.
+          previous_meta_run_not_green() {
             jq -r --arg self "$GITHUB_RUN_ID" '
               ([.workflow_runs[] | select((.id | tostring) == $self) | .created_at] | first) as $mine
               | [.workflow_runs[]
                   | select((.id | tostring) != $self and ((.display_title // "") | test(" \\[meta event, [a-z]+\\]$")) and .created_at < $mine)]
               | sort_by(.created_at) | last
-              | if . != null and (.status != "completed" or .conclusion == "cancelled") then "yes" else "no" end'
+              | if . != null and .conclusion != "success" then "yes" else "no" end'
           }
           decide() {
             [ "$EVENT" = pull_request ] && [ "$ACTION" = edited ] || { echo "not a description edit"; return 1; }
@@ -196,8 +198,8 @@ jobs:
               || { echo "the edit touched a line a check reads"; return 1; }
             runs=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100") \
               || { echo "could not read the run list, so cannot rule out an unchecked edit"; return 1; }
-            [ "$(printf '%s' "$runs" | previous_meta_run_unsettled)" = no ] \
-              || { echo "the meta run before this one was cancelled or is unsettled, so its edit may be unchecked"; return 1; }
+            [ "$(printf '%s' "$runs" | previous_meta_run_not_green)" = no ] \
+              || { echo "the meta run before this one did not succeed, so its edit may be unchecked or refused"; return 1; }
             echo "prose only"
           }
           if reason=$(decide); then proseOnly=true; else proseOnly=false; fi
@@ -632,6 +634,15 @@ jobs:
   # `github.event.pull_request` (the hold check, and #549's Closes comparison against the PR body), which a
   # `merge_group` event carries none of -- there is no PR body, no PR number, nothing to diff a `Closes:`
   # line against. Not widened to run there: a queue entry has no author-editable body left to re-check.
+  #
+  # A11-905: THE BOARD'S OWN HOLD IS PENDING HERE, NEVER RED. `hold:board` is put on for the length of a round and taken off after, and a
+  # job that failed on it left the code run red with nothing to run it again. So while it is the ONLY `hold:` label, the step below waits:
+  # `gate` needs this job, and the other kind of run reads an unfinished job as `pending`. It waits rather than skips because `gate` reads
+  # `skipped` as passing. Any other `hold:` label, alone or beside it, is refused at once. The wait ends after HOLD_POLLS (45 minutes,
+  # inside the 60 that `gate` polls), and `merge-guard` then refuses as it would have.
+  # WHAT THE WAIT DOES NOT DO: GitHub creates a job's check only when its `needs` have finished, so no new `gate` check exists while this
+  # job waits, and a `gate` that already went green on this head is still there. Arming and merging are stopped by the hold itself: the
+  # board turns auto-merge off and takes the pull request out of the queue, and every arm bot skips a `hold:` label.
   deliberateRefusals:
     needs: bodyEdit
     if: github.event_name == 'pull_request' && github.event.pull_request.state == 'open'
@@ -654,10 +665,36 @@ jobs:
       - name: The tool at the newest release tag, cloned for this run, with `agent-org` on PATH (#3534)
         run: node scripts/agent-org-newest-tag.ts --dest="$RUNNER_TEMP/agent-org"
       - run: pnpm run build
+      # THE LABELS ARE READ LIVE, never from the event payload, which holds them as they were when the event fired. A read that fails is not
+      # a hold: `merge-guard` then answers, as it did before this step waited. The labels are read again after a refusal because the hold
+      # can land between the first read and `merge-guard`'s own.
       - name: This head matches what GitHub recorded (#294)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: agent-org merge-guard --ci-gate ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HOLD_POLLS: 135
+          HOLD_POLL_SECONDS: 20
+        run: |
+          polls=0
+          only_the_board_holds() {
+            local holds
+            holds=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '[.labels[].name | select(startswith("hold:"))] | join(" ")') || return 1
+            [ "$holds" = hold:board ]
+          }
+          wait_while_the_board_holds() {
+            [ "$polls" -lt "$HOLD_POLLS" ] && only_the_board_holds || return 1
+            polls=$((polls + 1))
+            echo "the board holds #$PR_NUMBER (hold:board), so this job is pending until the label goes ($polls of $HOLD_POLLS)"
+            sleep "$HOLD_POLL_SECONDS"
+          }
+          while true; do
+            if wait_while_the_board_holds; then continue; fi
+            status=0
+            agent-org merge-guard --ci-gate "$PR_NUMBER" || status=$?
+            if [ "$status" != 0 ] && wait_while_the_board_holds; then continue; fi
+            exit "$status"
+          done
       # #549: WHAT THE BODY DECLARES MUST MATCH WHAT GITHUB WILL ACTUALLY CLOSE. `Closes: none` in the
       # body and a real closure of two issues both merged the same day -- neither the acceptance job (no
       # GH_TOKEN, by design) nor anything else compared the two. This is a NEW step, not folded into
@@ -940,6 +977,9 @@ jobs:
       # WHEN EVERY SIBLING IS CANCELLED there is nothing to agree with yet: a code run says so and goes on (a meta run that replaced
       # it is on the list, and a hand cancel is no verdict on the work), a meta run keeps polling for a code run and, if none comes,
       # names the cancelled runs to re-run. That is a missing verdict, never a failure of the work.
+      #
+      # A11-905: NOTHING HERE RERUNS A RUN. The board's own hold pends in `deliberateRefusals`, so it turns no run red. A code run that a
+      # person's hold turned red stays red after the label goes, until its failed jobs are rerun by hand: this job gets no write permission.
       - name: The other kind of run on this head agrees (#3211)
         if: github.event_name == 'pull_request'
         env:
