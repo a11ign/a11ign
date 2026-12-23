@@ -138,7 +138,7 @@ test("the override reaches the CLI only as an argument, and only when it is exac
     assert.ok(start >= 0 && end > start, `could not find the block from ${from}`);
     return script.slice(start, end + to.length);
   };
-  const pathBlock = between('flows_path=""', "\nfi\n").replace(/npx tsx [^\n]*/g, ":");
+  const pathBlock = between('flows_path=""', "\nfi\n").replace(/node --import tsx [^\n]*/g, ":");
   const argBlock = between('[ -n "$flows_path" ] && args+=', 'args+=(--send-authenticated-transcript-to-judge-vendor)');
   const decision = (send: string, flows: string) => spawnSync("bash", ["-c", `
     args=(); FLOWS='${flows}'; LOGIN_FLOW=login; SEND_TRANSCRIPT='${send}'; GITHUB_WORKSPACE=/ws
@@ -184,7 +184,7 @@ test("STATE: the state path is made absolute against the workspace, passed as --
     return script.slice(start, end + to.length);
   };
   // The masks command is replaced by a line that says it ran, so "skipped" is observable.
-  const flowsBlock = between('flows_path=""', "\nfi\n").replace(/npx tsx [^\n]*/g, "echo MASKS-RAN");
+  const flowsBlock = between('flows_path=""', "\nfi\n").replace(/node --import tsx [^\n]*/g, "echo MASKS-RAN");
   const stateBlock = between('state_path=""', "\nfi\n");
   const argLine = between('[ -n "$state_path" ] && args+=', '(--auth-state "$state_path")');
   const run = (authState: string) => spawnSync("bash", ["-c", `

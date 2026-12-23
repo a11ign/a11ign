@@ -6,8 +6,9 @@
 // The fix is in the Action: the three page inputs arrive through `env:` (never `${{ inputs.* }}` inside `run:`, GitHub's documented
 // script-injection pattern) and the list is flattened to one line before it is handed to the CLI.
 //
-// This reads the SHIPPED `action.yml` and RUNS the step's own argument-building lines under bash with a stub `npx`. A Linux bash does not
-// cut at a newline, so the stub does what `npx.cmd` does: it keeps each argument only up to its first newline, and the assertion counts the
+// This reads the SHIPPED `action.yml` and RUNS the step's own argument-building lines under bash with a stub `node` (the step ran
+// `npx tsx` until A11-882, and keeps the flattening: a `.cmd` shim anywhere in the chain cuts the same way). A Linux bash does not
+// cut at a newline, so the stub does what `npx.cmd` did: it keeps each argument only up to its first newline, and the assertion counts the
 // URLs that survive that, which is 3 for the fixed step and 1 for the step as it was. The real Windows run is the row's Done-when 2.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -61,18 +62,20 @@ test("action.yml: the three page inputs are declared in the env of every step th
 
 // ---- the capture step hands the CLI ONE line ---------------------------------------------------------------------------------
 
-/** What `npx.cmd` does to an argument: it ends at the first line break. Everything after is lost, and the run is still green. */
-const STUB_NPX = `#!/bin/bash
+/** Records each argument the step hands over, whole; `urlsSeenByCli` then cuts it as a `.cmd` shim would. */
+const STUB_NODE = `#!/bin/bash
 printf '%s\\0' "$@" > "$STUB_ARGS_FILE"
 `;
 
-/** From `args=(--json)` to the `npx tsx` line: where the arguments are built and handed over, and none of the worker setup. */
+const CLI_CALL = "node --import tsx packages/cli/src/cli.ts";
+
+/** From `args=(--json)` to the CLI call: where the arguments are built and handed over, and none of the worker setup. */
 function argumentBuilder(actionText: string): string {
   const run = stepNamed(actionText, "Capture and judge").run;
   const start = run.indexOf("args=(--json)");
-  const npx = run.indexOf("npx tsx packages/cli/src/cli.ts");
-  assert.ok(start >= 0 && npx > start, "the argument builder moved: this test slices from `args=(--json)` to the `npx tsx` line");
-  return run.slice(start, run.indexOf("\n", npx));
+  const call = run.indexOf(CLI_CALL);
+  assert.ok(start >= 0 && call > start, `the argument builder moved: this test slices from \`args=(--json)\` to the \`${CLI_CALL}\` line`);
+  return run.slice(start, run.indexOf("\n", call));
 }
 
 interface Handed { args: string[]; status: number | null; stderr: string }
@@ -80,8 +83,8 @@ interface Handed { args: string[]; status: number | null; stderr: string }
 function handedToCli({ actionText, env }: { actionText: string; env: Record<string, string> }): Handed {
   const work = mkdtempSync(join(tmpdir(), "urls-input-"));
   const argsFile = join(work, "args");
-  writeFileSync(join(work, "npx"), STUB_NPX);
-  chmodSync(join(work, "npx"), 0o755);
+  writeFileSync(join(work, "node"), STUB_NODE);
+  chmodSync(join(work, "node"), 0o755);
   // The other inputs are still interpolated (they are outside this row) and are empty here; `urls` is filled so a mutated copy that
   // pastes it back into the script text behaves as the old step did.
   const filled = argumentBuilder(actionText).replace(/\$\{\{\s*inputs\.([\w-]+)\s*\}\}/g, (_, name: string) => (name === "urls" ? (env.URLS ?? "") : ""));
@@ -90,7 +93,7 @@ function handedToCli({ actionText, env }: { actionText: string; env: Record<stri
     encoding: "utf8",
     env: { ...process.env, PATH: `${work}:${process.env.PATH}`, RUNNER_TEMP: work, STUB_ARGS_FILE: argsFile, URL: "", URLS: "", MAX_PAGES: "", ...env },
   });
-  // `npx` is called as `npx tsx packages/cli/src/cli.ts ...`: the first two are the runner and the entry point, not arguments the step builds.
+  // The call is `node --import tsx packages/cli/src/cli.ts ...`: the loader flag, its value and the entry point are not arguments the step builds.
   const args = readFileSync(argsFile, "utf8").split("\0").slice(0, -1);
   return { args, status: run.status, stderr: run.stderr };
 }
@@ -125,7 +128,7 @@ test("action.yml: the same URLs on one line still arrive as they did, and url an
   assert.deepEqual(urlsSeenByCli(spaced), PAGES);
   const single = handedToCli({ actionText: shippedAction(), env: { URL: "https://example.test/a b", MAX_PAGES: "25" } });
   // #4252: a single result also asks for the evidence pack, at a path under RUNNER_TEMP (the test's `work`).
-  assert.deepEqual(single.args.slice(2, -1), ["--json", "https://example.test/a b", "--max-pages", "25", "--no-axe", "--evidence-pack"]);
+  assert.deepEqual(single.args.slice(3, -1), ["--json", "https://example.test/a b", "--max-pages", "25", "--no-axe", "--evidence-pack"]);
   assert.match(single.args.at(-1) ?? "", /\/a11ign-evidence-pack\.md$/);
   assert.equal(urlsSeenByCli(single), null);
 });

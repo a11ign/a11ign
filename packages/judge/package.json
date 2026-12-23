@@ -40,7 +40,7 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@a11ign/evidence": "0.2.0"
+    "@a11ign/evidence": "workspace:*"
   },
   "peerDependencies": {
     "@a11ign/scorer": "0.2.1",

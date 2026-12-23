@@ -87,6 +87,7 @@ import { MAX_CAPTURE_ATTEMPTS, PageListError, captureCount, loginReport, minimum
   type LoginReport, type LoginTally, type PageEntry } from "./multi-page.js";
 import { compareWithAxe, comparisonLines, type AxeComparison, type LayerReading } from "./axe-comparison.js";
 import { renderEvidencePack, type EvidencePackInput } from "./evidence-pack.js";
+import { ownVersion } from "./own-version.js";
 
 interface Args {
   /**
@@ -1311,7 +1312,7 @@ export function printJson(
         cap.environment?.screenReader, cap.environment?.screenReaderVersion,
         cap.environment?.browser, cap.environment?.browserVersion,
       ].filter(Boolean).join(" "),
-      toolVersion: process.env.npm_package_version ?? "0.1.0",
+      toolVersion: ownVersion(),
       outcomes,
     }),
   });
