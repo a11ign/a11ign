@@ -117,24 +117,19 @@ What each role clones:
 | `both` | yes | yes | as `lab` |
 
 A laid directory is a copy, not a clone: of the release `deploy-pins.json` names, except `control`,
-which is copied from the commit `~/control` is on. Both roles install git. `control` also installs
-**ansible-core plus the collections** and `gh`, and generates the fleet's SSH key, printing the public
-half — that is what workers must trust. `lab` installs the core's dependencies, the Python venv and the
-scorer's encoder, and clones the corpus.
+which is copied from the commit `~/control` is on. Both roles install git and get the `pnpm` command.
+`control` also installs **ansible-core plus the collections** and `gh`, and generates the fleet's SSH key,
+printing the public half — that is what workers must trust. `lab` installs the core's dependencies, the
+Python venv and the scorer's encoder, and clones the corpus.
 
 You can re-run it: what is already done is skipped, and the checkouts and laid copies are brought up to
 date. A checkout left on a detached commit, as a lab job leaves the core, stays where it is.
 
 ### Then, for `control`
 
-The script does not install control's dependencies or your inventory, and it leaves the control host
-without the `pnpm` command that both playbooks below may run there. On the control host:
+The script does not install control's dependencies or your inventory.
 
-```bash
-corepack enable pnpm
-```
-
-Then, from **your own** checkout of `a11ign/control` (where your `inventory.yml` is), with
+From **your own** checkout of `a11ign/control` (where your `inventory.yml` is), with
 `A11Y_CONTROL_HOST` and `A11Y_PVE_KEY` set:
 
 ```bash
