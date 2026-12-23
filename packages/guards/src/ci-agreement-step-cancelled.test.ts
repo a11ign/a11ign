@@ -25,7 +25,7 @@ import { parse as parseYaml } from "yaml";
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const CI_YML = join(REPO_ROOT, ".github/workflows/ci.yml");
 
-interface Step { id?: string; name?: string; run?: string }
+interface Step { id?: string; name?: string; run?: string; env?: Record<string, string | number> }
 const workflow = parseYaml(readFileSync(CI_YML, "utf8")) as { jobs: Record<string, { steps?: Step[] }> };
 
 function stepScript(job: string, pick: (step: Step) => boolean): string {
@@ -222,6 +222,7 @@ test("A11-905: code run, hold on, hold off: the hold is pending, both kinds end 
   const { waited, whileHeld } = holdOnThenOff();
   assert.equal(waited.code, 0, waited.out);
   assert.equal(waited.sleeps, 2, "one wait for each read that showed the board's hold");
+  assert.match(waited.out, /the board holds #7 \(hold:board\).*\(2 of 10\)/, "a waiting job says why it waits");
   assert.equal(waited.guardCalls, 1, "merge-guard is asked only once the label is gone");
   assert.match(whileHeld.out, /no conclusion \('pending'\)/, "the code run reads the waiting meta run as pending");
   assert.doesNotMatch(whileHeld.out, /concluded 'failure'/);
@@ -327,6 +328,17 @@ test("A11-905: the wait ends, and then merge-guard's refusal fails the step", ()
   assert.equal(step.code, 1, step.out);
   assert.equal(step.sleeps, 3);
   assert.equal(step.guardCalls, 1);
+});
+
+test("A11-905: the step is given the repository, the number and a 45 minute limit that ends before `gate` stops polling", () => {
+  const env = workflow.jobs.deliberateRefusals?.steps?.find((s) => s.run === HOLD_WAIT)?.env ?? assert.fail("the step declares no env");
+  const gate = workflow.jobs.gate?.steps?.find((s) => s.run === AGREEMENT)?.env ?? assert.fail("the gate step declares no env");
+  assert.equal(env.GH_TOKEN, "${{ github.token }}");
+  assert.equal(env.REPO, "${{ github.repository }}");
+  assert.equal(env.PR_NUMBER, "${{ github.event.pull_request.number }}");
+  const waitSeconds = Number(env.HOLD_POLLS) * Number(env.HOLD_POLL_SECONDS);
+  assert.equal(waitSeconds, 45 * 60);
+  assert.ok(waitSeconds < Number(gate.ATTEMPTS) * Number(gate.POLL_SECONDS), "`gate` must still be polling when the wait ends");
 });
 
 test("A11-905: a refusal with no hold label fails at once with merge-guard's own status", () => {
