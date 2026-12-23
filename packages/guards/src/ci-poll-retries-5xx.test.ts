@@ -345,6 +345,7 @@ function ghCalls(): string[] {
 
 const SWEPT: Record<string, string> = {
   "gate: gh api": "retried: both reads go through `gh_read`, whose one `gh api` is the call found here (tested in section 1)",
+  "deliberateRefusals: gh api": "already tolerant: the label read that fails is not a hold, so `merge-guard` answers as it did before (ci-agreement-step-cancelled.test.ts)",
   "changeset: gh api": "retried: the inline loop in the `noRelease` step and `gh_read` in the `dependency` step, five reads on a 5xx or a transport error, a 4xx at once (sections 2 and 2b)",
   "bodyEdit: gh api": "already tolerant: a failed read answers `proseOnly=false` (more checks run, never a red one) and the step still exits 0",
 };

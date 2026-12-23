@@ -388,6 +388,8 @@ Four things, and each one has been wrong here:
   label is a `meta` run, in its own group, and cancels only an earlier `meta` run. A cancelled run is not a
   verdict, and `statusCheckRollup` unions it into the rollup anyway (#500). **A `meta` run reports on the same
   head**, so "the live run" can now be two: the `gate` of each waits for the other kind (see `gate`'s last step).
+  While `hold:board` is the only `hold:` label, `deliberateRefusals` waits, so `gate` is pending and not red. A
+  code run already red from a hold is rerun by hand (A11-905).
 - **Require at least one COMPLETED run.** `length > 0` is the half that stops an empty result — no
   runs created yet — from reading as "all of them finished".
 
