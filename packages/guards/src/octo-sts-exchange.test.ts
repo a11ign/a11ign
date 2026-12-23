@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -130,9 +130,46 @@ test("run as a command: bad arguments and an unknown flag exit 2, a revoke with 
   assert.equal(run("--scope=a11ign").status, 2);
   assert.match(run("--scop=a11ign").stderr, /--scop/);
   assert.equal(run("--scop=a11ign").status, 2);
+  const broken = run(...ARGV);
+  assert.equal(broken.status, 1, "a job with no id-token permission is red");
+  assert.match(broken.stderr, /id-token: write/);
   const revoke = run("--revoke");
   assert.equal(revoke.status, 0, revoke.stderr);
   assert.match(revoke.stdout, /^::warning::.*nothing to revoke/);
+});
+
+test("a revoke with no token asks GitHub nothing", async () => {
+  const { code, calls } = await runExchange([success], ["--revoke"]);
+  assert.equal(code, 0);
+  assert.deepEqual(calls, []);
+});
+
+test("the reading is refused, with nothing fetched or written, when any one of its inputs is missing", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "octo-reading-"));
+  const file = join(dir, "reading.json");
+  const flags = [`--reading=${file}`];
+  const missing: [string[], Record<string, string | undefined>][] = [[[], RUN_ENV]];
+  for (const name of ["CAUSE", "MESSAGE", "GITHUB_REPOSITORY", "GITHUB_RUN_ID", "GITHUB_SERVER_URL"]) missing.push([flags, { ...RUN_ENV, [name]: "" }]);
+  try {
+    for (const [argv, env] of missing) {
+      const world = { env, fetch: async () => assert.fail("nothing is fetched"), now: () => new Date(), log: () => {} };
+      assert.equal(await night.main(argv, world), 2);
+      assert.ok(!existsSync(file));
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the reading script run as a command: no --reading exits 2, and so does an unknown flag, which it names", () => {
+  const script = fileURLToPath(new URL("../../../scripts/ruleset-not-checked-reading.ts", import.meta.url));
+  const run = (...args: string[]) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+  const bare = run();
+  assert.equal(bare.status, 2, bare.stderr);
+  assert.match(bare.stdout, /needs --reading=<path>/);
+  const unknown = run("--readin=x");
+  assert.equal(unknown.status, 2);
+  assert.match(unknown.stderr, /--readin/);
 });
 
 test("the last attempt decides the cause", async () => {
