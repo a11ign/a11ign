@@ -7,3 +7,5 @@ Acceptance:
 ```bash
 bash -c 'set -euo pipefail; pnpm exec rstest run --config scripts/rstest/rstest.config.ts packages/cli/src/action packages/cli/src/own-version.test.ts packages/guards/src/pnpm-workspace.test.ts packages/guards/src/declared-versions-match-lockfile.test.ts packages/guards/src/packed-manifests.test.ts'
 ```
+
+After the merge of pull request 5814: the smoke assertion that found no activated control says what it asked for and what it read.
