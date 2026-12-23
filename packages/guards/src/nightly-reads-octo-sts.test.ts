@@ -1,5 +1,7 @@
 // no-token: gh -- reads this repository's own `nightly.yml` and `.github/chainguard/`, and calls nothing.
 /**
+ * A11-877: the exchange is `scripts/octo-sts-exchange.ts`, and a night with no token is "not checked" rather than red.
+ *
  * #4195: `nightly.yml` mints an Octo STS token under a policy bound to that workflow on `main`. The one stored-token read it had left (the
  * settings table, which a `metadata: read` token cannot reach) was retired by `ceo`'s ruling B on #4486: the table is a hand-run read.
  *
@@ -30,7 +32,7 @@ const GAP_STEP = /^Ask GitHub, once per code repository/;
 const ORG_SCOPE = "a11ign";
 const ORG_IDENTITY = "nightly-ruleset-read-org";
 
-type Step = { id?: string; name?: string; uses?: string; run?: string; with?: Record<string, string>; env?: Record<string, string> };
+type Step = { id?: string; name?: string; uses?: string; run?: string; if?: string; with?: Record<string, string>; env?: Record<string, string> };
 type Job = { permissions?: Record<string, string>; steps?: Step[] };
 type Workflow = { jobs: Record<string, Job> };
 type Policy = { issuer?: string; subject?: string; claim_pattern?: Record<string, string>; permissions?: Record<string, string> };
@@ -46,7 +48,8 @@ function storedTokenReads(workflow: Workflow): { job: string; step: string }[] {
     steps.filter((s) => JSON.stringify([s.env, s.with]).includes("secrets.A11IGN_BOT_TOKEN")).map((s) => ({ job, step: s.name ?? "(unnamed)" })));
 }
 
-const octoStep = (workflow: Workflow, job: string) => workflow.jobs[job].steps?.find((s) => s.uses?.startsWith("octo-sts/action@"));
+const EXCHANGE = `node scripts/octo-sts-exchange.ts --scope=${ORG_SCOPE} --identity=${ORG_IDENTITY}`;
+const stepRunning = (steps: Step[], command: string) => steps.find((s) => s.run?.startsWith(command));
 
 /** What is wrong with a policy as a binding of this workflow; empty means it is bound as intended. */
 function bindingFaults(policy: Policy): string[] {
@@ -86,27 +89,46 @@ test("A11-539: the unused board-read policy stays bound to nightly.yml on main a
 });
 
 test("A11-539: no job in the workflow mints the board-read identity, so the retired ready-audit job cannot come back unnoticed", () => {
-  const identities = Object.keys(workflow.jobs).flatMap((job) => (workflow.jobs[job].steps ?? []).map((s) => s.with?.identity));
+  const identities = Object.keys(workflow.jobs).flatMap((job) => (workflow.jobs[job].steps ?? []).flatMap((s) => [s.with?.identity, /--identity=(\S+)/.exec(s.run ?? "")?.[1]]));
+  assert.ok(identities.includes(ORG_IDENTITY), "positive control: the reader sees the identity the ruleset job does mint");
   assert.ok(!identities.includes("nightly-board-read"), "`ready-audit` is retired (A11-539); a job minting its identity needs its own reason");
   assert.equal(workflow.jobs["ready-audit"], undefined);
 });
 
 test("#4195: the ruleset step mints under the organisation policy and reads the loop with that token, not the stored one", () => {
   const steps = workflow.jobs[RULESET_JOB].steps ?? [];
-  const mint = octoStep(workflow, RULESET_JOB);
-  assert.ok(mint, `${RULESET_JOB} has no octo-sts/action step`);
-  assert.match(mint.uses ?? "", /^octo-sts\/action@[0-9a-f]{40}\s*$/, "the action is pinned to a commit: this job holds id-token: write and then runs fetched code");
-  assert.deepEqual(mint.with, { scope: ORG_SCOPE, identity: ORG_IDENTITY }, "an organisation policy is named by the org, not by a repository");
+  const mint = stepRunning(steps, "node scripts/octo-sts-exchange.ts --scope");
+  assert.ok(mint, `${RULESET_JOB} has no exchange step`);
+  assert.equal(mint.run, EXCHANGE, "an organisation policy is named by the org, not by a repository");
+  assert.equal(mint.id, "octo");
   const read = steps.find((s) => GAP_STEP.test(s.name ?? ""));
   assert.ok(read, `${RULESET_JOB} has no step named like ${GAP_STEP}`);
   assert.ok(steps.indexOf(mint) < steps.indexOf(read), "the exchange must come before the read");
   assert.equal(read.env?.OCTO_TOKEN, `\${{ steps.${mint.id}.outputs.token }}`);
+  assert.equal(read.if, "steps.octo.outputs.state == 'token'", "the read runs only with a token, and then a failed read is red");
   const run = read.run ?? "";
+  assert.match(run, /CANNOT_TELL: the live ruleset read did not certify[^\n]*\n\s*exit 1/);
+  assert.ok(!("continue-on-error" in read), "a failed read is still red");
   const loopAt = run.indexOf("A11Y_PROTECTION_REPO=");
   const asApp = run.indexOf('export GH_TOKEN="$OCTO_TOKEN"');
   assert.ok(asApp >= 0 && asApp < loopAt, "the protection loop must run with the minted token exported before it");
   assert.equal(run.match(/export GH_TOKEN=/g)?.length, 1, "the minted token is the only one this step exports");
   assert.ok(!/--include\s+\S*layer-repository-protection/.test(run), "the settings table is a hand-run read (#4486), not a step of this one");
+});
+
+test("A11-877: a night that was not checked writes the reading, publishes it only on schedule, and the token is revoked", () => {
+  const steps = workflow.jobs[RULESET_JOB].steps ?? [];
+  const reading = stepRunning(steps, "node scripts/ruleset-not-checked-reading.ts");
+  assert.equal(reading?.if, "steps.octo.outputs.state == 'not-checked'");
+  assert.equal(reading?.env?.CAUSE, "${{ steps.octo.outputs.cause }}");
+  assert.equal(reading?.env?.MESSAGE, "${{ steps.octo.outputs.message }}");
+  const silent = steps.find((s) => s.if === "steps.octo.outputs.state != 'token' && steps.octo.outputs.state != 'not-checked'");
+  assert.match(silent?.run ?? "", /exit 1/, "an exchange that reports no state is red, not a green job that read nothing");
+  const upload = steps.find((s) => s.with?.name === "board-reading");
+  assert.equal(upload?.if, "steps.octo.outputs.state == 'not-checked' && github.event_name == 'schedule'");
+  const revoke = stepRunning(steps, "node scripts/octo-sts-exchange.ts --revoke");
+  assert.equal(revoke?.if, "always() && steps.octo.outputs.state == 'token'");
+  assert.equal(revoke?.env?.OCTO_TOKEN, "${{ steps.octo.outputs.token }}");
 });
 
 test("#4486: no job reads the stored token, and the workflow says the settings table is a hand-run read", () => {
