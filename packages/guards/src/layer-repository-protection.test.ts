@@ -151,6 +151,34 @@ test("#3123: a malformed or duplicated entry is a problem, each one named", () =
   assert.match(problems.join("\n"), /not-owner-name/);
 });
 
+// --- the trackers: each one is a declared code repository ----------------------------------------------------
+
+/**
+ * The tracker repositories that `code` does not declare. A repository that leaves the organisation is removed
+ * from `code`, and one left in `tracker` is still searched by name: GitHub's search answers 422 for the old name
+ * of a moved repository, so the nightly `ready-audit` refused ten checks (A11-916). The comparison is with `code`
+ * and not with the `a11ign/` prefix, which the stale name still carried.
+ */
+function undeclaredTrackers(project: ProjectFile): string[] {
+  const declared = new Set(project.code.map((c) => c.repo));
+  return project.tracker.map((t) => t.repo).filter((repo) => !declared.has(repo));
+}
+
+test("A11-916: every tracker repository in `.agent-org/project.json` is also a declared code repository", () => {
+  const project = readJson<ProjectFile>(PROJECT_FILE);
+  assert.ok(project.tracker.length >= 1, `${PROJECT_FILE} declares no tracker, or the read is broken`);
+  assert.deepEqual(undeclaredTrackers(project), [],
+    `a tracker in ${PROJECT_FILE} is not in its \`code\` list: if the repository moved away, remove it from \`tracker\` too`);
+});
+
+test("A11-916 POSITIVE CONTROL: a tracker left behind by a repository that `code` dropped is named", () => {
+  const project: ProjectFile = {
+    code: [{ key: "", repo: "a11ign/stays" }],
+    tracker: [{ repo: "a11ign/stays" }, { repo: "a11ign/moved-away" }],
+  };
+  assert.deepEqual(undeclaredTrackers(project), ["a11ign/moved-away"]);
+});
+
 // --- done-when 1: the guard names no repository -----------------------------------------------------------
 
 /** The row's own scan: a line that is not a comment line and carries the literal. */
