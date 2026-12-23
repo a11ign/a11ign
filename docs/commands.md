@@ -8,17 +8,17 @@ Regenerate with `node scripts/run.ts docs-commands`. Checked by `commands-docume
 - `node packages/guards/src/changed-files.ts` — list the paths a range changed, BOTH SIDES OF A RENAME
 - `node packages/guards/src/changed-packages.ts` — list which packages/<name> directories a branch touched against origin/main
 - `node packages/guards/src/isolation-gate.ts` — prove a published package installs and works standalone, by actually installing and running it
-- `node packages/guards/src/layer-edges.ts` — `node packages/guards/src/layer-edges.ts --check` -- every reach across a LAYER package's boundary, by path, against a baseline (#2612)
+- `node packages/guards/src/layer-edges.ts` — `node packages/guards/src/layer-edges.ts --check` -- every reach across a LAYER package's boundary, by path, and refuses ALL of them (#2612, ADR 0045 Decision 1 rule 5)
 - `node packages/guards/src/mutant-survivors.ts` — choose mutants on a diff's changed lines by machine, run the named tests against each, and list the survivors
 - `node packages/guards/src/mutate-diff.ts` — mutate the lines a pull request ADDED, run the tests it CHANGED, and report the survivors (#3282, decided on #3213)
 - `node packages/guards/src/mutation-check.ts` — prove a guard actually bites: mutate a file, confirm its test fails, restore, confirm it passes
 - `node packages/guards/src/piped-exit-status-guard.ts` — detect a piped command whose exit status was read from the wrong side of the pipe
-- `node packages/guards/src/test-memory-cap.ts` — run a test runner under a per-process memory cap (systemd-run MemoryMax) and say what the cap did
 - `node packages/guards/src/tree-wide-guards.ts` — every tracked *.test.ts file that DECLARES ITSELF a TREE-WIDE GUARD by importing and calling
 - `node scripts/acceptance-sweep-gone.ts` — check that every file a sweep pull request lists under `## Swept` is gone from the checkout (acceptance-sweep.yml, A11-518)
 - `node scripts/agent-org-newest-tag.ts` — resolve the newest stable release tag of agent-org and put that checkout where the CI steps below can run it
 - `node scripts/auth-artifact-scan.ts` — prove no credential is in what a REAL run produced -- scans every text file under a path (markdown, comment, log, JSON, whatever the extension) for the values of two environment variables. Exit 0 clean, 1 a leak, 2 could not examine.
 - `node scripts/auth-leak-check.ts` — prove a login's credential never reaches what a run writes (ADR 0038) -- drives a real capture on THIS machine's worker with a fake credential, then searches for it. Exit 0 clean, 1 a leak, 2 could not examine.
+- `node scripts/auth0-e2e-env.ts` — check the Auth0 tenant file by name, mode and seed shape, and set its five values as repository Actions secrets from stdin
 - `node scripts/changeset-untracked-check.ts` — refuse with the RIGHT message when the tree carries an untracked changeset
 - `node scripts/check-retired-heads.ts` — refuse a candidate whose scorer head set shrank without declaring what it retired
 - `node scripts/check-schema-migration.ts` — refuse a release while a declared schema migration is still open
@@ -30,17 +30,19 @@ Regenerate with `node scripts/run.ts docs-commands`. Checked by `commands-docume
 - `node scripts/coverage.ts` — the whole-repo coverage gate `pnpm run coverage` runs, now through rstest, not c8
 - `node scripts/dependency-changeset.ts` — read what a dependency pull request owes the changelog from its manifests' diff, and compile it at version time
 - `node scripts/doc-cross-reference-report.ts` — print the nightly doc cross-reference report -- every doc-to-doc and doc-to-tree check, as markdown
+- `node scripts/fleet-env.ts` — **MISSING `// command:` HEADER**
 - `node scripts/generate-commands-doc.ts` — regenerate docs/commands.md from every script's own `// command:` header
 - `node scripts/generate-consumer-gate.ts` — regenerate .github/workflows/consumer-gate.yml from README.md's own documented workflow
 - `node scripts/history-purge-rehearsal.ts` — rehearse deleting non-standard refs and rewriting git history ahead of the org transfer
 - `node scripts/history-secret-scan.ts` — scan every blob reachable from every ref for internal addresses and secret-shaped strings
 - `node scripts/install-git-hooks.ts` — point git at this repo's tracked hooks; run automatically by npm install via prepare
 - `node scripts/known-gaps-index.ts` — regenerate docs/known-gaps.md's own index of open sections from its headings
-- `node scripts/lay-layer.ts` — lay a layer's code at the path this repository's readers expect, from the release the lockfile pins (#3504)
 - `node scripts/manifest-repository-check.ts` — refuse a publish whose manifests name a different repository than the run publishing them
 - `node scripts/npm-token-liveness.ts` — say whether the first-publish npm token is still present after it should have been revoked
+- `node scripts/octo-sts-exchange.ts` — swap a workflow's identity for an Octo STS token, or say "not checked" (refusal or outage) when none comes; --revoke revokes it
 - `node scripts/pnpm.ts` — run pnpm with the arguments given, for a package script's chain on a box with no `pnpm` on PATH
 - `node scripts/prune-stale-workspace-scope.ts` — remove a stale workspace-scope's node_modules symlinks a rename left behind
+- `node scripts/public-repo-login-workflow-check.ts` — refuse a workflow in THIS public repository that passes login secrets to an authenticated capture (#5274, from #5114)
 - `node scripts/refuse-other-installers.ts` — the root `preinstall`: refuses any installer that is not pnpm (#2897, row 10 of 10 of "Finish the move to pnpm")
 - `node scripts/registry-consumer-gate.ts` — install what is PUBLISHED (a11ign from the registry) into an empty directory and refuse what a consumer could not run
 - `node scripts/release-gate-scope.ts` — warn which release:gate stages release:gate:ci does not run, and how many
@@ -49,6 +51,7 @@ Regenerate with `node scripts/run.ts docs-commands`. Checked by `commands-docume
 - `node scripts/release-publish-rehearsal.ts` — rehearse the release's pnpm-to-npm publish hand-off for every published package, publishing nothing
 - `node scripts/release-reads-qualification.ts` — read the fleet part's `qualification` commit status for the release's sha, and say proceed, wait, rerun or regression
 - `node scripts/release-tags-complete.ts` — print every published version of `a11ign` that has no `a11ign@<version>` release tag, and exit 1 if there is one (#4526)
+- `node scripts/ruleset-not-checked-reading.ts` — write the board's reading of a night whose ruleset check got no token (--reading=<path>)
 - `node scripts/run.ts` — the one-line dispatcher: run a named command from commands.ts, or --list every command declared
 - `node scripts/selection-skipped.ts` — for a CI run id, whether `rstest --changed` skipped the test that failed it; for a merge time, the first-run pass rate 14 days either side
 - `node scripts/spotlight-exclude.ts` — stop Spotlight indexing every git worktree on this machine

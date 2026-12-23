@@ -203,8 +203,8 @@ jobs:
   # SO THERE IS NO FALLBACK, AND THAT IS THE DIFFERENCE FROM EVERY OTHER JOB IN THIS FILE. `ready-audit`
   # (retired, A11-539) fell back to `GITHUB_TOKEN` with a warning because a degraded answer about the tracker is still
   # an answer about the tracker. Here a fallback would silently SWAP THE SUBJECT and certify the wrong one,
-  # which is the exact defect the paragraph above refuses. A failed exchange or an empty token is CANNOT_TELL, and
-  # CANNOT_TELL fails the job.
+  # which is the exact defect the paragraph above refuses. An empty token, or a read that does not certify, is CANNOT_TELL, and
+  # CANNOT_TELL fails the job. An exchange that yields no token is NOT CHECKED instead (A11-877): green, warned, and raised by the board.
   #
   # THE ADMIN-ONLY HALF IS DELIBERATELY LEFT OUT, AND A LATER READER MUST NOT ADD IT.
   # `A11Y_CHECK_BRANCH_PROTECTION=1` reads `branches/main/protection`, which needs repository ADMIN.
@@ -256,7 +256,7 @@ jobs:
       # this paragraph widens that. The policy is an ORGANISATION policy in `a11ign/.github` (`nightly-ruleset-read-org`, #4330): a repository
       # policy reaches only the repository it sits in (Octo STS v0.11.2 forces `repositories` to that one) and the loop below reads every `code` repository `project.json` declares.
       # It is `metadata: read` and nothing else, its `repositories` list equals `.agent-org/project.json`'s `code` array, and it is bound to
-      # this file on `main` by `job_workflow_ref` AND `ref`, so a dispatch from a branch is refused at the exchange and fails this job.
+      # this file on `main` by `job_workflow_ref` AND `ref`, so a dispatch from a branch is refused at the exchange and is reported as not checked (A11-877).
       #   IDENTITY, MEASURED 2026-10-09 over the last 40 merged PRs (`gh pr list --state merged --json mergedBy`): `a11ign-ai-workers` 22,
       #   `a11ign-ci` 10, `app/octo-sts` 7, `a11ign-ai-leads` 1. Four identities complete merges, so there is no single "merging identity" to
       #   certify. The app is the arming identity `auto-arm.yml` uses since #4198, which is the path the chain is moving to, and a run on
@@ -264,13 +264,14 @@ jobs:
       #   `BINDS_ME` here reads "the requirement exists and THE APP cannot walk past it", and it does NOT say nobody else is exempt
       #   (`main-review-requirement.md`: CANNOT_TELL stands for that). The former PAT's owner is no longer the subject.
       #   THE SETTINGS TABLE IS NOT READ BY THIS JOB (#4486): a `metadata: read` token cannot reach what it reads, and the stored token is gone.
+      # A11-877: A SCRIPT, NOT `octo-sts/action`, which retried for about 17 seconds and could not say why no token came. It waits longer and ends
+      # in `token` or `not-checked`. NOT CHECKED IS GREEN, WITH A WARNING, AND IS NOT A PASS: the two steps after the read publish it to the board,
+      # which raises it on the second night running. A token that came and a read that failed is still red.
       - name: Exchange this run's identity for a token that reads the declared repositories' rulesets (Octo STS, organisation policy)
         id: octo
-        uses: octo-sts/action@f603d3be9d8dd9871a265776e625a27b00effe05   # v1.1.1
-        with:
-          scope: a11ign
-          identity: nightly-ruleset-read-org
+        run: node scripts/octo-sts-exchange.ts --scope=a11ign --identity=nightly-ruleset-read-org
       - name: Ask GitHub, once per code repository, whether the default branch's `pull_request` rule binds the Octo STS app
+        if: steps.octo.outputs.state == 'token'
         env:
           OCTO_TOKEN: ${{ steps.octo.outputs.token }}
         run: |
@@ -338,6 +339,29 @@ jobs:
             echo "::error::CANNOT_TELL: the live ruleset read did not certify:$FAILED. Every listed repository was read before this job failed. This is not a pass. See #3123."
             exit 1
           fi
+
+      - name: Write the board's reading of a night that was not checked
+        if: steps.octo.outputs.state == 'not-checked'
+        env:
+          CAUSE: ${{ steps.octo.outputs.cause }}
+          MESSAGE: ${{ steps.octo.outputs.message }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ruleset-not-checked-reading.ts --reading="$RUNNER_TEMP/reading/reading.json"
+      # The board looks for this artifact name and file (agent-org's `src/ticket-mode/readings/reading.ts`). `schedule` only: a hand-run is not a night.
+      - name: Publish the reading for the board
+        if: steps.octo.outputs.state == 'not-checked' && github.event_name == 'schedule'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: board-reading
+          path: ${{ runner.temp }}/reading
+          retention-days: 35
+          if-no-files-found: error
+      # As `octo-sts/action`'s post step did. `always()`, so a failed read does not leave the token live.
+      - name: Revoke the Octo STS token
+        if: always() && steps.octo.outputs.state == 'token'
+        env:
+          OCTO_TOKEN: ${{ steps.octo.outputs.token }}
+        run: node scripts/octo-sts-exchange.ts --revoke
 
   # `ready-audit` retired (A11-539): it audited the `ready` label on GitHub-issue rows, which ADR 0019 (agent-org) retires;
   # ticket mode's tracker is Linear. It failed every daily run with exit 2 -- three of its checks refused (the closed-row

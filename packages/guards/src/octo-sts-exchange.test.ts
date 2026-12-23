@@ -1,0 +1,148 @@
+// no-token: fetch -- the exchange, the revoke and the run read are all made through an injected fake; nothing reaches GitHub or Octo STS.
+/**
+ * A11-877: `scripts/octo-sts-exchange.ts` ends in `token` or `not-checked`, and `scripts/ruleset-not-checked-reading.ts` turns the latter into the
+ * reading whose miss the board raises on the second night. The three cases the ticket names (a refusal, an outage, a success) run through `main`.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { problemWithReading } from "./reading-contract-fixture.ts";
+
+const sts = await import("../../../scripts/octo-sts-exchange.ts");
+const night = await import("../../../scripts/ruleset-not-checked-reading.ts");
+
+const REFUSAL_BODY = '{"code":7, "message":"token exchange failure (StatusUnprocessableEntity)", "details":[]}';
+const TOKEN = "ghs_secretSecretSecret";
+const ARGV = ["--scope=a11ign", "--identity=nightly-ruleset-read-org"];
+
+type Answer = Response | Error;
+const answer = (status: number, body: string) => new Response(body, { status });
+const success = () => answer(200, JSON.stringify({ token: TOKEN }));
+
+/** Runs `main` against a fake service that gives `answers` in turn (the last one repeats); returns what it left behind. */
+async function runExchange(answers: (() => Answer)[], argv = ARGV, extraEnv: Record<string, string | undefined> = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "octo-"));
+  const env = {
+    ACTIONS_ID_TOKEN_REQUEST_URL: "https://actions.invalid/token?v=1", ACTIONS_ID_TOKEN_REQUEST_TOKEN: "bearer",
+    GITHUB_OUTPUT: join(dir, "output"), GITHUB_STEP_SUMMARY: join(dir, "summary"), ...extraEnv,
+  };
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const log: string[] = [];
+  const waits: number[] = [];
+  let exchanges = 0;
+  const fetch = async (url: string, init?: RequestInit) => {
+    calls.push({ url, init });
+    if (url.startsWith("https://actions.invalid/")) return answer(200, '{"value":"identity-jwt"}');
+    const next = answers[Math.min(exchanges++, answers.length - 1)]();
+    if (next instanceof Error) throw next;
+    return next;
+  };
+  const read = (name: string) => { try { return readFileSync(join(dir, name), "utf8"); } catch { return ""; } };
+  try {
+    const code = await sts.main(argv, { env, fetch, sleep: async (ms) => { waits.push(ms / 1000); }, log: (line) => log.push(line) });
+    return { code, calls, log, waits, output: read("output"), summary: read("summary") };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("a refusal: five attempts, longer waits, not-checked with the whole message and the hint, and exit 0", async () => {
+  const { code, waits, output, log, summary, calls } = await runExchange([() => answer(403, REFUSAL_BODY)]);
+  assert.equal(code, 0);
+  assert.deepEqual(waits, [30, 60, 120, 240]);
+  assert.equal(output, `state=not-checked\ncause=refusal\nmessage=403 ${REFUSAL_BODY}\n`);
+  assert.equal(log.filter((line) => line.includes(`(refusal): 403 ${REFUSAL_BODY}`)).length, 5);
+  const warning = log.find((line) => line.startsWith("::warning "));
+  assert.match(warning ?? "", /NOT CHECKED \(refusal\).*StatusUnprocessableEntity.*still exists in the organisation/);
+  assert.match(summary, /NOT CHECKED: refusal[\s\S]*StatusUnprocessableEntity[\s\S]*still exists in the organisation/);
+  assert.equal(calls.filter((call) => call.url.includes("audience=octo-sts.dev")).length, 5, "a fresh identity token each attempt");
+  assert.equal(calls[1].url, "https://octo-sts.dev/sts/exchange?scope=a11ign&scopes=a11ign&identity=nightly-ruleset-read-org");
+  assert.ok(calls[1].init?.signal, "each request is under the attempt's timeout");
+});
+
+test("an outage: a 503, a 429, a timeout, a network error, a non-JSON body, another code and a 200 without a token", async () => {
+  const outages: (() => Answer)[] = [
+    () => answer(503, '{"code":7}'), () => answer(429, '{"code":7}'), () => new DOMException("The operation timed out", "TimeoutError") as Error,
+    () => new TypeError("fetch failed"), () => answer(403, "<html>\n::error::no\n</html>"), () => answer(403, '{"code":14}'), () => answer(200, '{"message":"x"}'),
+  ];
+  for (const [at, outage] of outages.entries()) {
+    const { code, output, log } = await runExchange([outage]);
+    assert.equal(code, 0, `case ${at}`);
+    assert.match(output, /^state=not-checked\ncause=outage\nmessage=[^\n]+\n$/, `case ${at}`);
+    assert.ok(log.every((line) => !line.includes("\n")), `case ${at}: a body cannot start a line of its own`);
+  }
+});
+
+test("the last attempt decides the cause", async () => {
+  const { output } = await runExchange([() => answer(403, REFUSAL_BODY), () => answer(403, REFUSAL_BODY), () => answer(403, REFUSAL_BODY), () => answer(403, REFUSAL_BODY), () => answer(502, "bad gateway")]);
+  assert.match(output, /cause=outage\nmessage=502 bad gateway\n/);
+});
+
+test("a success: at the first attempt, or after two failures; the token is masked first and printed nowhere else", async () => {
+  for (const answers of [[success], [() => answer(503, "x"), () => answer(403, REFUSAL_BODY), success]]) {
+    const { code, output, log, waits, summary } = await runExchange(answers);
+    assert.equal(code, 0);
+    assert.equal(output, `state=token\ntoken=${TOKEN}\n`);
+    assert.deepEqual(waits, [30, 60].slice(0, answers.length - 1));
+    assert.deepEqual(log.filter((line) => line.includes(TOKEN)), [`::add-mask::${TOKEN}`]);
+    assert.ok(!log.some((line) => line.startsWith("::warning")) && summary === "");
+  }
+});
+
+test("a broken job is not 'not checked': missing id-token variables throw, bad arguments exit 2", async () => {
+  await assert.rejects(runExchange([success], ARGV, { ACTIONS_ID_TOKEN_REQUEST_URL: undefined }), /id-token: write/);
+  await assert.rejects(runExchange([success], ARGV, { ACTIONS_ID_TOKEN_REQUEST_TOKEN: "" }), /id-token: write/);
+  const bad = await runExchange([success], ["--scope=a11ign"]);
+  assert.equal(bad.code, 2);
+  assert.deepEqual(bad.calls, []);
+});
+
+test("the revoke deletes the installation token, and a failed one warns without failing the job", async () => {
+  const revoked = await runExchange([() => new Response(null, { status: 204 })], ["--revoke"], { OCTO_TOKEN: TOKEN });
+  assert.equal(revoked.code, 0);
+  assert.equal(revoked.calls[0].url, "https://api.github.com/installation/token");
+  assert.equal(revoked.calls[0].init?.method, "DELETE");
+  assert.ok(!revoked.log.join("\n").includes(TOKEN) && !revoked.log[0].startsWith("::warning"));
+  for (const failure of [() => answer(401, "no"), () => new TypeError("fetch failed")]) {
+    const { code, log } = await runExchange([failure], ["--revoke"], { OCTO_TOKEN: TOKEN });
+    assert.equal(code, 0);
+    assert.match(log.join("\n"), /^::warning::/);
+  }
+});
+
+const RUN_ENV = { CAUSE: "refusal", MESSAGE: `403 ${REFUSAL_BODY}`, GITHUB_REPOSITORY: "a11ign/a11ign", GITHUB_RUN_ID: "7", GITHUB_SERVER_URL: "https://github.com", GITHUB_TOKEN: "t" };
+
+async function writtenReading(fetch: (url: string) => Promise<Response>) {
+  const dir = mkdtempSync(join(tmpdir(), "octo-reading-"));
+  const file = join(dir, "reading", "reading.json");
+  try {
+    const code = await night.main([`--reading=${file}`], { env: RUN_ENV, fetch, now: () => new Date("2026-12-23T08:00:00Z"), log: () => {} });
+    assert.equal(code, 0);
+    return JSON.parse(readFileSync(file, "utf8"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("the reading is one the board accepts, with one miss, the message, the hint and the run's link", async () => {
+  const reading = await writtenReading(async () => answer(200, '{"created_at":"2026-12-15T01:40:00Z"}'));
+  assert.equal(problemWithReading(reading), null);
+  assert.equal(reading.name, "nightly-ruleset-read");
+  assert.equal(reading.cadenceDays, 1);
+  assert.equal(reading.period, "2026-12-14");
+  assert.deepEqual(reading.misses, [{ id: "ruleset-read", label: "Nightly ruleset check", value: "not checked: refusal", target: "checked every night" }]);
+  for (const part of ["refusal", REFUSAL_BODY, "still exists in the organisation", "https://github.com/a11ign/a11ign/actions/runs/7"]) assert.ok(reading.text.includes(part), part);
+});
+
+test("an unreadable run falls back to the current time, and a huge message still makes a reading", async () => {
+  assert.equal((await writtenReading(async () => answer(403, "{}"))).period, "2026-12-23");
+  const huge = night.notCheckedReading({ cause: "outage", message: "x".repeat(10_000), runUrl: "u", createdAt: new Date() });
+  assert.equal(problemWithReading(huge), null);
+});
+
+test("two late nights, a calendar day apart in dates, get consecutive periods", () => {
+  assert.equal(night.periodOf(new Date("2026-12-13T21:33:00Z")), "2026-12-13");
+  assert.equal(night.periodOf(new Date("2026-12-15T01:40:00Z")), "2026-12-14");
+});
