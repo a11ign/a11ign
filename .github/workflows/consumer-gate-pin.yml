@@ -179,6 +179,7 @@ jobs:
 
           Acceptance:
           pnpm exec rstest run --config=scripts/rstest/rstest.config.ts --include packages/guards/src/generate-consumer-gate.test.ts
+          bash -c 'pin="\$(grep -oE "a11ign/a11ign@[0-9a-f]{40}" .github/workflows/consumer-gate.yml | cut -d@ -f2)"; git cat-file -e "\$pin" 2>/dev/null || git fetch -q --no-write-fetch-head --depth=1 origin "\$pin"; git diff --quiet "\$pin" HEAD -- action.yml'
           EOF
           # ONE commit carries both files (#5212): a tree built on this commit's own tree with exactly those two entries, a commit on it whose only
           # parent is this commit, and the branch moved straight onto that commit. The Contents API would make a commit per file, and a branch
