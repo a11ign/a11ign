@@ -167,6 +167,10 @@ const AUTH_REMEDIATION: Record<AuthFault, FaultRemediation> = {
   },
 };
 
+/** The `own-nvda-*` faults (worker 0.30.0) come only from a capture that asked for that backend, never from the default. */
+const OWN_BACKEND = "This only happens on a capture that asked for `screenReaderBackend: \"own\"`, the worker's own NVDA build. ";
+const OWN_LOG = "the worker's message, which says what was missed. If you operate the worker, its log for that capture.";
+
 export const FAULT_REMEDIATION: Record<string, FaultRemediation> = {
   ...AUTH_REMEDIATION,
   "screen-reader-mute": {
@@ -334,14 +338,67 @@ export const FAULT_REMEDIATION: Record<string, FaultRemediation> = {
   },
   "contained": {
     what: "The screen reader reached the right page (the title matches) but read almost none of it -- "
-      + "the documented shape of opening on a cookie or consent overlay that Escape did not dismiss. "
+      + "the documented shape of opening on a cookie or consent overlay that the capture could not get past. "
       + "Reporting no findings rather than describing the dialog is deliberate: an overlay's own text is "
       + "not a finding about your page.",
     tryThis: "Run again against a URL that skips the banner -- a staging build, or a page reached with "
-      + "the cookie already set -- or tell us: an overlay Escape could not dismiss is a defect in this "
-      + "tool, not in your page.",
+      + "the cookie already set -- or tell us: the report should say what the overlay is, and reading "
+      + "no further is this tool's limit, not a defect in your page.",
     whereToLook: "docs/try-it.md, \"The consent banner is the real risk\" -- the same guidance a first "
       + "reader is sent before they run this at all.",
+  },
+  "own-nvda-not-installed": {
+    what: "The worker has no build of its own NVDA, so it refused the capture before starting anything.",
+    tryThis: OWN_BACKEND
+      + "Leave `screenReaderBackend` out to use the default, or install that build on a worker you operate.",
+    whereToLook: OWN_LOG,
+  },
+  "own-nvda-socket-closed": {
+    what: "The connection to the NVDA add-on closed, failed or went silent, so the capture was ended.",
+    tryThis: OWN_BACKEND
+      + "Run the capture again. The worker treats this as recoverable.",
+    whereToLook: OWN_LOG,
+  },
+  "own-nvda-no-gesture": {
+    what: "NVDA did not press a key the worker sent, or the add-on refused it.",
+    tryThis: OWN_BACKEND
+      + "Run the capture again. If it repeats on a worker you operate, check that the NVDA build matches the worker's release.",
+    whereToLook: OWN_LOG,
+  },
+  "own-nvda-no-script-done": {
+    what: "NVDA pressed a key and the command behind it never finished.",
+    tryThis: OWN_BACKEND
+      + "Run the capture again. The worker treats this as recoverable.",
+    whereToLook: OWN_LOG,
+  },
+  "own-nvda-frozen": {
+    what: "NVDA stopped answering the worker, although its add-on was still running.",
+    tryThis: OWN_BACKEND
+      + "Run the capture again. The worker treats this as recoverable.",
+    whereToLook: OWN_LOG,
+  },
+  "own-nvda-events-lost": {
+    what: "The add-on lost some of what NVDA reported, so the record of a step would not be whole.",
+    tryThis: OWN_BACKEND
+      + "Run the capture again. The worker treats this as recoverable.",
+    whereToLook: OWN_LOG,
+  },
+  "own-nvda-build-outdated": {
+    what: "The NVDA build on the worker is older than the worker expects.",
+    tryThis: OWN_BACKEND
+      + "Do not retry: a second capture meets the same build. Install the build this worker's release was made for, or leave `screenReaderBackend` out.",
+    whereToLook: OWN_LOG,
+  },
+  "own-nvda-focus-mode": {
+    what: "NVDA stayed in focus mode, so the page could not be read line by line.",
+    tryThis: OWN_BACKEND
+      + "Look at whether the page puts focus into an editor or other field as it loads. A retry is not known to help.",
+    whereToLook: OWN_LOG,
+  },
+  "read-only-blank": {
+    what: "Every line the screen reader read was `blank`, twice, with the right window in front: it was never in the page's content.",
+    tryThis: "Check the URL in an ordinary browser: a page with nothing to read, or one that puts focus in an empty editor as it loads, does this. A retry is not known to help.",
+    whereToLook: "the worker's message, and the page itself. If you operate the worker, the `readOnlyBlank` mark in the `diagnostics` of its error response.",
   },
 };
 
