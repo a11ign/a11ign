@@ -18,7 +18,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -284,10 +284,27 @@ function acceptanceFileFault(script: string): string | null {
 test("#5212: the repair writes its own .acceptance/ file, named for the commit, checks the branch differs by that file and consumer-gate.yml alone, and the body points at it", () => {
   const script = workflow.jobs.repair.steps.find((s) => s.env?.BRANCH !== undefined)?.run ?? "";
   assert.equal(acceptanceFileFault(script), null);
-  assert.match(script, /cat > "\$acceptance_file" <<EOF\n\s*[^\n]*\n\n\s*Acceptance:\n\s*pnpm exec rstest run [^\n]*generate-consumer-gate\.test\.ts\n\s*EOF/, "the file holds the Acceptance: command the body used to");
+  assert.match(script, /cat > "\$acceptance_file" <<EOF\n\s*[^\n]*\n\n\s*Acceptance:\n\s*pnpm exec rstest run [^\n]*generate-consumer-gate\.test\.ts\n\s*bash -c '[^\n]*'\n\s*EOF/, "the file holds the Acceptance: command the body used to, then the check of the committed pin");
   const body = script.slice(script.indexOf('cat > "$body_file"'));
   assert.doesNotMatch(body, /^\s*Acceptance:$/m, "an Acceptance: block in the body is the deprecated fallback (ADR 0044), and a second source");
   assert.match(body, /Closes: none -- /, "the body keeps Closes");
+});
+
+test("the repair's acceptance reads the COMMITTED pin: it passes when action.yml is the pin's, and fails when action.yml changed since (the review of #5815)", () => {
+  const script = workflow.jobs.repair.steps.find((s) => s.env?.BRANCH !== undefined)?.run ?? "";
+  const written = script.match(/^\s*(bash -c '[^\n]*')$/m)?.[1];
+  assert.ok(written, "the acceptance file has no check of the committed pin");
+  // The heredoc is unquoted, so the shell that writes the file turns `\$` into `$`.
+  const command = written.replaceAll("\\$", "$");
+  withGitSandbox((sandbox) => {
+    const { v1, v2 } = staleFixture(sandbox);
+    const statusAtPin = (pin: string) => {
+      commitFiles(sandbox, { [CONSUMER_GATE_PATH]: gate(pin) });
+      return spawnSync("sh", ["-c", command], { cwd: sandbox.dir, env: sandboxGitEnv() }).status;
+    };
+    assert.equal(statusAtPin(v1), 1, "a stale pin");
+    assert.equal(statusAtPin(v2), 0, "the pin of the commit that last changed action.yml");
+  });
 });
 
 test("#5212: THE OLD WORKFLOW FAILS IT -- a repair that writes only consumer-gate.yml, one with a fixed name, and one that never checks the paths are each refused", () => {
