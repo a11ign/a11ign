@@ -1,3 +1,4 @@
+// no-token: none -- runs the workflow's shell behind a fake `gh`, `agent-org` and `sleep` put first on PATH; nothing reaches GitHub.
 /**
  * #4413: the #3211 agreement step in `ci.yml` must not read a run that CONCURRENCY cancelled as a verdict, and a pull-request description edit
  * that touched nothing a check reads must not cost the PR its green. The pieces are shell inside the workflow, so this runs THAT SHELL, taken
