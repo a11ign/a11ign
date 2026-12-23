@@ -120,6 +120,14 @@ export interface CaptureRequest {
   reuseScreenReader?: boolean;
 
   /**
+   * Which NVDA session reads the page (A11-814). Absent means `"guidepup"`, the default. `"own"` is the worker's own
+   * NVDA build, refused with `own-nvda-not-installed` on a worker without it.
+   */
+  screenReaderBackend?: "guidepup" | "own";
+  /** A pause in milliseconds after each key of the `"own"` session (A11-903); refused for `"guidepup"`. */
+  ownStepPauseMs?: number;
+
+  /**
    * Client-minted, so it can be asked about again after a lost response — the id has to come from the
    * caller, since a worker-minted one would be returned in the very response that went missing.
    */

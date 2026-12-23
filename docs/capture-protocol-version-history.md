@@ -529,3 +529,30 @@ The guidepup move raises no protocol number: `guidepupVersion` and `screenReader
 
 **The cost is a recapture.** Captures cached at 38 or below, or taken with NVDA 2026.1.1, are not reused. The fleet's pin
 moves separately, in `a11ign/control`, once the self-agreement gate holds on the trial boxes (A11-813).
+
+## 41 → 50 (2026-12-23): a11ign's Action takes worker 0.30.0 (A11-906)
+
+`screenreader-worker` 0.30.0 moves the capture protocol from 41 to 50. Its runtime dependency is 0.26.0's
+(`@guidepup/guidepup` 0.41.1), so NVDA does not move. It adds nine fault codes: `read-only-blank`, and eight `own-nvda-*`
+codes that only a capture asking for `screenReaderBackend: "own"` can meet.
+
+- **41 → 42** (A11-820): a modal dialog open as the capture begins is no longer closed by the worker's own Escapes.
+- **42 → 43** (A11-820): the three recovery anchors hold their Escape for that dialog too.
+- **43 → 44** (A11-820): getting focus out of a field inside an open modal leaves it in that modal.
+- **44 → 45** (A11-848): the census's `link` count leaves out links the browser does not render or that are `[inert]`.
+- **45 → 46** (A11-819): a page a modal seals is read from inside it, and every capture marks `sealedModal`.
+- **46 → 47** (A11-819): a heading, graphic or link sweep that records nothing on a page holding one walks again from the top.
+- **47 → 48** (A11-892): the census counts the headings and links the browser's tree holds.
+- **48 → 49** (A11-879): a cold launch navigates once the dialog watch is attached, so a page's own dialog fails at once.
+- **49 → 50** (A11-867): `dialogEvents` holds the dialogs inside the page's frames as well as the top document's.
+
+**The cost is a recapture.** The protocol is part of the capture cache key, so a client that caches by it does not reuse a
+capture taken at 41 or below and takes it again the next time it needs that page. Nothing deletes or rewrites a stored
+capture. The fleet's pin moves separately, in `a11ign/control`, once the self-agreement gate holds (A11-906).
+
+**Stored captures.** Foresay's frozen exam and development captures stay valid as evidence. They are committed files in
+`a11ign/announcement-emulator`: each record names its protocol and NVDA version, and the NVDA 2026.3.2 ones (protocol 41)
+were taken on worker 0.26.0, as their folder's README says. Its `middleware/agreement/measure.py` reads the protocol only
+to ask whether a record is 25 or later. They remain what that worker read, and a figure scored on them is a figure against
+it. A11-906 does not take them again, and adds none of its own captures to either set. Comparing a protocol 50 capture with
+a protocol 41 one mixes the worker's changes with the page's, so a later recapture is a new set in its own folder.

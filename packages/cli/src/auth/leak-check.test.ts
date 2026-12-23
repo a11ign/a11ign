@@ -234,13 +234,17 @@ const inspected = (root: string): string[] => [
 /** The writers, each with its reason. `leak-check.ts` writes its own scrubbed output into the temp directory it was handed, and no state.
  *  `auth-trail.ts` writes the sign-in loop's trail (#5510): only the file the CALLER names, holding each loop's screens, the alerts and
  *  controls each showed (role and name, #5674), the control pressed and outcome, never a value (its own test pins that), and nothing reads it back as state.
- *  The worker's capture chunk writes only a profile identity stamp (below). */
+ *  The worker's capture chunk writes a profile identity stamp and, for its own NVDA, two session files (below). */
 const ALLOWED = [
   { file: `${AUTH_DIR}/leak-check.ts`, kind: "call" }, { file: `${AUTH_DIR}/leak-check.ts`, kind: "import" },
   { file: `${AUTH_DIR}/auth-trail.ts`, kind: "call" }, { file: `${AUTH_DIR}/auth-trail.ts`, kind: "import" },
-  // The worker's capture chunk (0.19.0): its one write is the browser profile's identity stamp, `.a11y-profile-id`, a random id the worker
+  // The worker's capture chunk (0.19.0): one write is the browser profile's identity stamp, `.a11y-profile-id`, a random id the worker
   // writes into its own profile directory so it can tell a profile it made from one it adopted. It holds no credential and no state.
   { file: WORKER_AUTH_FILES[1], kind: "call" }, { file: WORKER_AUTH_FILES[1], kind: "import" },
+  // Its two others (0.30.0), reached only with `screenReaderBackend: "own"`: the NVDA add-on's `settings.json` (the port and a token the
+  // worker makes for that session, in a temporary configuration folder) and `nvda-process.json` (the NVDA's pid and paths, so the next
+  // session can end it). Neither holds a login's credential or anything of the signed-in page.
+  { file: WORKER_AUTH_FILES[1], kind: "call" }, { file: WORKER_AUTH_FILES[1], kind: "call" },
 ];
 
 test("THE TOOL WRITES NO STATE FILE: every write under the auth code and the worker's login is an allowlisted writer, with its reason", () => {
