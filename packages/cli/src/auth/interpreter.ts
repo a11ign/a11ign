@@ -23,7 +23,7 @@ import { assertLiteralIsNotSecret, STEP_MODIFIERS, type FlowStep, type PageCondi
 import { parseTotpSecret } from "./otpauth.js";
 import type { StateCookie, StateEntries } from "./scrub.js";
 import {
-  runLoop, type Action, type Branch, type LoopOptions, type LoopResult, type ScreenControl, type ScreenObservation, type FieldSource,
+  runLoop, type Action, type Branch, type LoopOptions, type LoopResult, type ScreenControl, type ScreenObservation, type ScreenText, type FieldSource,
 } from "./screen-loop.js";
 import { codeForUse } from "./totp.js";
 
@@ -458,7 +458,36 @@ export function isUnnamedAlert(node: AxNode): boolean {
   return node.role === "alert" && normalise(node.name) === "";
 }
 
-export async function observeScreen(driver: AuthDriver, stop: PageCondition): Promise<ScreenObservation> {
+/** A run of this many digits may be a one-time code, typed or shown. */
+const CODE_LIKE = /\d{6}/;
+
+/** Compared without case or spaces: a page lowercases an address and groups a seed in fours. */
+const squashed = (text: string): string => text.replace(/\s+/g, "").toLowerCase();
+
+/** The ancestors of a node, nearest first. */
+function ancestorsOf(node: AxNode, byId: ReadonlyMap<string, AxNode>): AxNode[] {
+  const parent = node.parentId === undefined ? undefined : byId.get(node.parentId);
+  return parent ? [parent, ...ancestorsOf(parent, byId)] : [];
+}
+
+/**
+ * The page's static text, for the trail (`ScreenObservation.texts`). Left out: text beneath a field (what was typed sits there),
+ * text holding one of the run's own values, and text with digits enough to be a one-time code.
+ */
+function staticTexts(nodes: readonly AxNode[], secrets: readonly string[]): ScreenText[] {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const hidden = secrets.map(squashed).filter((secret) => secret !== "");
+  const mayBeRecorded = (name: string): boolean => name !== "" && !CODE_LIKE.test(name) && !hidden.some((s) => squashed(name).includes(s));
+  return nodes.filter((node) => !node.ignored && node.role === "StaticText").flatMap((node) => {
+    const name = normalise(node.name);
+    const ancestors = ancestorsOf(node, byId);
+    if (!mayBeRecorded(name) || ancestors.some((up) => HOLDS_A_TYPED_VALUE.has(up.role))) return [];
+    return [{ role: node.role, name, within: ancestors.filter((up) => !up.ignored).map((up) => up.role) }];
+  });
+}
+
+/** `secrets` are the values the run types: no recorded text may hold one. */
+export async function observeScreen(driver: AuthDriver, stop: PageCondition, secrets: readonly string[] = []): Promise<ScreenObservation> {
   const nodes = await driver.axNodes();
   const named = nodes.map((node) => (isUnnamedAlert(node) ? { ...node, name: textUnder(node, nodes) } : node));
   const live = named.filter((node) => !node.ignored && normalise(node.name) !== "");
@@ -466,6 +495,7 @@ export async function observeScreen(driver: AuthDriver, stop: PageCondition): Pr
     controls: live.filter((node) => SCREEN_ROLES.has(node.role)).map((node) => ({ role: node.role, name: normalise(node.name) })),
     headings: live.filter((node) => node.role === "heading").map((node) => normalise(node.name)),
     signedIn: expectationMet(nodes, stop),
+    texts: staticTexts(nodes, secrets),
   };
 }
 
@@ -477,6 +507,13 @@ async function valueFor(source: FieldSource, action: Extract<Action, { kind: "ty
   if (source === "organization") return String(action.organization);
   const secret = parseTotpSecret(readCredential(settings.totp as string, run.env));
   return codeForUse(secret.seed, run.pacing.now, run.pacing.pause, secret);
+}
+
+/** The values a sign-in types or derives codes from. An `otpauth:` URI's seed is listed apart: a page shows the seed alone. */
+function secretsOf({ username, password, totp }: AutoSettings, env: Environment): string[] {
+  const values = [username, password, totp].map((name) => (name === undefined ? "" : env[name] ?? ""));
+  const seedInUri = /[?&]secret=([^&]+)/i.exec(values[2])?.[1] ?? "";
+  return [...values, seedInUri];
 }
 
 const clickNamed = async (control: ScreenControl, run: RunContext, where: string): Promise<void> =>
@@ -512,8 +549,8 @@ function loopEnded(result: LoopResult, where: string): AuthError {
  * A branch as the loop's mark carries it: what the screen showed, and the re-observations written on the branch the loop acted on
  * (#5690). `lastSeen` is carried only where the loop wrote it, so a branch whose screen was never seen again has none.
  */
-const markedBranch = ({ screen, kind, alerts, controls, reobserved, lastSeen }: Branch): Record<string, unknown> => ({
-  screen, kind, alerts, controls, reobserved, ...(lastSeen && { lastSeen }),
+const markedBranch = ({ screen, kind, alerts, controls, messages, reobserved, lastSeen }: Branch): Record<string, unknown> => ({
+  screen, kind, alerts, controls, ...(messages && { messages }), reobserved, ...(lastSeen && { lastSeen }),
 });
 
 /**
@@ -527,8 +564,9 @@ async function runAuto(run: RunContext, { where, index }: { where: string; index
     throw new AuthError("auth-login-failed", `the login did not complete at ${where}: auto: needs the loop's credential variables and an expect: after it`);
   }
   const { totp } = run.auto;
+  const secrets = secretsOf(run.auto, run.env);
   const result = await runLoop({
-    observe: () => observeScreen(run.driver, next.expect),
+    observe: () => observeScreen(run.driver, next.expect, secrets),
     act: (action) => actOnScreen(action, run, { where, index }),
     ...run.pacing,
     config: { organization: run.auto.organization, totpSeedConfigured: totp !== undefined && (run.env[totp] ?? "") !== "" },

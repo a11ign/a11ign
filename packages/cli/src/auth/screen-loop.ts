@@ -30,11 +30,20 @@ export interface ScreenControl {
   readonly className?: string;
 }
 
+/** One run of static text on the page. `within` is the roles of its ancestors, nearest first, so an alert or live region around it shows. */
+export interface ScreenText {
+  readonly role: string;
+  readonly name: string;
+  readonly within: readonly string[];
+}
+
 export interface ScreenObservation {
   readonly controls: readonly ScreenControl[];
   readonly headings: readonly string[];
   /** The signed-in check held on this page (`signed-in-check.ts`'s `loginVerdict`): the loop's exit condition. */
   readonly signedIn: boolean;
+  /** The page's static text, for the trail only: nothing that classifies a screen reads it. Absent from a reader that does not collect it. */
+  readonly texts?: readonly ScreenText[];
 }
 
 export const FORM_SCREENS = [
@@ -316,10 +325,15 @@ export interface Branch {
   /** What the screen showed when the branch was taken (#5674): the trail writes these beside it, role and name only. */
   readonly alerts: readonly ScreenControl[];
   readonly controls: readonly ScreenControl[];
+  /**
+   * On a screen seen again (`observed` and `lastSeen`): the text that was not on it when the loop acted, so a refusal shown as plain
+   * text is on record. `[]` is nothing new; absent is not recorded.
+   */
+  readonly messages?: readonly ScreenText[];
   /** On the branch the loop acted on: how many observations after the action showed its screen again. `0` is a reading too (#5689). */
   readonly reobserved?: number;
   /** On the same branch, once `reobserved` is above 0: what the screen showed at the last of those observations, equal or not (#5689). */
-  readonly lastSeen?: Pick<Branch, "alerts" | "controls">;
+  readonly lastSeen?: Pick<Branch, "alerts" | "controls" | "messages">;
 }
 
 export interface LoopResult {
@@ -351,6 +365,8 @@ interface LoopState {
   lastActed: Screen | undefined;
   /** Where the branch the loop last acted on sits in `branches`, so its count can be written again as the screen is seen (#5689). */
   actedAt: number;
+  /** The text the screen showed when the loop last acted on it: what a later reading of that screen shows beyond this is new. */
+  textActedOn: ReadonlySet<string>;
   /** The reading (`readingOf`) last written to `branches`: a re-observed screen is written again only when it has moved from this. */
   lastRecorded: string;
   /** The last page that matched nothing or more than one screen, for the budget's ending. */
@@ -383,14 +399,21 @@ function shownBy(o: ScreenObservation): Pick<Branch, "alerts" | "controls"> {
   return { alerts: o.controls.filter((c) => c.role === "alert"), controls: o.controls };
 }
 
+/** What the screen the loop acted on shows now, with the text that has appeared on it since. */
+function reshownBy(o: ScreenObservation, state: LoopState): Pick<Branch, "alerts" | "controls" | "messages"> {
+  const messages = o.texts?.filter((text) => !state.textActedOn.has(text.name));
+  return { ...shownBy(o), ...(messages && { messages }) };
+}
+
 /**
- * What a screen shows, as the trail would write it: the role and name of its alerts and controls. A value is not part of
- * it, so a field that has been typed into reads the same as one that has not.
+ * What a screen shows, as the trail would write it: the role and name of its alerts and controls, and its new text. A value is not
+ * part of it, so a field that has been typed into reads the same as one that has not.
  */
-const readingOf = (o: ScreenObservation): string => {
-  const { alerts, controls } = shownBy(o);
-  return JSON.stringify([alerts, controls].map((nodes) => nodes.map(({ role, name }) => [role, name])));
-};
+const readingOf = ({ alerts, controls, messages = [] }: Pick<Branch, "alerts" | "controls" | "messages">): string =>
+  JSON.stringify([
+    ...[alerts, controls].map((nodes) => nodes.map(({ role, name }) => [role, name])),
+    messages.map(({ role, name, within }) => [role, name, within]),
+  ]);
 
 async function actOn(screen: Screen, o: ScreenObservation, options: LoopOptions, state: LoopState): Promise<LoopResult | undefined> {
   const action = nextAction(screen, options.config, o);
@@ -402,7 +425,8 @@ async function actOn(screen: Screen, o: ScreenObservation, options: LoopOptions,
   const note = "note" in action ? action.note : undefined;
   state.branches.push(note ? { screen, kind: action.kind, note, ...shown, reobserved: 0 } : { screen, kind: action.kind, ...shown, reobserved: 0 });
   state.actedAt = state.branches.length - 1;
-  state.lastRecorded = readingOf(o);
+  state.textActedOn = new Set(o.texts?.map((text) => text.name));
+  state.lastRecorded = readingOf(reshownBy(o, state));
   await options.act(action);
   state.lastActed = screen;
   return undefined;
@@ -414,7 +438,7 @@ async function actOn(screen: Screen, o: ScreenObservation, options: LoopOptions,
  */
 function noteReobserved(o: ScreenObservation, state: LoopState): void {
   const acted = state.branches[state.actedAt];
-  state.branches[state.actedAt] = { ...acted, reobserved: (acted.reobserved ?? 0) + 1, lastSeen: shownBy(o) };
+  state.branches[state.actedAt] = { ...acted, reobserved: (acted.reobserved ?? 0) + 1, lastSeen: reshownBy(o, state) };
 }
 
 /**
@@ -424,10 +448,11 @@ function noteReobserved(o: ScreenObservation, state: LoopState): void {
  */
 function recordReshown(screen: Screen, o: ScreenObservation, state: LoopState): undefined {
   noteReobserved(o, state);
-  const reading = readingOf(o);
+  const shown = reshownBy(o, state);
+  const reading = readingOf(shown);
   if (reading === state.lastRecorded) return undefined;
   state.lastRecorded = reading;
-  state.branches.push({ screen, kind: "observed", ...shownBy(o) });
+  state.branches.push({ screen, kind: "observed", ...shown });
   return undefined;
 }
 
@@ -468,6 +493,7 @@ export async function runLoop(options: LoopOptions): Promise<LoopResult> {
     branches: [],
     lastActed: undefined,
     actedAt: -1,
+    textActedOn: new Set(),
     lastRecorded: "",
     unmatched: undefined,
     unmatchedKey: "",
