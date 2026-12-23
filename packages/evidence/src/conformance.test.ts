@@ -130,6 +130,9 @@ test("#1873: every truncated-sweep stop code is glossed in plain language, not l
     silent: /silent -- no new speech arrived after retries, cause unknown/,
     channelReset: /channelReset -- the screen reader's speech log was rebuilt mid-sweep/,
     focusModeStuck: /focusModeStuck -- the page trapped keyboard focus/,
+    budget: /budget -- used all the steps planned for this page before running out of elements/,
+    met: /met -- read down from the top after an earlier step limit, and stopped on reaching the part already read/,
+    browseModeNotEstablished: /browseModeNotEstablished -- the screen reader could not be confirmed to be in browse mode, so the sweep stopped without pressing its next key/,
   };
   for (const [stop, expected] of Object.entries(glossed)) {
     const [, fullPages] = conformanceScope({ ...CLEAN, sweeps: [{ type: "link", stop }] });
@@ -150,6 +153,13 @@ test("#1881: the `silent` gloss states what the producer actually guarantees, no
     "a fresh reader must not come away believing NVDA definitely failed");
   assert.doesNotMatch(fullPages.limitation, /\bfailed\b/i,
     "the honest state is an ambiguity the producer itself could not resolve, not a failure claim");
+});
+
+test("a `met` stop is reported as incomplete, without calling it a failure or a full examination", () => {
+  const [, fullPages] = conformanceScope({ ...CLEAN, sweeps: [{ type: "link", stop: "met" }] });
+  assert.equal(fullPages.establishes, "Part of the page was examined.");
+  assert.match(fullPages.limitation, /INCOMPLETE/);
+  assert.doesNotMatch(fullPages.limitation, /\bfail(ed|ure)?\b|in full/i);
 });
 
 test("an untruncated run still admits iframes and post-interaction content", () => {
@@ -217,7 +227,8 @@ test("only `exhausted` and `repeat` count as the page ending first", () => {
   // Everything else is us stopping first. Getting this backwards would silently restore the false
   // full-page claim: a capped sweep would be reported as complete.
   assert.equal(truncatedSweeps([{ type: "h", stop: "exhausted" }, { type: "l", stop: "repeat" }]).length, 0);
-  for (const stop of ["cap", "deadline", "error", "silent", "channelReset", "focusModeStuck"]) {
+  for (const stop of ["cap", "deadline", "error", "silent", "channelReset", "focusModeStuck", "budget", "met",
+    "browseModeNotEstablished"]) {
     assert.equal(truncatedSweeps([{ type: "h", stop }]).length, 1, `${stop} means we stopped first`);
   }
 });
