@@ -1709,7 +1709,9 @@ export function titleOf(html: string): string {
  * Why a channel's evidence is incomplete. Four kinds, because they need four different responses.
  *
  *   starved   the shared capture deadline ran out before this sweep ran. The evidence is missing.
- *   capped    the per-direction step cap was reached. Often the cursor RE-WALKING rather than a big page:
+ *   capped    a per-direction step limit is why the channel is incomplete: the fixed ceiling (`cap`), the
+ *             steps planned for the page (`budget`), or a walk from the top stopping where an earlier
+ *             limited walk had read (`met`). A `cap` is often the cursor RE-WALKING rather than a big page:
  *             250 steps yielding 41 unique links is a dedupe fault, not a large document. A different bug
  *             from starvation and it must not be collapsed into it.
  *   faulted   the sweep or the read-through errored, or focus mode could not be escaped.
@@ -1738,6 +1740,8 @@ const KIND_BY_REASON: Record<string, TruncationKind> = {
   deadline: "starved",
   cap: "capped",
   maxSteps: "capped",
+  budget: "capped",
+  met: "capped",
   error: "faulted",
   stepError: "faulted",
   focusModeStuck: "faulted",
