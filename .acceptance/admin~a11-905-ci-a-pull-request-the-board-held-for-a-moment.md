@@ -1,4 +1,4 @@
-A pull request the board holds (`hold:board`) keeps `deliberateRefusals` waiting, so `gate` is not turned red. A `meta` run reruns the failed jobs of a code run that only a hold turned red. A failed `ts`, `acceptance` or any other job still fails both kinds of run.
+A pull request the board holds (`hold:board`) keeps `deliberateRefusals` waiting, so `gate` is not turned red. Nothing is rerun: a code run already red from a hold is rerun by hand, and no job gets a new permission. A failed `ts`, `acceptance` or any other job still fails both kinds of run.
 
 The tests run the shell taken out of the parsed `ci.yml` behind fake `gh`, `agent-org` and `sleep`.
 

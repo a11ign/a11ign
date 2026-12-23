@@ -64,7 +64,6 @@ case "$2" in repos/a11ign/a11ign/*) ;; *) echo "fake gh: not this repository's p
 case "$2" in
   */actions/workflows/ci.yml/runs?*) key=runs; body="$FIXTURES/runs.json" ;;
   */actions/runs/*/jobs?*) key=jobs; body="$FIXTURES/jobs.json" ;;
-  */actions/runs/*/rerun-failed-jobs) key=rerun; body=/dev/null ;;
   */pulls/*/reviews*) key=reviews; body="$FIXTURES/reviews.json" ;;
   */pulls/*) case "$*" in *head.sha*) key=head; body="$FIXTURES/head.txt" ;; *) key=pulls; body="$FIXTURES/pulls.txt" ;; esac ;;
   *) echo "fake gh: unexpected path $2" >&2; exit 2 ;;
@@ -88,13 +87,12 @@ done
 `;
 const FAKE_SLEEP = "#!/bin/sh\nexit 0\n";
 
-interface Scenario { script?: Partial<Record<"runs" | "jobs" | "pulls" | "reviews" | "head" | "rerun", string[]>>; runs?: unknown[]; jobs?: unknown[]; reviews?: unknown[]; liveHead?: string }
+interface Scenario { script?: Partial<Record<"runs" | "jobs" | "pulls" | "reviews" | "head", string[]>>; runs?: unknown[]; jobs?: unknown[]; reviews?: unknown[] }
 const CODE_RUN = { id: 100, created_at: "2026-10-12T10:00:00Z", display_title: "A title", status: "completed", conclusion: "success" };
 const META_RUN = { id: 101, created_at: "2026-10-12T10:01:00Z", display_title: "A title [meta event, edited]", status: "completed", conclusion: "success" };
 const GREEN_JOBS = [{ name: "acceptance", status: "completed", conclusion: "success" }, { name: "gate", status: "in_progress", conclusion: null }];
 
-function run(script: string, asked: Scenario, env: Record<string, string>) {
-  const scenario = { liveHead: "queuehead1", ...asked };
+function run(script: string, scenario: Scenario, env: Record<string, string>) {
   const dir = mkdtempSync(join(tmpdir(), "poll-5xx-"));
   mkdirSync(join(dir, "bin"));
   for (const [name, text] of [["gh", FAKE_GH], ["node", FAKE_NODE], ["sleep", FAKE_SLEEP]]) {
@@ -105,8 +103,8 @@ function run(script: string, asked: Scenario, env: Record<string, string>) {
   writeFileSync(join(dir, "jobs.json"), JSON.stringify({ jobs: scenario.jobs ?? GREEN_JOBS }));
   writeFileSync(join(dir, "pulls.txt"), "no-release: the body\n");
   writeFileSync(join(dir, "reviews.json"), (scenario.reviews ?? []).map((review) => JSON.stringify(review)).join("\n"));
-  writeFileSync(join(dir, "head.txt"), `${scenario.liveHead}\n`);
-  for (const key of ["runs", "jobs", "pulls", "reviews", "head", "rerun"] as const) {
+  writeFileSync(join(dir, "head.txt"), "queuehead1\n");
+  for (const key of ["runs", "jobs", "pulls", "reviews", "head"] as const) {
     writeFileSync(join(dir, `script-${key}`), (scenario.script?.[key] ?? []).join("\n") + "\n");
     writeFileSync(join(dir, `calls-${key}`), "");
   }
@@ -134,7 +132,7 @@ function run(script: string, asked: Scenario, env: Record<string, string>) {
 // ---------------------------------------------------------------------------------------------------------------------------------------
 // 1. The agreement step
 
-const POLL = { ATTEMPTS: "4", POLL_SECONDS: "0", PR_NUMBER: "7" };
+const POLL = { ATTEMPTS: "4", POLL_SECONDS: "0" };
 const agree = (kind: "code" | "meta", scenario: Scenario, self = kind === "code" ? "100" : "101") =>
   run(AGREEMENT, scenario, { ...POLL, KIND: kind, GITHUB_RUN_ID: self });
 
@@ -187,23 +185,6 @@ test("controls: a genuine failure still fails on the first poll, and a 5xx then 
   const after = agree("code", { jobs: failing, script: { runs: ["502"] } });
   assert.equal(after.code, 1, "the retry must not turn a real failure green");
   assert.match(after.out, /concluded 'failure'/);
-});
-
-// ---------------------------------------------------------------------------------------------------------------------------------------
-// 1b. A11-905: the calls a meta run makes to rerun a code run that only a hold made red.
-
-const RED_CODE_RUN = { ...CODE_RUN, conclusion: "failure", run_attempt: 1 };
-const HOLD_RED = { liveHead: "head1", runs: [RED_CODE_RUN, META_RUN], jobs: [{ name: "gate", status: "completed", conclusion: "failure" }] };
-
-test("a 5xx on the head read or on the rerun request is polled again, and a 4xx fails at once", () => {
-  for (const key of ["head", "rerun"] as const) {
-    const unavailable = agree("meta", { ...HOLD_RED, script: { [key]: ["502"] } });
-    assert.equal(unavailable.calls(key), 2, `${key}: ${unavailable.out}`);
-    const refused = agree("meta", { ...HOLD_RED, script: { [key]: ["403"] } });
-    assert.equal(refused.code, 1);
-    assert.equal(refused.calls(key), 1, `${key}: ${refused.out}`);
-    assert.match(refused.out, /not a 5xx\), so it is not retried/);
-  }
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
@@ -363,7 +344,7 @@ function ghCalls(): string[] {
 }
 
 const SWEPT: Record<string, string> = {
-  "gate: gh api": "retried: every read and the rerun request go through `gh_read`, whose one `gh api` is the call found here (tested in sections 1 and 1b)",
+  "gate: gh api": "retried: both reads go through `gh_read`, whose one `gh api` is the call found here (tested in section 1)",
   "deliberateRefusals: gh api": "already tolerant: the label read that fails is not a hold, so `merge-guard` answers as it did before (ci-agreement-step-cancelled.test.ts)",
   "changeset: gh api": "retried: the inline loop in the `noRelease` step and `gh_read` in the `dependency` step, five reads on a 5xx or a transport error, a 4xx at once (sections 2 and 2b)",
   "bodyEdit: gh api": "already tolerant: a failed read answers `proseOnly=false` (more checks run, never a red one) and the step still exits 0",

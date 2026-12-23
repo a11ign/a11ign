@@ -9,7 +9,7 @@
  *      a `Field:` line or a section a check reads is not; and each of the refusals that would hide an unchecked edit (a base change, a label
  *      event, an unsettled previous meta run, an unreadable run list) is not.
  *
- *   3. THE BOARD'S HOLD (A11-905): the `deliberateRefusals` step waits on `hold:board` alone, and a meta run reruns a code run only a hold made red.
+ *   3. THE BOARD'S HOLD (A11-905): the `deliberateRefusals` step waits on `hold:board` alone, so no run is turned red by it.
  *
  * EVERY "does not fail" ASSERTION SITS BESIDE ITS "does fail" TWIN on the same fixture shape, so neither can pass on an empty or inert script.
  */
@@ -26,7 +26,7 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const CI_YML = join(REPO_ROOT, ".github/workflows/ci.yml");
 
 interface Step { id?: string; name?: string; run?: string; env?: Record<string, string | number> }
-const workflow = parseYaml(readFileSync(CI_YML, "utf8")) as { jobs: Record<string, { steps?: Step[] }> };
+const workflow = parseYaml(readFileSync(CI_YML, "utf8")) as { jobs: Record<string, { permissions?: Record<string, string>; steps?: Step[] }> };
 
 function stepScript(job: string, pick: (step: Step) => boolean): string {
   const step = workflow.jobs[job]?.steps?.find(pick);
@@ -39,10 +39,9 @@ const HOLD_WAIT = stepScript("deliberateRefusals", (s) => s.name?.startsWith("Th
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
 // A fake `gh` that answers the endpoints the scripts read from fixture files, and fails when a fixture is absent.
-// A rerun request (A11-905) is recorded in `reruns`, and copies what `after-rerun/` holds over the fixtures, so later reads answer differently.
 // `labels` holds one line for each label read, the `hold:` labels joined by a space; the last line answers every later read.
 
-interface Run { id: number; at: string; meta?: boolean; status?: string; conclusion?: string | null; attempt?: number }
+interface Run { id: number; at: string; meta?: boolean; status?: string; conclusion?: string | null }
 interface Job { name: string; status?: string; conclusion?: string | null }
 
 const FAKE_GH = `#!/bin/sh
@@ -50,23 +49,20 @@ const FAKE_GH = `#!/bin/sh
 case "$2" in
   */actions/workflows/ci.yml/runs?*) cat "$FIXTURES/runs.json" ;;
   */actions/runs/*/jobs?*) id=\${2#*/actions/runs/}; id=\${id%%/*}; cat "$FIXTURES/jobs-$id.json" ;;
-  */actions/runs/*/rerun-failed-jobs)
-    echo "$*" >> "$FIXTURES/reruns"
-    if [ -f "$FIXTURES/rerun-refused" ]; then echo "gh: Resource not accessible by integration (HTTP 403)" >&2; exit 1; fi
-    if [ -d "$FIXTURES/after-rerun" ]; then cp "$FIXTURES"/after-rerun/* "$FIXTURES"/; fi ;;
   */pulls/*)
-    case "$*" in
-      *head.sha*) cat "$FIXTURES/head" ;;
-      *) echo x >> "$FIXTURES/label-reads"; n=$(wc -l < "$FIXTURES/label-reads")
-         total=$(wc -l < "$FIXTURES/labels"); if [ "$n" -gt "$total" ]; then n=$total; fi
-         sed -n "\${n}p" "$FIXTURES/labels" ;;
-    esac ;;
+    echo x >> "$FIXTURES/label-reads"; n=$(wc -l < "$FIXTURES/label-reads")
+    total=$(wc -l < "$FIXTURES/labels"); if [ "$n" -gt "$total" ]; then n=$total; fi
+    sed -n "\${n}p" "$FIXTURES/labels" ;;
   *) echo "fake gh: unexpected path $2" >&2; exit 2 ;;
 esac
 `;
 
-interface Fixtures { runs?: Run[]; jobs?: Record<number, Job[]>; head?: string; afterRerun?: Fixtures; rerunRefused?: boolean }
-function writeAnswers(dir: string, { runs, jobs = {} }: Fixtures): void {
+interface Fixtures { runs?: Run[]; jobs?: Record<number, Job[]> }
+function fixtureDir({ runs, jobs = {} }: Fixtures): string {
+  const dir = mkdtempSync(join(tmpdir(), "agreement-"));
+  mkdirSync(join(dir, "bin"));
+  writeFileSync(join(dir, "bin/gh"), FAKE_GH);
+  chmodSync(join(dir, "bin/gh"), 0o755);
   if (runs) {
     const workflow_runs = runs.map((r) => ({
       id: r.id,
@@ -74,7 +70,6 @@ function writeAnswers(dir: string, { runs, jobs = {} }: Fixtures): void {
       display_title: r.meta ? "A title [meta event, edited]" : "A title",
       status: r.status ?? "completed",
       conclusion: r.conclusion === undefined ? "success" : r.conclusion,
-      run_attempt: r.attempt ?? 1,
     }));
     writeFileSync(join(dir, "runs.json"), JSON.stringify({ workflow_runs }));
   }
@@ -82,24 +77,10 @@ function writeAnswers(dir: string, { runs, jobs = {} }: Fixtures): void {
     const full = list.map((j) => ({ status: "completed", conclusion: "success", ...j }));
     writeFileSync(join(dir, `jobs-${id}.json`), JSON.stringify({ jobs: full }));
   }
-}
-
-function fixtureDir(fixtures: Fixtures): string {
-  const dir = mkdtempSync(join(tmpdir(), "agreement-"));
-  mkdirSync(join(dir, "bin"));
-  writeFileSync(join(dir, "bin/gh"), FAKE_GH);
-  chmodSync(join(dir, "bin/gh"), 0o755);
-  writeAnswers(dir, fixtures);
-  writeFileSync(join(dir, "head"), `${fixtures.head ?? "head1"}\n`);
-  if (fixtures.rerunRefused) writeFileSync(join(dir, "rerun-refused"), "");
-  if (fixtures.afterRerun) {
-    mkdirSync(join(dir, "after-rerun"));
-    writeAnswers(join(dir, "after-rerun"), fixtures.afterRerun);
-  }
   return dir;
 }
 
-function runScript(script: string, dir: string, env: Record<string, string>): { code: number | null; out: string; output: string; reruns: string[] } {
+function runScript(script: string, dir: string, env: Record<string, string>): { code: number | null; out: string; output: string } {
   const file = join(dir, "step.sh");
   writeFileSync(file, script);
   const outputFile = join(dir, "github-output");
@@ -108,17 +89,15 @@ function runScript(script: string, dir: string, env: Record<string, string>): { 
     encoding: "utf8",
     env: { PATH: `${join(dir, "bin")}:${process.env.PATH}`, FIXTURES: dir, GITHUB_OUTPUT: outputFile, REPO: "a11ign/a11ign", HEAD_SHA: "head1", ...env },
   });
-  const reruns = existsSync(join(dir, "reruns")) ? readFileSync(join(dir, "reruns"), "utf8").split("\n").filter(Boolean) : [];
-  return { code: result.status, out: `${result.stdout}${result.stderr}`, output: readFileSync(outputFile, "utf8"), reruns };
+  return { code: result.status, out: `${result.stdout}${result.stderr}`, output: readFileSync(outputFile, "utf8") };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
 // 1. The agreement step
 
 const T = (n: number) => `2026-10-09T07:${String(n).padStart(2, "0")}:00Z`;
-const AGREEMENT_ENV = { ATTEMPTS: "1", POLL_SECONDS: "0", PR_NUMBER: "7" };
+const AGREEMENT_ENV = { ATTEMPTS: "1", POLL_SECONDS: "0" };
 const JOBS_OK: Job[] = [{ name: "acceptance" }, { name: "gate", status: "in_progress", conclusion: null }];
-const TS_FAILED: Job[] = [{ name: "ts / run", conclusion: "failure" }, { name: "gate", conclusion: "failure" }];
 
 function agree(kind: "code" | "meta", self: number, fixtures: Fixtures) {
   return runScript(AGREEMENT, fixtureDir(fixtures), { ...AGREEMENT_ENV, KIND: kind, GITHUB_RUN_ID: String(self) });
@@ -169,7 +148,7 @@ test("a meta run: a cancelled code sibling is replaced by the newer code run, wh
   assert.equal(passes.code, 0, passes.out);
   assert.match(passes.out, /\(201\) concluded success/);
 
-  const fails = agree("meta", 202, { runs: [runs[0], { id: 201, at: T(2), conclusion: "failure" }, runs[2]], jobs: { 201: TS_FAILED } });
+  const fails = agree("meta", 202, { runs: [runs[0], { id: 201, at: T(2), conclusion: "failure" }, runs[2]] });
   assert.equal(fails.code, 1);
   assert.match(fails.out, /\(201\) concluded 'failure'/);
 });
@@ -179,12 +158,12 @@ test("a meta run: only cancelled code runs is a MISSING verdict that names the r
   assert.equal(out.code, 1, "this meta run cannot be green on work it did not see");
   assert.doesNotMatch(out.out, /concluded 'cancelled'/);
   assert.match(out.out, /no conclusion \('none'\).*not a verdict: 200; re-run the newest of them/);
-  const control = agree("meta", 202, { runs: [{ id: 200, at: T(1), conclusion: "failure" }, { id: 202, at: T(5), meta: true }], jobs: { 200: TS_FAILED } });
+  const control = agree("meta", 202, { runs: [{ id: 200, at: T(1), conclusion: "failure" }, { id: 202, at: T(5), meta: true }] });
   assert.match(control.out, /concluded 'failure'/, "the control: a failed code run is still reported as the failure it is");
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
-// 1b. A board hold (A11-905): the `deliberateRefusals` step waits on it, and a meta run reruns a code run that only a hold turned red.
+// 1b. A board hold (A11-905): the `deliberateRefusals` step waits on it.
 
 /** A fake `agent-org` whose `merge-guard` exits with the next line of `guard` (the last line answers every later call), and a `sleep` that returns. */
 const FAKE_AGENT_ORG = `#!/bin/sh
@@ -218,7 +197,7 @@ function holdOnThenOff() {
   return { waited, whileHeld };
 }
 
-test("A11-905: code run, hold on, hold off: the hold is pending, both kinds end green, and nothing is rerun", () => {
+test("A11-905: code run, hold on, hold off: the hold is pending, both kinds end green", () => {
   const { waited, whileHeld } = holdOnThenOff();
   assert.equal(waited.code, 0, waited.out);
   assert.equal(waited.sleeps, 2, "one wait for each read that showed the board's hold");
@@ -231,10 +210,9 @@ test("A11-905: code run, hold on, hold off: the hold is pending, both kinds end 
   assert.equal(code.code, 0, code.out);
   const meta = agree("meta", 102, { runs: HOLD_LIFTED });
   assert.equal(meta.code, 0, meta.out);
-  assert.equal(meta.reruns.length, 0);
 });
 
-test("A11-905: the same sequence with a failed `ts` in the code run ends red in both kinds, and nothing is rerun", () => {
+test("A11-905: the same sequence with a failed `ts` in the code run ends red in both kinds", () => {
   const { waited, whileHeld } = holdOnThenOff();
   assert.equal(waited.code, 0, waited.out);
   assert.match(whileHeld.out, /no conclusion \('pending'\)/);
@@ -243,68 +221,9 @@ test("A11-905: the same sequence with a failed `ts` in the code run ends red in 
   const gateJob = workflow.jobs.gate?.steps?.find((s) => s.name === "Every job that ran, ran clean")?.run ?? assert.fail("no first gate step");
   const code = runScript(gateJob.replace(/\$\{\{ needs\.ts\.result \}\}/, "failure").replace(/\$\{\{[^}]*\}\}/g, "success"), fixtureDir({}), {});
   assert.equal(code.code, 1, code.out);
-  const meta = agree("meta", 102, { runs, jobs: { 100: TS_FAILED } });
+  const meta = agree("meta", 102, { runs });
   assert.equal(meta.code, 1, meta.out);
   assert.match(meta.out, /\(100\) concluded 'failure'/);
-  assert.equal(meta.reruns.length, 0);
-});
-
-const ALREADY_RED: Run[] = [{ id: 100, at: T(0), conclusion: "failure" }, { id: 102, at: T(2), meta: true, status: "in_progress", conclusion: null }];
-const rerunGreen: Run[] = [{ id: 100, at: T(0), attempt: 2 }, ALREADY_RED[1]!];
-const rerunRed: Run[] = [{ id: 100, at: T(0), attempt: 2, conclusion: "failure" }, ALREADY_RED[1]!];
-const GATE_ALONE: Job[] = [{ name: "ts / run" }, { name: "python", conclusion: "skipped" }, { name: "gate", conclusion: "failure" }];
-const REFUSALS_AND_GATE: Job[] = [{ name: "deliberateRefusals", conclusion: "failure" }, { name: "gate", conclusion: "failure" }];
-const metaRunBesideRed = (fixtures: Fixtures, attempts = "3") =>
-  runScript(AGREEMENT, fixtureDir({ runs: ALREADY_RED, jobs: { 100: GATE_ALONE }, ...fixtures }), { ...AGREEMENT_ENV, ATTEMPTS: attempts, KIND: "meta", GITHUB_RUN_ID: "102" });
-
-test("A11-905: a code run red on a hold alone is run again, once, and then both kinds are green", () => {
-  for (const [what, jobs] of Object.entries({ "`gate` alone": GATE_ALONE, "a person's lifted hold": REFUSALS_AND_GATE })) {
-    const meta = metaRunBesideRed({ jobs: { 100: jobs }, afterRerun: { runs: rerunGreen } });
-    assert.equal(meta.code, 0, `${what}: ${meta.out}`);
-    assert.deepEqual(meta.reruns, ["api repos/a11ign/a11ign/actions/runs/100/rerun-failed-jobs -X POST"], what);
-    assert.match(meta.out, /\(100\) concluded success/);
-    const code = agree("code", 100, { runs: rerunGreen, jobs: { 102: JOBS_OK } });
-    assert.equal(code.code, 0, code.out);
-  }
-});
-
-test("A11-905: a rerun that fails again is final: red, and still only one request", () => {
-  const meta = metaRunBesideRed({ afterRerun: { runs: rerunRed } });
-  assert.equal(meta.code, 1, meta.out);
-  assert.match(meta.out, /concluded 'failure'/);
-  assert.equal(meta.reruns.length, 1);
-});
-
-test("A11-905: the listing that still shows the old attempt after the request is pending, not a verdict", () => {
-  const meta = metaRunBesideRed({});
-  assert.equal(meta.code, 1);
-  assert.match(meta.out, /no conclusion \('pending'\) after 3 polls/);
-  assert.equal(meta.reruns.length, 1);
-});
-
-test("A11-905: no rerun for a real failure beside `gate`, or for a run with no failed job listed", () => {
-  const jobs: Record<string, Job[]> = { "failed ts": TS_FAILED, "failed acceptance": [{ name: "acceptance / run", conclusion: "failure" }, ...REFUSALS_AND_GATE], "a cancelled job": [{ name: "ts / run", conclusion: "cancelled" }, ...GATE_ALONE], "nothing failed": [{ name: "ts / run" }] };
-  for (const [what, list] of Object.entries(jobs)) {
-    const meta = metaRunBesideRed({ jobs: { 100: list } });
-    assert.equal(meta.code, 1, what);
-    assert.match(meta.out, /concluded 'failure'/, what);
-    assert.equal(meta.reruns.length, 0, what);
-  }
-});
-
-test("A11-905: a head that moved is not rerun: the request would cancel the newer push's run", () => {
-  const meta = metaRunBesideRed({ head: "head2" });
-  assert.equal(meta.code, 1);
-  assert.match(meta.out, /the head moved from head1 to head2/);
-  assert.equal(meta.reruns.length, 0);
-});
-
-test("A11-905: a refused rerun request is red at once, and names the run to rerun", () => {
-  const meta = metaRunBesideRed({ rerunRefused: true });
-  assert.equal(meta.code, 1);
-  assert.match(meta.out, /would not rerun run 100: rerun its failed jobs by hand/);
-  assert.match(meta.out, /HTTP 403/);
-  assert.equal(meta.reruns.length, 1);
 });
 
 test("A11-905: a person's hold, alone or beside the board's, fails at once", () => {
@@ -346,6 +265,11 @@ test("A11-905: a refusal with no hold label fails at once with merge-guard's own
   assert.equal(step.code, 4, step.out);
   assert.equal(step.sleeps, 0);
   assert.equal(step.guardCalls, 1);
+});
+
+test("A11-905: `gate` holds no write permission: a code run already red from a hold is rerun by hand", () => {
+  assert.deepEqual(workflow.jobs.gate?.permissions, { actions: "read" });
+  assert.equal(workflow.jobs.deliberateRefusals?.permissions, undefined, "the label read uses the workflow's read-only default");
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------------------

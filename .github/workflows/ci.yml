@@ -148,7 +148,7 @@ jobs:
   #   * `changes.base` -- a retarget moves the diff `ownedPaths` reads, with no body change at all.
   #   * A PREVIOUS META RUN THAT DID NOT SUCCEED. The group cancels the previous meta run, so edit A (Acceptance fixed) cancelled by edit B
   #     (prose) would leave A's change checked by nobody. And if A FAILED, a B that skips the checks reads as the newest answer and
-  #     reports green over it (A11-905: B also reruns a code run that only A turned red). B is full unless the run before it succeeded.
+  #     reports green over it. B is full unless the run before it succeeded.
   #   * A FAILED READ of that run list. Not knowing is not prose.
   # `deliberateRefusals` is NOT skipped for prose: its `merge-guard --ci-gate` is where a `hold:` label is enforced, and a prose edit
   # landing after a hold would otherwise report green over the red that the label run left.
@@ -921,11 +921,9 @@ jobs:
     needs: [bodyEdit, changed, ts, python, changeset, rulesFitness, guardSweep, deliberateRefusals, acceptance, ownedPaths, release-dry-run]
     if: always() && !cancelled()
     runs-on: ubuntu-latest
-    # `actions: write` for the step below, which reads runs and may rerun the failed jobs of a code run (A11-905), and `pull-requests: read`
-    # for the head it reads before it does. This job checks nothing out and runs no code of the pull request's.
+    # `actions: read` for the one lookup below, and nothing else: this job checks nothing out and writes nothing.
     permissions:
-      actions: write
-      pull-requests: read
+      actions: read
     steps:
       - name: Every job that ran, ran clean
         run: |
@@ -980,15 +978,8 @@ jobs:
       # it is on the list, and a hand cancel is no verdict on the work), a meta run keeps polling for a code run and, if none comes,
       # names the cancelled runs to re-run. That is a missing verdict, never a failure of the work.
       #
-      # A11-905: A CODE RUN THAT IS RED ONLY BECAUSE OF A HOLD IS RUN AGAIN, BY THE META RUN THAT FOLLOWS THE HOLD. Nothing else runs its
-      # `gate` again, so it stayed red after the label had gone, and every later meta run failed on it. "Only because of a hold" is: no job
-      # failed but `gate` and `deliberateRefusals`. Both really run again and can fail again; any other failed job is a failure of the work
-      # and fails here at once. No deadlock: this meta run's `deliberateRefusals` has passed to reach this step, and the code run's new
-      # `gate` reads this run's jobs, never its `gate`, so it finishes first.
-      #   * THE HEAD IS READ JUST BEFORE THE RERUN: a rerun joins the code run's concurrency group, whose `cancel-in-progress` would cancel
-      #     the code run of a newer push. A push between that read and the request can still be cancelled.
-      #   * ONE REQUEST FOR EACH META RUN. The listing lags, so the attempt the request was made on is `pending`, not a second verdict.
-      #   * ON A FORK the token cannot write: the request is refused and this `gate` stays red, naming the run to rerun.
+      # A11-905: NOTHING HERE RERUNS A RUN. The board's own hold pends in `deliberateRefusals`, so it turns no run red. A code run that a
+      # person's hold turned red stays red after the label goes, until its failed jobs are rerun by hand: this job gets no write permission.
       - name: The other kind of run on this head agrees (#3211)
         if: github.event_name == 'pull_request'
         env:
@@ -996,7 +987,6 @@ jobs:
           REPO: ${{ github.repository }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           KIND: ${{ contains(fromJSON('["edited","labeled","unlabeled"]'), github.event.action) && 'meta' || 'code' }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
           ATTEMPTS: 180
           POLL_SECONDS: 20
         run: |
@@ -1042,33 +1032,6 @@ jobs:
             cat "$ERR_FILE" >&2
             return "$status"
           }
-          # stdin: a run's jobs. `yes` when something failed and nothing but the two jobs a hold turns red did.
-          red_from_a_hold_alone() {
-            jq -r '[.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | .name]
-              | if length > 0 and all(.[]; . == "gate" or . == "deliberateRefusals") then "yes" else "no" end'
-          }
-          rerun_of=""
-          # For the failed code run `$other` at attempt `$attempt`: asks GitHub to run its failed jobs again when a hold alone made it red,
-          # and sets `verdict=pending`. Otherwise leaves the verdict a failure. Returns `gh_read`'s status.
-          rerun_if_a_hold_alone_failed_it() {
-            local jobs head status=0
-            jobs=$(gh_read "repos/$REPO/actions/runs/$other/jobs?per_page=100") || return
-            [ "$(printf '%s' "$jobs" | red_from_a_hold_alone)" = yes ] || return 0
-            head=$(gh_read "repos/$REPO/pulls/$PR_NUMBER" --jq .head.sha) || return
-            if [ "$head" != "$HEAD_SHA" ]; then
-              echo "the head moved from $HEAD_SHA to $head, so run $other is not run again"
-              return 0
-            fi
-            gh_read "repos/$REPO/actions/runs/$other/rerun-failed-jobs" -X POST > /dev/null || status=$?
-            if [ "$status" = 0 ]; then
-              echo "run $other was red only because of a hold, so its failed jobs are running again"
-              rerun_of="$other/$attempt"
-              verdict=pending
-            elif [ "$status" != 75 ]; then
-              echo "::error::GitHub would not rerun run $other: rerun its failed jobs by hand"
-            fi
-            return "$status"
-          }
           verdict=none
           unavailable=0
           for _ in $(seq 1 "$ATTEMPTS"); do
@@ -1084,16 +1047,7 @@ jobs:
                 fi
                 verdict=none
               elif [ "$KIND" = meta ]; then
-                sibling=$(printf '%s' "$runs" | jq -c --arg id "$other" '.workflow_runs[] | select((.id | tostring) == $id)')
-                verdict=$(printf '%s' "$sibling" | run_verdict)
-                if [ "$verdict" = failure ]; then
-                  attempt=$(printf '%s' "$sibling" | jq -r '.run_attempt')
-                  if [ "$rerun_of" = "$other/$attempt" ]; then
-                    verdict=pending
-                  elif [ -z "$rerun_of" ]; then
-                    rerun_if_a_hold_alone_failed_it || rc=$?
-                  fi
-                fi
+                verdict=$(printf '%s' "$runs" | jq -c --arg id "$other" '.workflow_runs[] | select((.id | tostring) == $id)' | run_verdict)
               else
                 jobs=$(gh_read "repos/$REPO/actions/runs/$other/jobs?per_page=100") || rc=$?
                 if [ "$rc" = 0 ]; then verdict=$(printf '%s' "$jobs" | jobs_verdict); fi
@@ -1103,7 +1057,7 @@ jobs:
               verdict=pending
               unavailable=$((unavailable + 1))
             elif [ "$rc" != 0 ]; then
-              echo "::error::GitHub refused a call this step needs (exit $rc, not a 5xx), so it is not retried"
+              echo "::error::GitHub refused a read this step needs (exit $rc, not a 5xx), so it is not retried"
               exit "$rc"
             fi
             case "$verdict" in
