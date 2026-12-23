@@ -7,7 +7,8 @@
  *
  *   1. A REGISTRY entry (`version: 0.9.0(...)`): the declared range's floor, `^` and `~` removed, is exactly the resolved version. `^0.9.0` resolving 0.9.0 is
  *      declared; `^0.5.1` resolving 0.9.0 is stale and is refused naming both.
- *   2. A WORKSPACE link (`version: link:../evidence`): the declared version is exactly the version of the package it links to.
+ *   2. A WORKSPACE link (`version: link:../evidence`): the declared version is exactly the version of the package it links to, or `workspace:*`, which
+ *      names whatever version that package has (A11-882; `pnpm-workspace.test.ts` says which entries must be written that way).
  *
  * POSITIVE CONTROL, in this file: the real tree is asserted to hold registry entries AND links, so neither branch is vacuous, and each function is run over a
  * fixture that breaks it one way and must say so for its own reason.
@@ -49,7 +50,7 @@ function staleDeclarations({ declared, lock, workspaceVersions }: { declared: De
     if (locked === undefined) return [`${where}, which the lockfile does not record for that importer`];
     if (locked.version.startsWith("link:")) {
       const actual = workspaceVersions[entry.name];
-      return actual === entry.range ? [] : [`${where}, which links to the workspace package at ${actual}`];
+      return actual === entry.range || entry.range === "workspace:*" ? [] : [`${where}, which links to the workspace package at ${actual}`];
     }
     const floor = entry.range.replace(/^[\^~]/, "");
     const resolved = resolvedVersion(locked.version);
@@ -87,6 +88,7 @@ test("POSITIVE CONTROL: a floor behind the resolution, a link at another version
     "@a11ign/current": { specifier: "^0.9.0", version: "0.9.0(typescript@6.0.3)" },
     "@a11ign/judge": { specifier: "0.2.0", version: "link:packages/judge" },
     "@a11ign/evidence": { specifier: "0.2.0", version: "link:packages/evidence" },
+    "@a11ign/scorer": { specifier: "workspace:*", version: "link:packages/scorer" },
   } } } };
   const workspaceVersions = { "@a11ign/judge": "0.2.3", "@a11ign/evidence": "0.2.0" };
   const declared: Declared[] = [
@@ -94,6 +96,7 @@ test("POSITIVE CONTROL: a floor behind the resolution, a link at another version
     { importer: ".", name: "@a11ign/current", range: "^0.9.0" },
     { importer: ".", name: "@a11ign/judge", range: "0.2.0" },
     { importer: ".", name: "@a11ign/evidence", range: "0.2.0" },
+    { importer: ".", name: "@a11ign/scorer", range: "workspace:*" },
     { importer: "packages/x", name: "@a11ign/missing", range: "1.0.0" },
   ];
   assert.deepEqual(staleDeclarations({ declared, lock, workspaceVersions }), [
