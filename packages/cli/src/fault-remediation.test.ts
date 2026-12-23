@@ -133,6 +133,20 @@ test("foreign-window says another window was read, and does not claim every one 
   assert.match(entry.whereToLook, /this tool does not print them/);
 });
 
+test("screen-reader-start-failed names the texts a worker on guidepup 0.41.1 prints, and what to do for each", () => {
+  const entry = FAULT_REMEDIATION["screen-reader-start-failed"];
+  assert.ok(entry, "the fault has no entry");
+  assert.match(entry.tryThis, /Retry the capture/);
+  assert.match(entry.tryThis, /"NVDA is not installed" means [^.]*missing: run `npx @guidepup\/setup install nvda`/);
+  assert.match(entry.tryThis, /"NVDA cannot be started" and "timed out" do not give the reason/);
+  assert.match(entry.tryThis, /no other guidepup driver is running/);
+  assert.match(entry.tryThis, /`nvda\.log` \(in the worker user's %TEMP%\); if repeated failures leave none, reinstall NVDA/);
+  // The old comparison: a Windows worker on guidepup 0.41.1 prints neither text.
+  assert.doesNotMatch(entry.tryThis, /NVDA is not supported|NVDA not installed/);
+  assert.match(entry.whereToLook, /docs\/nvda-worker-runbook\.md, "Debugging: error string → real cause"/);
+  assert.match(entry.whereToLook, /ask whoever operates that worker/);
+});
+
 test("#398: a CaptureDoubt gets the full WHAT/TRY/WHERE treatment, worded as a doubt not a failure", () => {
   const message = formatDoubtMessage("contained", "the screen reader reached almost none of this page");
   assert.match(message, /the screen reader reached almost none of this page/, "the detail must survive");
