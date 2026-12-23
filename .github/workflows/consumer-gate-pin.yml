@@ -179,6 +179,7 @@ jobs:
 
           Acceptance:
           pnpm exec rstest run --config=scripts/rstest/rstest.config.ts --include packages/guards/src/generate-consumer-gate.test.ts
+          bash -c 'pin="\$(grep -oE "a11ign/a11ign@[0-9a-f]{40}" .github/workflows/consumer-gate.yml | cut -d@ -f2 | sort -u)"; git cat-file -e "\$pin" 2>/dev/null || git fetch -q --no-write-fetch-head --depth=1 origin "\$pin"; git diff --quiet "\$pin" HEAD -- action.yml'
           EOF
           # ONE commit carries both files (#5212): a tree built on this commit's own tree with exactly those two entries, a commit on it whose only
           # parent is this commit, and the branch moved straight onto that commit. The Contents API would make a commit per file, and a branch
@@ -221,6 +222,8 @@ jobs:
           Regenerates \`consumer-gate.yml\`'s pin at ${PIN}, which contains the latest \`action.yml\` change. Opened by \`consumer-gate-pin.yml\` (#4331): the merge that staled the pin started this repair.
 
           Acceptance file: ${acceptance_path}
+
+          A stale pin fails \`consumer-gate / check-pin\` on the committed workflow; the unit suite tests the generator and the verdict, not the committed pin.
 
           Closes: none -- automated regeneration of consumer-gate.yml's pin (#4331)
           EOF
