@@ -87,6 +87,15 @@ test("A PUBLISHED PACKAGE NAMES EVERY SIBLING IN `dependencies` AS workspace:*, 
   assert.deepEqual(edges.filter(({ range }) => range !== "workspace:*"), []);
 });
 
+// A11-882: `pnpm deploy --legacy --prod` lays the ROOT's production dependencies into every package's deployed tree, so the release's SBOMs
+// listed packages no consumer installs: the root's older fleet release brought registry copies of `evidence` and `judge` beside the siblings.
+// The root is private and every install of it takes development dependencies too, so what it needs is declared there.
+test("THE ROOT DECLARES NO PRODUCTION DEPENDENCY, so no SBOM lists what only this checkout installs", () => {
+  const root = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { dependencies?: object; optionalDependencies?: object; devDependencies?: object };
+  assert.ok(Object.keys(root.devDependencies ?? {}).length > 0, "the root manifest was not read");
+  assert.deepEqual({ ...root.dependencies, ...root.optionalDependencies }, {});
+});
+
 /** A directory holding a copy of the guard, with `node_modules` set up by `arrange`. */
 function withGuardIn(arrange: (dir: string) => void): { code: number; output: string } {
   const dir = mkdtempSync(join(tmpdir(), "pnpmfile-guard-"));

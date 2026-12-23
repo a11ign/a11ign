@@ -10,7 +10,7 @@ overrides:
 importers:
 
   .:
-    dependencies:
+    devDependencies:
       '@a11ign/evidence':
         specifier: 0.2.0
         version: link:packages/evidence
@@ -26,25 +26,24 @@ importers:
       '@a11ign/screenreader-worker':
         specifier: 0.30.0
         version: 0.30.0
-      '@anthropic-ai/sdk':
-        specifier: ^1.17.0
-        version: 1.17.0
-      '@guidepup/guidepup':
-        specifier: ^0.41.1
-        version: 0.41.1
-      a11ign:
-        specifier: 0.2.7
-        version: link:packages/cli
-    devDependencies:
       '@a11ign/toolchain':
         specifier: 0.17.4
         version: 0.17.4(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)
+      '@anthropic-ai/sdk':
+        specifier: ^1.17.0
+        version: 1.17.0
+      '@axe-core/playwright':
+        specifier: ^4.14.1
+        version: 4.14.1(playwright-core@1.65.2)
       '@changesets/cli':
         specifier: 3.1.0
         version: 3.1.0
       '@eslint/js':
         specifier: ^10.0.1
         version: 10.0.1(eslint@10.16.0)
+      '@guidepup/guidepup':
+        specifier: ^0.41.1
+        version: 0.41.1
       '@guidepup/setup':
         specifier: 0.30.0
         version: 0.30.0
@@ -63,12 +62,18 @@ importers:
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
+      a11ign:
+        specifier: 0.2.7
+        version: link:packages/cli
       eslint:
         specifier: ^10.16.0
         version: 10.16.0
       globals:
         specifier: ^17.15.0
         version: 17.15.0
+      playwright:
+        specifier: ^1.65.2
+        version: 1.65.2
       serve:
         specifier: 14.2.8
         version: 14.2.8
@@ -81,13 +86,6 @@ importers:
       typescript-eslint:
         specifier: ^8.74.0
         version: 8.74.0(eslint@10.16.0)(typescript@6.0.3)
-    optionalDependencies:
-      '@axe-core/playwright':
-        specifier: ^4.14.1
-        version: 4.14.1(playwright-core@1.65.2)
-      playwright:
-        specifier: ^1.65.2
-        version: 1.65.2
 
   packages/cli:
     dependencies:
@@ -2063,7 +2061,6 @@ snapshots:
     dependencies:
       axe-core: 4.14.1
       playwright-core: 1.65.2
-    optional: true
 
   '@babel/runtime@7.29.17': {}
 
@@ -3456,13 +3453,11 @@ snapshots:
 
   picomatch@4.0.7: {}
 
-  playwright-core@1.65.2:
-    optional: true
+  playwright-core@1.65.2: {}
 
   playwright@1.65.2:
     dependencies:
       playwright-core: 1.65.2
-    optional: true
 
   plist@4.0.0:
     dependencies:
