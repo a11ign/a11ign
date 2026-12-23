@@ -132,7 +132,7 @@ test("#1873: every truncated-sweep stop code is glossed in plain language, not l
     focusModeStuck: /focusModeStuck -- the page trapped keyboard focus/,
     budget: /budget -- used all the steps planned for this page before running out of elements/,
     met: /met -- read down from the top after an earlier step limit, and stopped on reaching the part already read/,
-    browseModeNotEstablished: /browseModeNotEstablished -- the screen reader could not be confirmed to be in browse mode/,
+    browseModeNotEstablished: /browseModeNotEstablished -- the screen reader could not be confirmed to be in browse mode, so the sweep stopped without pressing its next key/,
   };
   for (const [stop, expected] of Object.entries(glossed)) {
     const [, fullPages] = conformanceScope({ ...CLEAN, sweeps: [{ type: "link", stop }] });
