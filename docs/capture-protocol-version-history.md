@@ -536,7 +536,8 @@ moves separately, in `a11ign/control`, once the self-agreement gate holds on the
 (`@guidepup/guidepup` 0.41.1), so NVDA does not move. It adds nine fault codes: `read-only-blank`, and eight `own-nvda-*`
 codes that only a capture asking for `screenReaderBackend: "own"` can meet.
 
-- **41 → 42** (A11-820): a modal dialog open as the capture begins is no longer closed by the worker's own Escapes.
+- **41 → 42** (A11-820): a modal dialog open as the capture begins is no longer closed by the worker's own Escapes, unless
+  focus is in a field of a dialog that leaves the rest of the page reachable.
 - **42 → 43** (A11-820): the three recovery anchors hold their Escape for that dialog too.
 - **43 → 44** (A11-820): getting focus out of a field inside an open modal leaves it in that modal.
 - **44 → 45** (A11-848): the census's `link` count leaves out links the browser does not render or that are `[inert]`.

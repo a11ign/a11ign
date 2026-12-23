@@ -338,12 +338,12 @@ export const FAULT_REMEDIATION: Record<string, FaultRemediation> = {
   },
   "contained": {
     what: "The screen reader reached the right page (the title matches) but read almost none of it -- "
-      + "the documented shape of opening on a cookie or consent overlay that Escape did not dismiss. "
+      + "the documented shape of opening on a cookie or consent overlay that the capture could not get past. "
       + "Reporting no findings rather than describing the dialog is deliberate: an overlay's own text is "
       + "not a finding about your page.",
     tryThis: "Run again against a URL that skips the banner -- a staging build, or a page reached with "
-      + "the cookie already set -- or tell us: an overlay Escape could not dismiss is a defect in this "
-      + "tool, not in your page.",
+      + "the cookie already set -- or tell us: the report should say what the overlay is, and reading "
+      + "no further is this tool's limit, not a defect in your page.",
     whereToLook: "docs/try-it.md, \"The consent banner is the real risk\" -- the same guidance a first "
       + "reader is sent before they run this at all.",
   },
@@ -368,7 +368,7 @@ export const FAULT_REMEDIATION: Record<string, FaultRemediation> = {
   "own-nvda-no-script-done": {
     what: "NVDA pressed a key and the command behind it never finished.",
     tryThis: OWN_BACKEND
-      + "Run the capture again. The worker treats this as recoverable. If it repeats for one page, that page is a likely cause.",
+      + "Run the capture again. The worker treats this as recoverable.",
     whereToLook: OWN_LOG,
   },
   "own-nvda-frozen": {

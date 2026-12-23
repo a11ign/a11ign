@@ -147,6 +147,13 @@ test("screen-reader-start-failed names the texts a worker on guidepup 0.41.1 pri
   assert.match(entry.whereToLook, /ask whoever operates that worker/);
 });
 
+test("worker 0.30.0 leaves a modal dialog open, so no text says Escape was tried on it or guesses at a cause", () => {
+  assert.doesNotMatch(`${FAULT_REMEDIATION["contained"].what} ${FAULT_REMEDIATION["contained"].tryThis}`, /Escape/);
+  assert.doesNotMatch(FAULT_REMEDIATION["own-nvda-no-script-done"].tryThis, /likely cause/);
+  const guide = readFileSync(fileURLToPath(new URL("../../../docs/try-it.md", import.meta.url)), "utf8");
+  assert.match(guide, /A modal dialog that is open as the page\s+loads is left open and read/);
+});
+
 test("#398: a CaptureDoubt gets the full WHAT/TRY/WHERE treatment, worded as a doubt not a failure", () => {
   const message = formatDoubtMessage("contained", "the screen reader reached almost none of this page");
   assert.match(message, /the screen reader reached almost none of this page/, "the detail must survive");
