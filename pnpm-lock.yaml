@@ -92,13 +92,13 @@ importers:
   packages/cli:
     dependencies:
       '@a11ign/evidence':
-        specifier: 0.2.0
+        specifier: workspace:*
         version: link:../evidence
       '@a11ign/judge':
-        specifier: 0.2.3
+        specifier: workspace:*
         version: link:../judge
       '@a11ign/scorer':
-        specifier: 0.2.1
+        specifier: workspace:*
         version: link:../scorer
       '@a11ign/screenreader-fleet':
         specifier: ^0.14.0
@@ -135,7 +135,7 @@ importers:
   packages/judge:
     dependencies:
       '@a11ign/evidence':
-        specifier: 0.2.0
+        specifier: workspace:*
         version: link:../evidence
     devDependencies:
       '@a11ign/toolchain':
@@ -145,7 +145,7 @@ importers:
   packages/scorer:
     dependencies:
       '@a11ign/evidence':
-        specifier: 0.2.0
+        specifier: workspace:*
         version: link:../evidence
     devDependencies:
       '@a11ign/toolchain':

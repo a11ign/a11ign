@@ -3,8 +3,8 @@
  *
  * Two facts, each of which is a way for the migration to look done and not be:
  *
- *   - Internal dependencies are pinned `"0.0.0"`, not `workspace:*` (npm could not read that protocol
- *     while `package-lock.json` existed, and #2301 deleted it; `changeset version` still writes concrete ranges). pnpm resolves a bare version from the REGISTRY
+ *   - A published package names a sibling it depends on as `workspace:*` (A11-882; `pnpm pack` writes the
+ *     sibling's version over it). The root manifest and the peer dependencies still pin a bare version, and pnpm resolves a bare version from the REGISTRY
  *     unless `linkWorkspacePackages` is on, so an install can succeed while every `@a11ign/*` import reads a
  *     downloaded copy -- the false green this migration exists to remove. Measured 2026-09-24: with the
  *     setting off, `pnpm import` went to the registry and stopped on a 404 for the unpublished
@@ -18,7 +18,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -67,6 +67,24 @@ test("EVERY INTERNAL DEPENDENCY IN pnpm-lock.yaml IS A LINK, never a registry co
   assert.deepEqual(edges.filter(({ edge, version }) => CONSUMED_FROM_THE_REGISTRY.includes(edge) !== !version.startsWith("link:")), [],
     "an @a11ign/* dependency resolved from the registry, not from packages/ -- check linkWorkspacePackages "
     + "in pnpm-workspace.yaml and that the pinned version matches the workspace package's own");
+});
+
+interface Manifest { name: string; private?: boolean; dependencies?: Record<string, string> }
+const manifestsUnderPackages = (): Manifest[] => readdirSync(join(ROOT, "packages"), { withFileTypes: true })
+  .map((entry) => join(ROOT, "packages", entry.name, "package.json"))
+  .filter((file) => existsSync(file))
+  .map((file) => JSON.parse(readFileSync(file, "utf8")) as Manifest);
+
+// A11-882: with a bare version, the release's `pnpm deploy --legacy --prod` left each sibling outside the tree the SBOM is read from
+// (`scorer` missing, `evidence` and `judge` listed as old registry copies), and `sbom-check` refused every release.
+test("A PUBLISHED PACKAGE NAMES EVERY SIBLING IN `dependencies` AS workspace:*, so the release's deploy puts it in the SBOM", () => {
+  const manifests = manifestsUnderPackages();
+  const siblings = new Set(manifests.map(({ name }) => name));
+  const edges = manifests.filter((manifest) => !manifest.private).flatMap(({ name, dependencies }) =>
+    Object.entries(dependencies ?? {}).filter(([dependency]) => siblings.has(dependency)).map(([dependency, range]) => ({ edge: `${name} -> ${dependency}`, range })));
+  // The positive control for the emptiness below: `a11ign` alone has three.
+  assert.ok(edges.length >= 3, `only ${edges.length} sibling edges read from packages/ -- the read broke`);
+  assert.deepEqual(edges.filter(({ range }) => range !== "workspace:*"), []);
 });
 
 /** A directory holding a copy of the guard, with `node_modules` set up by `arrange`. */

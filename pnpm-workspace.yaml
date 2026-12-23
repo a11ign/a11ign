@@ -5,19 +5,16 @@ packages:
   - "packages/*"
   # Nothing is laid under `packages/` any more (ADR 0045 cut 9, #5087): every directory here is the core's own.
 
-# WHY THIS IS ON: internal dependencies are pinned "0.0.0", not `workspace:*`, because npm cannot read the
-# `workspace:` protocol and `npm ci` had to keep working while both lockfiles existed. It still is the spelling: `changeset version` writes
-# concrete ranges over it and `gate:isolation` reads them back out of the tarballs. pnpm resolves a bare version from the REGISTRY unless
-# told to link workspace packages, so with this off an install can succeed while every @a11ign/* import reads
+# WHY THIS IS ON: the root manifest and the peer dependencies pin a sibling at a bare version, and pnpm resolves a bare version from the REGISTRY
+# unless told to link workspace packages, so with this off an install can succeed while every @a11ign/* import reads
 # a downloaded copy. Measured 2026-09-24: off, `pnpm import` stopped on a 404 for the unpublished
 # @a11ign/documents -- a published package would have installed silently. `pnpm-workspace.test.ts` pins that every
 # internal edge in pnpm-lock.yaml is a `link:`.
 #
-# What it does to release: `changeset version` still rewrites each dependent's "0.0.0" range to the new
-# concrete version, so a packed tarball carries concrete ranges, exactly as today, and never a `workspace:`.
-# (Measured: a patch changeset on evidence turns every dependent's "0.0.0" into "0.1.0".) That commit must
-# therefore refresh pnpm-lock.yaml as well -- the specifiers change -- and a range the workspace package does
-# not satisfy would fall through to the registry, which is why the lockfile is read, not trusted.
+# A PUBLISHED PACKAGE'S `dependencies` NAME A SIBLING AS `workspace:*` (A11-882). The release builds each SBOM from `pnpm deploy --legacy --prod`,
+# which copies a `workspace:` sibling into the deployed tree and leaves a bare one out, so the release refused itself. A packed tarball still carries
+# the concrete version, never a `workspace:` (`pnpm pack` and `pnpm publish` write it). The bare pins that remain are rewritten by `changeset version`,
+# so the release commit refreshes pnpm-lock.yaml too.
 linkWorkspacePackages: true
 
 # THE STORE IS NOT SET HERE, on purpose. pnpm's default is ~/.local/share/pnpm/store/v10, which on the agent

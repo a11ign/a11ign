@@ -455,16 +455,18 @@ runs:
     # reads like a missing install and is not one. Running the installer from this checkout makes it read
     # our manifest, keeping the screen reader and the driver in lockstep.
     #
-    # No `--yes`: that flag exists so npx may fetch a package it does not already have, and `@guidepup/setup`
-    # is now a pinned devDependency installed by the frozen install two steps up -- the same reason `npx tsx ...`
-    # elsewhere in this file never needs it either. Its absence is the point: this must run the pinned
-    # local copy or fail, never silently fetch a different one.
+    # BY PATH, NEVER THROUGH `npx` (A11-882), here and in every step below. npm 11, which Node 24 ships, hands `cmd.exe` the bin's
+    # name in quotes, and pnpm's `.cmd` shim then reads its own folder (`%~dp0`) as the working directory: the run looked for
+    # `@guidepup\setup` beside the checkout and died with MODULE_NOT_FOUND. A path also runs the pinned devDependency the frozen
+    # install laid down or fails, and can never fetch another.
     - name: Set up NVDA
       shell: pwsh
       working-directory: ${{ github.action_path }}
       run: |
-        npx @guidepup/setup setup
-        npx @guidepup/setup install nvda
+        node node_modules/@guidepup/setup/bin/guidepup setup
+        # pwsh reports only the LAST command's status, so a failed `setup` would pass unseen behind a good `install`.
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        node node_modules/@guidepup/setup/bin/guidepup install nvda
 
     # Guidepup ships NVDA's Speech Viewer ON, and its focus event lands in the speech-log delta captured
     # after activating a control -- so an interaction probe records "NVDA Speech Viewer" instead of the
@@ -629,7 +631,7 @@ runs:
           case "$FLOWS" in /*|[A-Za-z]:*) flows_path="$FLOWS" ;; *) flows_path="$GITHUB_WORKSPACE/$FLOWS" ;; esac
           # A saved state signs in INSTEAD of the login (ADR 0038, amendment 7): no login variable is read, so there is no
           # value to mask, and the decoded state file is not a secret to GitHub. The containment inside the run is the defence.
-          [ -n "$AUTH_STATE" ] || npx tsx packages/cli/src/action/auth-masks.ts --flows "$flows_path" --login-flow "$LOGIN_FLOW"
+          [ -n "$AUTH_STATE" ] || node --import tsx packages/cli/src/action/auth-masks.ts --flows "$flows_path" --login-flow "$LOGIN_FLOW"
         fi
         state_path=""
         if [ -n "$AUTH_STATE" ]; then
@@ -682,8 +684,8 @@ runs:
         # refuses both. `max-pages` is the cap override: the flag, and only the flag -- nothing in the
         # environment reaches it, so raising the cap is always written in the workflow file (#2272).
         #
-        # `urls` is documented as one URL per line, and a newline inside ONE argument does not survive `npx.cmd` under Git Bash
-        # on Windows: the argument is cut at it and the CLI scans the first URL alone, with the run green (a11ign 0.4.0
+        # `urls` is documented as one URL per line, and a newline inside ONE argument did not survive a `.cmd` shim under Git Bash
+        # on Windows: the argument was cut at it and the CLI scanned the first URL alone, with the run green (a11ign 0.4.0
         # scanned 1 page of 10, #4221). So the list is flattened to ONE line of spaces here; `splitUrlList` splits on any
         # whitespace, so the CLI reads the same pages either way.
         [ -n "$URL" ] && args+=("$URL")
@@ -731,7 +733,7 @@ runs:
         # that renders the failed page and keeps the other pages' findings -- never ran. The status is handed
         # on as an output and the Report step re-raises it once the report exists.
         status=0
-        npx tsx packages/cli/src/cli.ts "${args[@]}" > "$out" || status=$?
+        node --import tsx packages/cli/src/cli.ts "${args[@]}" > "$out" || status=$?
         # No result on disk means the CLI never got as far as reporting (a refusal, a bad flag, a crash):
         # there is nothing for the Report step to read, so fail here exactly as before.
         if [ "$status" -ne 0 ] && [ ! -s "$out" ]; then exit "$status"; fi
@@ -761,7 +763,7 @@ runs:
         if [ -z "$FLOWS" ]; then
           if [ "$PROBE_FORMS" = "true" ] || [ -n "$FORMS" ]; then probed_flag=(--forms-probed=true); else probed_flag=(--forms-probed=false); fi
         fi
-        npx tsx packages/cli/src/action/run.ts \
+        node --import tsx packages/cli/src/action/run.ts \
           --result="${{ steps.capture.outputs.result-json }}" \
           --fail-on="$FAIL_ON" \
           --summary-out="$RUNNER_TEMP/a11ign-summary.md" \
@@ -808,7 +810,7 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        npx tsx packages/cli/src/action/post-comment.ts \
+        node --import tsx packages/cli/src/action/post-comment.ts \
           --summary="$RUNNER_TEMP/a11ign-summary.md" \
           --pr="${{ github.event.pull_request.number }}" \
           --repo="${{ github.repository }}"
