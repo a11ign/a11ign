@@ -28,6 +28,11 @@ test("action.yml: no step reaches a package bin through npx, npm exec or pnpm ex
   assert.deepEqual(allCommands.filter(({ line }) => THROUGH_A_SHIM.test(line)), []);
 });
 
+test("CONTROL: the shim pattern finds each way a step could reach a bin through one", () => {
+  // The positive control for the emptiness above, over the shapes the Action used on the day it broke.
+  for (const line of ["npx @guidepup/setup setup", '  [ -n "$A" ] || npx tsx a.ts', "pnpm exec tsx a.ts", "x && npm exec tsx"]) assert.match(`${line} `, THROUGH_A_SHIM);
+});
+
 test("action.yml: every script a step runs out of node_modules by path is there after the frozen install", () => {
   const paths = allCommands.flatMap(({ line }) => [...line.matchAll(/\bnode (node_modules\/\S+)/g)].map((match) => match[1]));
   // The positive control: a pattern that matched nothing would leave the loop below with nothing to fail on.

@@ -62,7 +62,7 @@ test("action.yml: the three page inputs are declared in the env of every step th
 
 // ---- the capture step hands the CLI ONE line ---------------------------------------------------------------------------------
 
-/** What `npx.cmd` does to an argument: it ends at the first line break. Everything after is lost, and the run is still green. */
+/** Records each argument the step hands over, whole; `urlsSeenByCli` then cuts it as a `.cmd` shim would. */
 const STUB_NODE = `#!/bin/bash
 printf '%s\\0' "$@" > "$STUB_ARGS_FILE"
 `;
