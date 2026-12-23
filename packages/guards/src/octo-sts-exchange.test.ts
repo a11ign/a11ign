@@ -4,10 +4,12 @@
  * reading whose miss the board raises on the second night. The three cases the ticket names (a refusal, an outage, a success) run through `main`.
  */
 import { test } from "node:test";
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { problemWithReading } from "./reading-contract-fixture.ts";
 
 const sts = await import("../../../scripts/octo-sts-exchange.ts");
@@ -23,8 +25,10 @@ type Answer = Response | Error;
 const answer = (status: number, body: string) => new Response(body, { status });
 const success = () => answer(200, JSON.stringify({ token: TOKEN }));
 
+const identity = () => answer(200, JSON.stringify({ value: JWT }));
+
 /** Runs `main` against a fake service that gives `answers` in turn (the last one repeats); returns what it left behind. */
-async function runExchange(answers: (() => Answer)[], argv = ARGV, extraEnv: Record<string, string | undefined> = {}) {
+async function runExchange(answers: (() => Answer)[], argv = ARGV, extraEnv: Record<string, string | undefined> = {}, idAnswer: () => Answer = identity) {
   const dir = mkdtempSync(join(tmpdir(), "octo-"));
   const env = {
     ACTIONS_ID_TOKEN_REQUEST_URL: "https://actions.invalid/token?v=1", ACTIONS_ID_TOKEN_REQUEST_TOKEN: "bearer",
@@ -36,7 +40,7 @@ async function runExchange(answers: (() => Answer)[], argv = ARGV, extraEnv: Rec
   let exchanges = 0;
   const fetch = async (url: string, init?: RequestInit) => {
     calls.push({ url, init });
-    if (url.startsWith("https://actions.invalid/")) return answer(200, JSON.stringify({ value: JWT }));
+    if (url.startsWith("https://actions.invalid/")) return idAnswer() as Response;
     const next = answers[Math.min(exchanges++, answers.length - 1)]();
     if (next instanceof Error) throw next;
     return next;
@@ -100,6 +104,37 @@ test("a huge answer is logged whole and handed on cut", async () => {
   assert.ok(log.some((line) => line.length > 200_000));
 });
 
+test("GitHub giving no identity token is an outage that says why, and Octo STS is never called", async () => {
+  const cases: [() => Answer, string][] = [
+    [() => answer(500, "oidc down"), "HTTP 500 oidc down"],
+    [() => answer(200, '{"value":""}'), "HTTP 200 without a value"],
+    [() => answer(200, '{"value":5}'), "HTTP 200 without a value"],
+  ];
+  for (const [idAnswer, said] of cases) {
+    const { output, calls } = await runExchange([success], ARGV, {}, idAnswer);
+    assert.equal(output, `state=not-checked\ncause=outage\nmessage=GitHub's identity token: ${said}\n`);
+    assert.ok(!calls.some((call) => call.url.startsWith("https://octo-sts.dev/")));
+  }
+});
+
+test("a token with a space in it is no token, and a message that is not GitHub's 422 gets no hint", async () => {
+  const spaced = await runExchange([() => answer(200, '{"token":"two words"}')]);
+  assert.match(spaced.output, /^state=not-checked\ncause=outage\n/);
+  const plain = await runExchange([() => answer(403, '{"code":7,"message":"no policy"}')]);
+  assert.ok(!plain.log.join("\n").includes("still exists") && !plain.summary.includes("still exists"));
+});
+
+test("run as a command: bad arguments and an unknown flag exit 2, a revoke with no token warns and exits 0", () => {
+  const script = fileURLToPath(new URL("../../../scripts/octo-sts-exchange.ts", import.meta.url));
+  const run = (...args: string[]) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8", env: { PATH: process.env.PATH } });
+  assert.equal(run("--scope=a11ign").status, 2);
+  assert.match(run("--scop=a11ign").stderr, /--scop/);
+  assert.equal(run("--scop=a11ign").status, 2);
+  const revoke = run("--revoke");
+  assert.equal(revoke.status, 0, revoke.stderr);
+  assert.match(revoke.stdout, /^::warning::.*nothing to revoke/);
+});
+
 test("the last attempt decides the cause", async () => {
   const { output } = await runExchange([() => answer(403, REFUSAL_BODY), () => answer(403, REFUSAL_BODY), () => answer(403, REFUSAL_BODY), () => answer(403, REFUSAL_BODY), () => answer(502, "bad gateway")]);
   assert.match(output, /cause=outage\nmessage=502 bad gateway\n/);
@@ -129,7 +164,8 @@ test("the revoke deletes the installation token, and a failed one warns without 
   assert.equal(revoked.code, 0);
   assert.equal(revoked.calls[0].url, "https://api.github.com/installation/token");
   assert.equal(revoked.calls[0].init?.method, "DELETE");
-  assert.ok(!revoked.log.join("\n").includes(TOKEN) && !revoked.log[0].startsWith("::warning"));
+  assert.ok(!revoked.log.join("\n").includes(TOKEN));
+  assert.deepEqual(revoked.log, ["octo-sts-exchange: the token was revoked."]);
   for (const failure of [() => answer(401, "no"), () => new TypeError("fetch failed")]) {
     const { code, log } = await runExchange([failure], ["--revoke"], { OCTO_TOKEN: TOKEN });
     assert.equal(code, 0);
@@ -170,4 +206,6 @@ test("an unreadable run falls back to the current time, and a huge message still
 test("two late nights, a calendar day apart in dates, get consecutive periods", () => {
   assert.equal(night.periodOf(new Date("2026-12-13T21:33:00Z")), "2026-12-13");
   assert.equal(night.periodOf(new Date("2026-12-15T01:40:00Z")), "2026-12-14");
+  assert.equal(night.periodOf(new Date("2026-12-15T06:16:59Z")), "2026-12-14", "the slot turns at 06:17, not before");
+  assert.equal(night.periodOf(new Date("2026-12-15T06:17:00Z")), "2026-12-15");
 });
