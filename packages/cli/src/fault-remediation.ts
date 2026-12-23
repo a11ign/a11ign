@@ -1,7 +1,7 @@
 import type { AuthFault } from "./auth/auth-faults.js";
 
 /**
- * A stranger meeting `nvda.start failed: NVDA is not supported` learns nothing from the bare message —
+ * A stranger meeting `nvda.start failed: NVDA cannot be started` learns nothing from the bare message —
  * that knowledge lives in `docs/nvda-worker-runbook.md` and in the heads of whoever has debugged this
  * before. An error a user cannot act on is a support request, and there is nobody to answer it.
  *
@@ -180,9 +180,13 @@ export const FAULT_REMEDIATION: Record<string, FaultRemediation> = {
   "screen-reader-start-failed": {
     what: "NVDA would not start on the worker at all.",
     tryThis: "Retry the capture — this is usually a guest still settling after auto-logon and clears on "
-      + "its own. If it persists on a worker you operate, the exact wording matters: \"NVDA is not "
-      + "supported\" and \"NVDA not installed\" read almost identically and are different problems.",
-    whereToLook: "docs/nvda-worker-runbook.md, \"nvda.start failed: NVDA is not supported\" — or ask "
+      + "its own. If it persists on a worker you operate, read the worker's message above. \"NVDA is not "
+      + "installed\" means the NVDA that guidepup expects is missing: run `npx @guidepup/setup install nvda` "
+      + "there, from the worker's own directory, which is what picks the matching NVDA. \"NVDA cannot be "
+      + "started\" and \"timed out\" do not give the reason: check that no other guidepup driver is running "
+      + "on that machine, and whether NVDA wrote an `nvda.log` (in the worker user's %TEMP%); if repeated "
+      + "failures leave none, reinstall NVDA.",
+    whereToLook: "docs/nvda-worker-runbook.md, \"Debugging: error string → real cause\" — or ask "
       + "whoever operates that worker to read it.",
   },
   "page-unreachable": {
