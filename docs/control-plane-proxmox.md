@@ -92,17 +92,15 @@ One script builds either, so the shared half cannot drift:
 ```bash
 pct enter 120   # control
 apt-get update && apt-get install -y curl
-curl -fsSL https://deb.nodesource.com/setup_24.x | bash - && apt-get install -y nodejs
 A11Y_ROLE=control bash <(curl -fsSL https://raw.githubusercontent.com/a11ign/screenreader-fleet/main/src/provisioning/bootstrap-control-plane.sh)
 
 pct enter 121   # lab
 apt-get update && apt-get install -y curl
-curl -fsSL https://deb.nodesource.com/setup_24.x | bash - && apt-get install -y nodejs
 A11Y_REPO_PATH=/opt/a11y A11Y_ROLE=lab bash <(curl -fsSL https://raw.githubusercontent.com/a11ign/screenreader-fleet/main/src/provisioning/bootstrap-control-plane.sh)
 ```
 
-Node 24 is installed first on purpose. Left without one, the script installs NodeSource's current
-release, and from Node 25 that has no `corepack`, which the lab's install and control's both need.
+The script installs Node 24 when the host has no Node, or one older than 20, and stops if the Node
+already there has no `corepack`, which the lab's install and control's both need.
 
 `bash <(curl ...)` rather than `curl | bash`: the role comes from the environment, and a piped script
 cannot be handed one cleanly. `A11Y_ROLE=both` remains the default for a single-box setup — the thing to
