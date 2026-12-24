@@ -1745,6 +1745,7 @@ const KIND_BY_REASON: Record<string, TruncationKind> = {
   error: "faulted",
   stepError: "faulted",
   focusModeStuck: "faulted",
+  placeLost: "faulted",
   repeat: "inferred",
   silent: "inferred",
 };
