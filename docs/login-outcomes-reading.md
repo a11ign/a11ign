@@ -100,7 +100,7 @@ item 2 cannot be met from this record.
 | Item | Status | What is missing |
 |---|---|---|
 | (1) the screen, the alert's role and name, the copy that decided, the step count and budget left, the run id and the artifact name | **Partial** | Headings and controls, the alert's role and name, and budget left are not in the artifact. `spa.log` holds one line and `worker.err` and `a11ign-result.json` are empty. The copy, step count, run id and artifact name are recorded. |
-| (2) which of (a), (b), (c) holds, the real alert text as a labelled fixture, and one fix row per faulty copy with a negative control | **Not met** | (c) is ruled out. (a) and (b) need the alert's text and role, which the record lacks. Without them there is no faulty copy to name, no real text for a fixture, and so no fix row to file. The next record is in the section below. |
+| (2) which of (a), (b), (c) holds, the real alert text as a labelled fixture, and one fix row per faulty copy with a negative control | **Not met** | (c) is ruled out. (a) and (b) need the alert's text and role, which the record lacks. Without them there is no faulty copy to name, no real text for a fixture, and so no fix row to file. The next record is in "Next record needed", at the end. |
 | (3) the artifact expired or does not hold the evidence: say so, stop, do not dispatch, name the dispatch needed | **Applies, and this reading stops here** | The artifact is not expired (id `11990569281`) but holds only the acted-on `{ screen, kind }` branches. The dispatch needed is named under "Next record needed" and filed as a11ign#5564 for `orchestrator`. No run was dispatched by this reading. |
 
 Item 2 cannot be answered from this artifact. Per item 3 the reading stops here and the dispatch it needs is a11ign#5564;
@@ -132,18 +132,6 @@ constant, and that text is not in the record. A made-up string would make a test
 The existing negative control, `screen-loop.test.ts:221` ("a callback that never settles ends signed-in-check-never-matched"),
 is unchanged and is the control any future budget-timeout fix must keep passing.
 
-### Next record needed
-
-Naming the cause needs a run that keeps the one-time-code screen's controls and the alert's role and accessible name
-in the trail or transcript. The loop does not record what it reads without acting, so the trail cannot show this
-unless the record is widened. Ordering that run is a fleet action, so it belongs to `orchestrator`, not to this reading.
-
-The dispatch, in order (filed as a11ign#5564): (1) the trail or transcript records, per step, the alert nodes read (role,
-name, text) and the screen's controls; the loop that decided is the worker's, in `@a11ign/screenreader-worker`, a
-separate repository. (2) One wrong-code falsifier run on `a11ign/auth-capture-check` against that build. Only then can
-a fix row be filed per copy at fault, each with the real alert text as its fixture and a negative control that a
-timeout still ends `signed-in-check-never-matched`.
-
 ### What this reading does not verify
 
 - The row's premise about a11ign#5495 and #5510 holds only in part. Both resolve in `a11ign/a11ign` (#5495 "The Auth0
@@ -151,3 +139,20 @@ timeout still ends `signed-in-check-never-matched`.
   and `auth-trail.ts` writes exactly that. "Per step" is the steps the loop acted on, so the row's expectation of the
   alert Auth0 showed is not something that trail was built to carry.
 - Any behaviour of Auth0 itself. Everything above is from the worker's shipped code and this run's artifact.
+
+## Next record needed
+
+The record this reading asked for now exists. It is one wrong-code falsifier run on `a11ign/auth-capture-check`:
+
+- Run **51377232385**, conclusion `success` (the falsifier held).
+- Artifact **`auth0-e2e-evidence`**, id `17681826585`. It expires on 2027-03-23.
+- `a11ign` at commit `5ec34837cce49c818194ac7c40df3cd2d029358b`, with `@a11ign/screenreader-worker` 0.30.1.
+
+The CLI's `auth-trail.json` now has `messages`, on `lastSeen` and on `observed` branches: the static text that appeared on a
+screen after the loop acted on it, each with its `role`, `name` and `within` (the roles around it, nearest first). `[]` means
+nothing new appeared. The values the sign-in types, and text that reads as a one-time code, are left out. In this run the
+one-time-code screen's entry holds such a message.
+
+Reading that message and naming the cause is A11-8's. Two fixes were requested from A11-25, one for each copy of the loop:
+the CLI's in `a11ign/a11ign` and the worker's in `a11ign/screenreader-worker`. The worker writes no `messages`; its own login
+in this run also ended `signed-in-check-never-matched` (`worker.log`).
