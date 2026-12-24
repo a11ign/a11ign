@@ -215,3 +215,21 @@ test("NEGATIVE CONTROL: a count of 0 is written as 0, and a lastSeen that carrie
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("NEGATIVE CONTROL: a message is written as its role, name and ancestor roles, and nothing else a mark carried on it (A11-25)", () => {
+  const dir = trailDir();
+  try {
+    const file = join(dir, "trail.json");
+    const message = { role: "StaticText", name: "The code you entered is invalid", within: ["generic"], value: FAKE_SECRET };
+    const shown = { alerts: [], controls: [], messages: [message] };
+    authTrailMark({ [AUTH_TRAIL_ENV]: file })("authLoop", {
+      ...LOOP, branches: [{ screen: "one-time-code", kind: "observed", ...shown, reobserved: 1, lastSeen: shown }],
+    });
+    const written = { role: "StaticText", name: "The code you entered is invalid", within: ["generic"] };
+    const [branch] = (readTrail(file) as { loops: { branches: Record<string, unknown>[] }[] }).loops[0].branches;
+    assert.deepEqual(branch.messages, [written]);
+    assert.deepEqual(branch.lastSeen, { alerts: [], controls: [], messages: [written] });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

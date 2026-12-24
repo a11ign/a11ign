@@ -8,6 +8,9 @@
 // behaviour only one of them has is a defect in the other, and this is where it shows.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import {
   challengeVendor as workerChallengeVendor,
@@ -29,6 +32,9 @@ import {
   SET_LOCAL_STORAGE_FUNCTION, signIn as cliSignIn, type AuthDriver, type AuthPlan, type AxNode, type LoopPacing,
 } from "./interpreter.js";
 import { screenOf } from "../cli.js";
+import { AUTH_TRAIL_ENV, authTrailMark } from "./auth-trail.js";
+import type { Branch } from "./screen-loop.js";
+import { typedValues } from "./typed-values.js";
 import type { FlowStep } from "./flows.js";
 import { stateEntriesFor, type StateCookie, type StorageState } from "./scrub.js";
 import { parseStorageState, stateShapeProblem } from "./state-file.js";
@@ -948,7 +954,120 @@ test("POSITIVE CONTROL: the authLoop mark carries the re-observations of the bra
   assert.deepEqual(code.lastSeen, {
     alerts: [{ role: "alert", name: "Something went wrong" }],
     controls: [{ role: "alert", name: "Something went wrong" }, { role: "textbox", name: "Verification code" }, { role: "button", name: "Continue" }],
+    messages: [],
   });
+});
+
+// A refusal shown as plain text, with no alert role (A11-25): the trail records the text that appears after the loop acts.
+const REFUSAL = "The code you entered is invalid";
+const PROMPT = "Enter your one-time code";
+
+/** A sign-in whose code screen comes back after Continue as `after` shows it, with `before` there both times. */
+const codeSite = (after: ScriptedScreen["nodes"], before: ScriptedScreen["nodes"] = []) => scriptedSite({
+  ...AUTH0_SITE,
+  mfa: { nodes: [...AUTH0_SITE.mfa.nodes, ...before], goes: { Continue: "mfa-again" } },
+  "mfa-again": { nodes: [...AUTH0_SITE.mfa.nodes, ...before, ...after] },
+}, "login");
+
+/** The code screen's branches, as the mark carries them and as the trail file holds them. */
+async function codeBranches(site: ReturnType<typeof scriptedSite>, env: Record<string, string> = FOUR_KEY_ENV) {
+  const dir = mkdtempSync(join(tmpdir(), "interpreter-trail-"));
+  try {
+    const file = join(dir, "trail.json");
+    const run = await runCli({ site, env, auto: AUTO, login: [{ goto: "/login" }, { auto: true }, expectDashboard] });
+    const loop = run.marks.find((m) => m.event === "authLoop");
+    authTrailMark({ [AUTH_TRAIL_ENV]: file })("authLoop", loop?.detail ?? {});
+    const marked = (loop?.detail.branches as Branch[]).filter((b) => b.screen === "one-time-code");
+    const written = (JSON.parse(readFileSync(file, "utf8")) as { loops: { branches: Branch[] }[] }).loops[0].branches;
+    return { run, loop, marked, written: written.filter((b) => b.screen === "one-time-code"), file: readFileSync(file, "utf8") };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("NEGATIVE CONTROL: a code in groups or boxes, a regrouped or encoded seed, and pieces of a value are not messages (A11-25)", async () => {
+  const hidden = ["123 456", "123-456", "7", "probe", "@example.test", "JBSW", "JBSW-Y3DP-EHPK-3PXP"];
+  const env = { U: "probe@example.test", T: `otpauth://totp/app:user?secret=JBSW%20Y3DP%20EHPK%203PXP%3D%3D` };
+  const nodes = [...hidden, REFUSAL].map((name, index): AxNode => ({ id: String(index + 1), role: "StaticText", name, ignored: false }));
+  const { texts } = await observeScreen({ axNodes: async () => nodes } as AuthDriver, { kind: "heading", name: "Dashboard" }, typedValues(["U", "T"], env));
+  assert.deepEqual(texts?.map((t) => t.name), [REFUSAL]);
+});
+
+test("NEGATIVE CONTROL: a value typed by a fill: step, and one a control or an alert shows back, reach neither the mark nor the file (A11-25)", async () => {
+  const site = codeSite([
+    ["StaticText", "No tenant canarytenant4b1c"], ["alert", `No account for ${FAKE_USER}`], ["button", `Not ${FAKE_USER}?`], ["StaticText", REFUSAL],
+  ]);
+  const env = { ...FOUR_KEY_ENV, APP_TENANT: "canarytenant4b1c" };
+  const dir = mkdtempSync(join(tmpdir(), "interpreter-trail-"));
+  try {
+    const file = join(dir, "trail.json");
+    const marks: Marks = [];
+    await assert.rejects(cliSignIn({
+      plan: { login: [{ goto: "/login" }, { fill: { field: "Email address", fromEnv: "APP_TENANT" } }, { auto: true }, expectDashboard], auto: AUTO },
+      url: URL_UNDER_TEST, driver: site.driver, env, mark: (event, detail) => { marks.push({ event, detail }); }, bindTimeoutMs: BIND_MS, pacing: virtualPacing(),
+    }));
+    authTrailMark({ [AUTH_TRAIL_ENV]: file })("authLoop", marks.find((m) => m.event === "authLoop")?.detail ?? {});
+    const written = readFileSync(file, "utf8");
+    assert.ok(written.includes(REFUSAL) && written.includes("(left out: holds a typed value)"));
+    for (const value of ["canarytenant4b1c", FAKE_USER]) {
+      assert.ok(!written.includes(value), `the trail holds ${value}`);
+      assert.ok(!JSON.stringify(marks).includes(value), `the mark holds ${value}`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("POSITIVE CONTROL: a refusal that comes back as plain text is recorded with its role and the roles around it, and the outcome is unchanged (A11-25)", async () => {
+  const site = codeSite([["status", ""], ["generic", "", 3], ["StaticText", REFUSAL, 4]]);
+  const { loop, marked, written } = await codeBranches(site);
+  const message = { role: "StaticText", name: REFUSAL, within: ["generic", "status"] };
+  assert.deepEqual(marked.map((b) => b.kind), ["type", "observed"]);
+  assert.deepEqual(marked[1].messages, [message]);
+  assert.deepEqual(marked[0].lastSeen?.messages, [message]);
+  assert.deepEqual(written[1].messages, [message]);
+  assert.deepEqual(written[0].lastSeen?.messages, [message]);
+  assert.equal(loop?.detail.outcome, "signed-in-check-never-matched");
+});
+
+test("NEGATIVE CONTROL: an ignored node is neither a message nor one of the roles around one, and a field still hides its text through it (A11-25)", async () => {
+  const { texts } = await observed([
+    { id: "1", role: "alert", name: "", ignored: false },
+    { id: "2", role: "generic", name: "", parentId: "1", ignored: true },
+    { id: "3", role: "StaticText", name: REFUSAL, parentId: "2", ignored: false },
+    { id: "4", role: "StaticText", name: "hidden text", ignored: true },
+    { id: "5", role: "textbox", name: "Code", ignored: true },
+    { id: "6", role: "StaticText", name: "typed-into-the-field", parentId: "5", ignored: false },
+  ]);
+  assert.deepEqual(texts, [{ role: "StaticText", name: REFUSAL, within: ["alert"] }]);
+});
+
+test("NEGATIVE CONTROL: a code screen that comes back unchanged records no message and no extra branch, and text already there is not one (A11-25)", async () => {
+  const { marked, written } = await codeBranches(codeSite([], [["StaticText", PROMPT]]));
+  assert.deepEqual(marked.map((b) => b.kind), ["type"]);
+  assert.deepEqual(marked[0].lastSeen?.messages, []);
+  assert.deepEqual(written[0].lastSeen?.messages, []);
+});
+
+test("NEGATIVE CONTROL: text under a field, text holding a typed value, and a code-like run of digits reach neither the mark nor the file (A11-25)", async () => {
+  const spacedSeed = SEED.toLowerCase().replace(/(.{4})/g, "$1 ").trim();
+  const leaky: ScriptedScreen["nodes"] = [
+    ["textbox", "Verification code"], ["StaticText", "typed-into-the-field", 3],
+    ["StaticText", `Signed in as ${FAKE_USER.toUpperCase()}`],
+    ["StaticText", `Wrong password ${FAKE_SECRET}`],
+    ["StaticText", `Your key is ${spacedSeed}`],
+    ["StaticText", "Code 123456 is invalid"],
+    ["StaticText", REFUSAL],
+  ];
+  const fromUri = { ...FOUR_KEY_ENV, APP_TOTP: `otpauth://totp/app:user?secret=${SEED}&issuer=app` };
+  for (const env of [FOUR_KEY_ENV, fromUri]) {
+    const { marked, file, run } = await codeBranches(codeSite(leaky), env);
+    assert.deepEqual(marked.at(-1)?.messages, [{ role: "StaticText", name: REFUSAL, within: [] }]);
+    for (const text of ["typed-into-the-field", FAKE_USER.toUpperCase(), FAKE_SECRET, spacedSeed, "123456"]) {
+      assert.ok(!JSON.stringify(run.marks).includes(text), `the mark holds ${text}`);
+      assert.ok(!file.includes(text), `the trail holds ${text}`);
+    }
+  }
 });
 
 // An alert takes no name from its content: a rejected sign-in's words sit on the text beneath it (#5704). The loop reads the page through
@@ -1017,6 +1136,7 @@ test("POSITIVE CONTROL: the authLoop mark carries an alert read from the text be
   assert.deepEqual(code.lastSeen, {
     alerts: [{ role: "alert", name: "Something went wrong" }],
     controls: [{ role: "alert", name: "Something went wrong" }, { role: "textbox", name: "Verification code" }, { role: "button", name: "Continue" }],
+    messages: [{ role: "StaticText", name: "Something went wrong", within: ["alert"] }],
   });
 });
 

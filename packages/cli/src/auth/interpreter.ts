@@ -23,9 +23,10 @@ import { assertLiteralIsNotSecret, STEP_MODIFIERS, type FlowStep, type PageCondi
 import { parseTotpSecret } from "./otpauth.js";
 import type { StateCookie, StateEntries } from "./scrub.js";
 import {
-  runLoop, type Action, type Branch, type LoopOptions, type LoopResult, type ScreenControl, type ScreenObservation, type FieldSource,
+  runLoop, type Action, type Branch, type LoopOptions, type LoopResult, type ScreenControl, type ScreenObservation, type ScreenShown, type ScreenText, type FieldSource,
 } from "./screen-loop.js";
 import { codeForUse } from "./totp.js";
+import { holdsTypedValue, mayRecordText, typedValues } from "./typed-values.js";
 
 /** How long a control may take to appear before it is `unbindable-field`. A bound, never a sleep. */
 export const BIND_TIMEOUT_MS = 10_000;
@@ -336,6 +337,8 @@ interface RunContext {
   idpOrigins: readonly string[];
   auto?: AutoSettings;
   pacing: LoopPacing;
+  /** Steps of this sign-in that ran before `steps`: what they typed is kept out of the marks too. */
+  earlier?: readonly FlowStep[];
 }
 
 /**
@@ -458,7 +461,28 @@ export function isUnnamedAlert(node: AxNode): boolean {
   return node.role === "alert" && normalise(node.name) === "";
 }
 
-export async function observeScreen(driver: AuthDriver, stop: PageCondition): Promise<ScreenObservation> {
+/** The ancestors of a node, nearest first. */
+function ancestorsOf(node: AxNode, byId: ReadonlyMap<string, AxNode>): AxNode[] {
+  const parent = node.parentId === undefined ? undefined : byId.get(node.parentId);
+  return parent ? [parent, ...ancestorsOf(parent, byId)] : [];
+}
+
+/**
+ * The page's static text, for the trail (`ScreenObservation.texts`). Left out: text beneath a field (what was typed sits there),
+ * text holding or being a piece of one of the run's own values, and text that reads as a one-time code (`typed-values.ts`).
+ */
+function staticTexts(nodes: readonly AxNode[], typed: readonly string[]): ScreenText[] {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  return nodes.filter((node) => !node.ignored && node.role === "StaticText").flatMap((node) => {
+    const name = normalise(node.name);
+    const ancestors = ancestorsOf(node, byId);
+    if (!mayRecordText(name, typed) || ancestors.some((up) => HOLDS_A_TYPED_VALUE.has(up.role))) return [];
+    return [{ role: node.role, name, within: ancestors.filter((up) => !up.ignored).map((up) => up.role) }];
+  });
+}
+
+/** `typed` are the values the run types: no recorded text may hold one. */
+export async function observeScreen(driver: AuthDriver, stop: PageCondition, typed: readonly string[] = []): Promise<ScreenObservation> {
   const nodes = await driver.axNodes();
   const named = nodes.map((node) => (isUnnamedAlert(node) ? { ...node, name: textUnder(node, nodes) } : node));
   const live = named.filter((node) => !node.ignored && normalise(node.name) !== "");
@@ -466,6 +490,7 @@ export async function observeScreen(driver: AuthDriver, stop: PageCondition): Pr
     controls: live.filter((node) => SCREEN_ROLES.has(node.role)).map((node) => ({ role: node.role, name: normalise(node.name) })),
     headings: live.filter((node) => node.role === "heading").map((node) => normalise(node.name)),
     signedIn: expectationMet(nodes, stop),
+    texts: staticTexts(nodes, typed),
   };
 }
 
@@ -508,12 +533,21 @@ function loopEnded(result: LoopResult, where: string): AuthError {
     + (result.flowsStep === undefined ? "" : ` ${result.flowsStep}`));
 }
 
+/** A control's or alert's name can show a value back (`Signed in as ...`); the loop acts on the real name, the mark does not carry it. */
+const LEFT_OUT = "(left out: holds a typed value)";
+
+function withoutTyped({ alerts, controls, messages }: ScreenShown, typed: readonly string[]): ScreenShown {
+  const named = (nodes: readonly ScreenControl[]): ScreenControl[] =>
+    nodes.map((node) => (holdsTypedValue(node.name, typed) ? { ...node, name: LEFT_OUT } : node));
+  return { alerts: named(alerts), controls: named(controls), ...(messages && { messages }) };
+}
+
 /**
  * A branch as the loop's mark carries it: what the screen showed, and the re-observations written on the branch the loop acted on
  * (#5690). `lastSeen` is carried only where the loop wrote it, so a branch whose screen was never seen again has none.
  */
-const markedBranch = ({ screen, kind, alerts, controls, reobserved, lastSeen }: Branch): Record<string, unknown> => ({
-  screen, kind, alerts, controls, reobserved, ...(lastSeen && { lastSeen }),
+const markedBranch = ({ screen, kind, reobserved, lastSeen, ...shown }: Branch, typed: readonly string[]): Record<string, unknown> => ({
+  screen, kind, ...withoutTyped(shown, typed), reobserved, ...(lastSeen && { lastSeen: withoutTyped(lastSeen, typed) }),
 });
 
 /**
@@ -527,13 +561,15 @@ async function runAuto(run: RunContext, { where, index }: { where: string; index
     throw new AuthError("auth-login-failed", `the login did not complete at ${where}: auto: needs the loop's credential variables and an expect: after it`);
   }
   const { totp } = run.auto;
+  // Every value this sign-in types, by `fill:` or by the loop: none of them may reach the mark.
+  const typed = typedValues([...requiredEnvNames({ login: [...(run.earlier ?? []), ...run.steps], auto: run.auto }), totp], run.env);
   const result = await runLoop({
-    observe: () => observeScreen(run.driver, next.expect),
+    observe: () => observeScreen(run.driver, next.expect, typed),
     act: (action) => actOnScreen(action, run, { where, index }),
     ...run.pacing,
     config: { organization: run.auto.organization, totpSeedConfigured: totp !== undefined && (run.env[totp] ?? "") !== "" },
   });
-  run.mark("authLoop", { phase: run.phase, index, outcome: result.outcome, branches: result.branches.map(markedBranch) });
+  run.mark("authLoop", { phase: run.phase, index, outcome: result.outcome, branches: result.branches.map((branch) => markedBranch(branch, typed)) });
   if (result.outcome !== "signed-in") throw loopEnded(result, where);
 }
 
@@ -641,7 +677,7 @@ export async function signIn(
   if ((plan.state === undefined) !== (state === undefined)) throw new Error("a plan that names a saved state needs its entries, and entries need a plan that names one");
   const origin = new URL(url).origin;
   const flow = (plan.flow ?? []).slice(0, plan.upTo ?? plan.flow?.length ?? 0);
-  const run = (steps: readonly FlowStep[], phase: RunContext["phase"]): RunContext => ({ steps, origin, driver, env, mark, phase, bindTimeoutMs, idpOrigins: plan.idpOrigins ?? [], auto: plan.auto, pacing });
+  const run = (steps: readonly FlowStep[], phase: RunContext["phase"]): RunContext => ({ steps, origin, driver, env, mark, phase, bindTimeoutMs, idpOrigins: plan.idpOrigins ?? [], auto: plan.auto, pacing, earlier: phase === "flow" ? plan.login : [] });
   if (state === undefined) await runSteps(run(plan.login, "login"));
   else await signInFromState(state, run(plan.login, "login"), url);
   await runSteps(run(flow, "flow"));
