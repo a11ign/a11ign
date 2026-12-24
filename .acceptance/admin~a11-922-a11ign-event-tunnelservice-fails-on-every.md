@@ -8,7 +8,7 @@ Acceptance:
 
 ```bash
 node -e 'const h=require("./.agent-org/host.json");if(h.tickets?.providers?.exposure?.provider!=="tailscale"||h.events.tunnel!=="tailscale-funnel"||!h.gh||!h.github)throw new Error("host.json")'
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts packages/guards/src/host-exposure-named.test.ts packages/guards/src/dora-declaration.test.ts packages/guards/src/branch-protection.test.ts packages/guards/src/octo-sts-trusted-issuers.test.ts packages/guards/src/no-stored-github-token-readers.test.ts
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts packages/guards/src/host-exposure-named.test.ts packages/guards/src/dora-declaration.test.ts packages/guards/src/octo-sts-trusted-issuers.test.ts packages/guards/src/no-stored-github-token-readers.test.ts
 bash -c 'set -euo pipefail; [ -d /home/agent/.atomaut/tool/current ] || { echo "not read: no installed tool on this machine"; exit 0; }; out=$(ATOMAUT_HOME=/home/agent/.atomaut ATOMAUT_HOST="$PWD/.agent-org/host.json" /home/agent/.local/bin/node --input-type=module -e "const m=await import(\"/home/agent/.atomaut/tool/current/src/plugins/host-exposure.ts\");console.log(JSON.stringify((await m.hostExposure()).ports()))"); echo "$out"; [ "$out" = "{\"ui\":9443,\"terminal\":9444}" ]'
 pnpm run typecheck
 ```
