@@ -12,13 +12,13 @@ importers:
   .:
     devDependencies:
       '@a11ign/evidence':
-        specifier: 0.2.0
+        specifier: 0.6.1
         version: link:packages/evidence
       '@a11ign/judge':
-        specifier: 0.2.3
+        specifier: 0.5.14
         version: link:packages/judge
       '@a11ign/scorer':
-        specifier: 0.2.1
+        specifier: 0.3.11
         version: link:packages/scorer
       '@a11ign/screenreader-fleet':
         specifier: ^0.11.0
@@ -63,7 +63,7 @@ importers:
         specifier: ^26.6.11
         version: 26.6.11
       a11ign:
-        specifier: 0.2.7
+        specifier: 0.11.3
         version: link:packages/cli
       eslint:
         specifier: ^10.16.0
