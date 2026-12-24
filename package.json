@@ -62,7 +62,7 @@
     "@a11ign/judge": "0.2.3",
     "@a11ign/scorer": "0.2.1",
     "@a11ign/screenreader-fleet": "^0.11.0",
-    "@a11ign/screenreader-worker": "^0.30.7",
+    "@a11ign/screenreader-worker": "^0.30.10",
     "@a11ign/toolchain": "0.17.4",
     "@anthropic-ai/sdk": "^1.17.0",
     "@axe-core/playwright": "^4.14.1",
@@ -89,7 +89,7 @@
   ],
   "pnpm": {
     "overrides": {
-      "@a11ign/screenreader-worker": "0.30.7"
+      "@a11ign/screenreader-worker": "0.30.10"
     }
   }
 }
