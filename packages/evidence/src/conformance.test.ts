@@ -133,6 +133,7 @@ test("#1873: every truncated-sweep stop code is glossed in plain language, not l
     budget: /budget -- used all the steps planned for this page before running out of elements/,
     met: /met -- read down from the top after an earlier step limit, and stopped on reaching the part already read/,
     browseModeNotEstablished: /browseModeNotEstablished -- the screen reader could not be confirmed to be in browse mode, so the sweep stopped without pressing its next key/,
+    placeLost: /placeLost -- after a cancelled key press, the sweep could not get back to its place in the page, so it stopped/,
   };
   for (const [stop, expected] of Object.entries(glossed)) {
     const [, fullPages] = conformanceScope({ ...CLEAN, sweeps: [{ type: "link", stop }] });
@@ -228,7 +229,7 @@ test("only `exhausted` and `repeat` count as the page ending first", () => {
   // full-page claim: a capped sweep would be reported as complete.
   assert.equal(truncatedSweeps([{ type: "h", stop: "exhausted" }, { type: "l", stop: "repeat" }]).length, 0);
   for (const stop of ["cap", "deadline", "error", "silent", "channelReset", "focusModeStuck", "budget", "met",
-    "browseModeNotEstablished"]) {
+    "browseModeNotEstablished", "placeLost"]) {
     assert.equal(truncatedSweeps([{ type: "h", stop }]).length, 1, `${stop} means we stopped first`);
   }
 });

@@ -567,3 +567,12 @@ The releases between add one fault code, `browse-mode-not-proven`.
 
 **The cost is a recapture**, as for 41 → 50: a capture cached at 50 is taken again the next time its page is needed. The fleet's
 pin moves separately, in `a11ign/control`.
+
+## 51 → 52 (2026-12-24): a11ign's Action takes worker 0.30.7 (A11-932)
+
+`screenreader-worker` 0.30.7 moves the capture protocol from 51 to 52 (A11-918): after a key is cancelled, a sweep goes back
+to the place it was at, or ends `placeLost`. NVDA and `@guidepup/guidepup` do not move.
+
+**The cost is a recapture**, as for 41 → 50: a capture cached at 51 or below is taken again the next time its page is needed.
+Nothing deletes or rewrites a stored capture, and Foresay's frozen exam and development sets stay valid as evidence of the
+worker that took them. The fleet's pin moves separately, in `a11ign/control`, once the self-agreement gate holds (A11-932).

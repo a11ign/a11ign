@@ -41,7 +41,7 @@ export const NON_INTERFERENCE_CRITERIA = ["1.4.2", "2.1.2", "2.2.2", "2.3.1"] as
 export type SweepStop =
   | "exhausted" | "repeat"
   | "cap" | "deadline" | "error" | "silent" | "channelReset" | "focusModeStuck"
-  | "budget" | "met" | "browseModeNotEstablished";
+  | "budget" | "met" | "browseModeNotEstablished" | "placeLost";
 
 const SWEEP_RAN_OUT: readonly SweepStop[] = ["exhausted", "repeat"];
 
@@ -62,6 +62,7 @@ const SWEEP_STOP_GLOSS: Record<Exclude<SweepStop, "exhausted" | "repeat">, strin
   met: "read down from the top after an earlier step limit, and stopped on reaching the part already read",
   browseModeNotEstablished: "the screen reader could not be confirmed to be in browse mode, so the sweep stopped "
     + "without pressing its next key",
+  placeLost: "after a cancelled key press, the sweep could not get back to its place in the page, so it stopped",
 };
 
 export interface SweepOutcome {
