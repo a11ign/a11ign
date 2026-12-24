@@ -23,6 +23,10 @@
     "publicUrl": "https://agents.tail15a8bb.ts.net/webhook",
     "receiver": { "port": 8787, "secretPath": "/home/agent/.config/agent-org/webhook-secret", "tunnel": "tailscale" }
   },
+  "_tickets": "The event tunnel's unit reads its exposure from THIS file (A11-922): its `ATOMAUT_HOST` names it. The instance's `~/.atomaut/host.json` names the same provider and is the one the board uses. The block is needed while the tool does not fall back to that file for a project file with the old `gh`/`github` keys. To turn the tunnel off, set `events.tunnel` to `none`, not this block.",
+  "tickets": { "providers": { "exposure": { "provider": "tailscale" } } },
+  "_mode": "`org` is declared because the `tickets` block above would otherwise let the tool read a rebuilt host, with no wake ledger or herdr `org` session yet, as tickets-only and drop the org's units (A11-922).",
+  "mode": "org",
   "gh": {
     "workers": "/home/agent/workers",
     "leads": "/home/agent/leads",
