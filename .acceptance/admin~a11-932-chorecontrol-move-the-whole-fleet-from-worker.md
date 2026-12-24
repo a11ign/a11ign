@@ -2,7 +2,7 @@ The core and the Action take `@a11ign/screenreader-worker` 0.30.7 (capture proto
 
 Acceptance:
 ```bash
-pnpm exec rstest run --config scripts/rstest/rstest.config.ts packages/guards/src/screenreader-worker-extraction.test.ts packages/evidence/src/conformance.test.ts
+pnpm exec rstest run --config scripts/rstest/rstest.config.ts packages/guards/src/screenreader-worker-extraction.test.ts packages/evidence/src/conformance.test.ts packages/evidence/src/truncation.test.ts
 node -e 'const w = JSON.parse(require("fs").readFileSync("node_modules/@a11ign/screenreader-worker/package.json", "utf8")); if (w.version !== "0.30.7") process.exit(1)'
 pnpm run typecheck
 ```

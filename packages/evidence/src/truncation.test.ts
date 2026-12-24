@@ -56,6 +56,11 @@ test("a list whose two walks `met` is still incomplete, and capped in both direc
   ]);
 });
 
+test("`placeLost` leaves the list incomplete, and faulted", () => {
+  assert.deepEqual(captureWasTruncated([sweep("link", "placeLost", "exhausted")]),
+    [{ channel: "link", reason: "placeLost", kind: "faulted" }]);
+});
+
 test("`repeat` and `silent` are INFERENCES, never completion", () => {
   // Both have cost real evidence: stopping on a repeated phrase gave "graphics 5 of 66" on a page with four
   // identical avatar alts; stopping on a silent step gave "headings 3 of 10, no error anywhere". NVDA
