@@ -1,5 +1,49 @@
 # @a11ign/evidence
 
+## 0.6.0
+
+### Minor Changes
+
+- b2f1e07: The left-the-site cut knows the worker's `press` step (A11-808): in a capture whose `probeOrder` names it, a press that left the site keeps every list and the Tab walk, and `postSubmitFields.leftOpen` is documented. `CaptureResult`'s `interaction.leftSite.phase` accepts `press`.
+
+### Patch Changes
+
+- 799a9b4: The sweep stop reasons `budget` (worker capture protocol 37) and `met` (protocol 39) are now known: `captureWasTruncated` reports them as `capped` instead of `faulted`, the report explains each in words, and `SweepStop` names them (A11-881). Both still count as incomplete. The report also explains `browseModeNotEstablished`, whose kind stays `faulted`.
+- 7b1981a: `CaptureResult` now names `dialogEvents`, the page dialogs that opened or closed during a capture (worker capture protocol 34, A11-743), so the published type describes what worker 0.23.8 returns (A11-771).
+- a525dca: `CaptureRequest` now names `screenReaderBackend` and `ownStepPauseMs`, two fields worker 0.30.0 accepts on `POST /capture` (A11-906).
+- 8864a04: `CaptureInteraction.stateChanges[]` declares `restored?: boolean | null` and `restoreError?: string`, and `CaptureResult.observed[]` declares `leftOpen?: string[]` (A11-589): what `@a11ign/screenreader-worker` 0.14.0 records about closing the disclosures it opened before the Tab walk. Absent on a capture from an earlier worker. A type-only addition.
+- fd3b505: `CaptureFormState` declares `open?: string` (A11-639): the button a worker presses before it fills a configured form. A worker that predates it ignores it. A type-only addition.
+
+## 0.5.0
+
+### Minor Changes
+
+- 2b8489a: `@a11ign/evidence` exports `restatesWireType(text)`, the scan for a second spelling of a capture's wire type: it returns the `<field>: <shape>` strings of every `stateChanges` or `formChanges` typed as an inline object, `unknown[]`, a same-file alias or a cast, and of every inline `structure` object naming three or more of the sweeps. It reads text, so a repository holding a capture type can scan its own tree for one with the same detector the core's tests use instead of copying it (ADR 0045 rule 2, #5092).
+
+## 0.4.0
+
+### Minor Changes
+
+- 09851c2: `@a11ign/evidence` drops its `./source-text` subpath (`stripComments`): the helper lives in `@a11ign/toolchain/lib/source-text`, and `@a11ign/screenreader-fleet` 0.7.3, the last consumer of the subpath, imports it from there. A consumer of `@a11ign/evidence/source-text` imports it from the toolchain instead. `a11ign` raises its `@a11ign/screenreader-fleet` floor to `^0.7.3`, the first release that does not import the removed subpath (#4712, #4589, #4711, #4425 phase 3).
+
+## 0.3.2
+
+### Patch Changes
+
+- d2912d5: `CaptureResult.formInputs` and `OracleCounts.formInputs` declare the three optional keys 3.3.7 Redundant Entry reads (#4355, #4362): `form?: number` (the owning `<form>`'s document-order index), `required?: boolean` and `populatedFromEarlier?: boolean`. Absent means not checked on each. A type-only addition; the worker census that fills them is #4361.
+
+## 0.3.1
+
+### Patch Changes
+
+- 38d5ec9: `CaptureResult.formInputs` and `OracleCounts.formInputs` declare an optional `pasteCancelled?: boolean` (#4324): absent means not examined, `false` means a cancelable `paste` event was dispatched and not cancelled. A type-only addition; the worker census that fills it is #4314.
+
+## 0.3.0
+
+### Minor Changes
+
+- f2e2697: `exports` and `bin` now point at `.mjs` (and `.d.ts` for types) where they pointed at `.js`, because the packages are built by Rslib instead of `tsc --build`: a deep import of `<package>/dist/<file>.js` stops resolving, and the CLI's `bin` is `./dist/cli.mjs`, so this is `minor` (a breaking change on a 0.x package) for each of the four. The CLI is also now one bundle that inlines `@a11ign/documents` (and the `pdf-lib` behind it) and `yaml`, so a consumer no longer installs them (#3580, ADR 0043).
+
 ## 0.2.0
 
 ### Minor Changes
