@@ -62,7 +62,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: a11ign/a11ign@8fc04e42e3637b5a7643bb22b9c5f4e1509bcedc   # the commit this file was regenerated at, not a release tag (node scripts/generate-consumer-gate.ts)
-        # Pinned to the full 40-character commit this file was regenerated at (README's is the commit of release 0.11.1), so your CI does not move when a newer
+        # Pinned to the full 40-character commit this file was regenerated at (README's is the commit of release 0.11.2), so your CI does not move when a newer
         # one is published. `v0.1.0` predates the `summary-md` output used below.
         id: a11ign
         with:
