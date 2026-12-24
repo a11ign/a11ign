@@ -395,6 +395,11 @@ export const FAULT_REMEDIATION: Record<string, FaultRemediation> = {
       + "Look at whether the page puts focus into an editor or other field as it loads. A retry is not known to help.",
     whereToLook: OWN_LOG,
   },
+  "browse-mode-not-proven": {
+    what: "After trying a dialog, the arrow keys or a field, NVDA did not show it was back in browse mode, so the capture ended before any further key.",
+    tryThis: "Look at whether the page keeps focus in a field or dialog after it is left. A retry is not known to help: the same page leaves the same field focused.",
+    whereToLook: "the worker's message, which names the probe and the field.",
+  },
   "read-only-blank": {
     what: "Every line the screen reader read was `blank`, twice, with the right window in front: it was never in the page's content.",
     tryThis: "Check the URL in an ordinary browser: a page with nothing to read, or one that puts focus in an empty editor as it loads, does this. A retry is not known to help.",

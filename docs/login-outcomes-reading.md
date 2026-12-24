@@ -156,3 +156,25 @@ one-time-code screen's entry holds such a message.
 Reading that message and naming the cause is A11-8's. Two fixes were requested from A11-25, one for each copy of the loop:
 the CLI's in `a11ign/a11ign` and the worker's in `a11ign/screenreader-worker`. The worker writes no `messages`; its own login
 in this run also ended `signed-in-check-never-matched` (`worker.log`).
+
+## A refused code because both logins typed it (A11-61)
+
+A scan signs in twice with one authenticator seed, from the CLI and from the worker. Two `workflow_dispatch` runs of `auth0-e2e`
+in `a11ign/auth-capture-check` on 2026-12-23, both on `a11ign@0.11.0` with `@a11ign/screenreader-worker` 0.30.1 on Node 24:
+
+| Run | What it was | Result |
+| --- | --- | --- |
+| 51367141959 | current releases | failed, `signed-in-check-never-matched`, so moving releases does not fix it |
+| 51368293617 | a proof branch that logs when a code is typed | failed, the same outcome |
+
+`proof.log` of run 51368293617 (no code is logged):
+
+```text
+15:28:01.898Z cli    window 59934656 typed a code
+15:28:08.839Z worker window 59934656 typed a code
+15:28:09.452Z worker window 59934656 code screen after submit: Verify Your Identity | The code you entered is invalid | ...
+```
+
+**Measured:** both typed in one window, 7 s apart, and the provider refused the second. The CLI's trail for that run shows its login
+`signed-in`. The refusal is on screen as text, and the run still reports `signed-in-check-never-matched` rather than `totp-rejected`
+(A11-25). **The fix** is the lanes of ADR 0038, amendment 11.

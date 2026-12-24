@@ -557,3 +557,13 @@ were taken on worker 0.26.0, as their folder's README says. Its `middleware/agre
 to ask whether a record is 25 or later. They remain what that worker read, and a figure scored on them is a figure against
 it. A11-906 does not take them again, and adds none of its own captures to either set. Comparing a protocol 50 capture with
 a protocol 41 one mixes the worker's changes with the page's, so a later recapture is a new set in its own folder.
+
+## 50 → 51 (2026-12-24): a11ign's Action takes worker 0.30.6 (A11-61)
+
+`screenreader-worker` 0.30.6 is the release with the one-time-code lanes (ADR 0038, amendment 11). It also carries the releases
+since 0.30.1, and one of them, 0.30.2 (A11-910), moves the capture protocol from 50 to 51: a browser window that is not the
+page's, at the start of a capture, now refuses it at once as `foreign-window`. NVDA and `@guidepup/guidepup` do not move.
+The releases between add one fault code, `browse-mode-not-proven`.
+
+**The cost is a recapture**, as for 41 → 50: a capture cached at 50 is taken again the next time its page is needed. The fleet's
+pin moves separately, in `a11ign/control`.

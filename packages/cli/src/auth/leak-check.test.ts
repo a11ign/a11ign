@@ -235,7 +235,8 @@ const inspected = (root: string): string[] => [
  *  `auth-trail.ts` writes the sign-in loop's trail (#5510): only the file the CALLER names, holding each loop's screens, the alerts and
  *  controls each showed (role and name, #5674), the text that appeared after the loop acted (role, name and ancestor roles), the control pressed and
  *  outcome, never a value (its own test and `interpreter.test.ts` pin that), and nothing reads it back as state.
- *  The worker's capture chunk writes a profile identity stamp and, for its own NVDA, two session files (below). */
+ *  The worker's login chunk writes its own sign-in trail, and its capture chunk a profile identity stamp, the browser profile's clean-exit
+ *  mark and, for its own NVDA, two session files (all below). */
 const ALLOWED = [
   { file: `${AUTH_DIR}/leak-check.ts`, kind: "call" }, { file: `${AUTH_DIR}/leak-check.ts`, kind: "import" },
   { file: `${AUTH_DIR}/auth-trail.ts`, kind: "call" }, { file: `${AUTH_DIR}/auth-trail.ts`, kind: "import" },
@@ -245,6 +246,12 @@ const ALLOWED = [
   // Its two others (0.30.0), reached only with `screenReaderBackend: "own"`: the NVDA add-on's `settings.json` (the port and a token the
   // worker makes for that session, in a temporary configuration folder) and `nvda-process.json` (the NVDA's pid and paths, so the next
   // session can end it). Neither holds a login's credential or anything of the signed-in page.
+  { file: WORKER_AUTH_FILES[1], kind: "call" }, { file: WORKER_AUTH_FILES[1], kind: "call" },
+  // The worker's login chunk (0.30.6, A11-61): its sign-in trail, only the file `A11Y_WORKER_AUTH_TRAIL_FILE` names, holding what the
+  // CLI's trail holds (screens, roles and names, each code's window and time) with typed values redacted; nothing reads it back.
+  { file: WORKER_AUTH_FILES[0], kind: "call" }, { file: WORKER_AUTH_FILES[0], kind: "import" },
+  // Its clean-exit mark (0.30.2, A11-910): the worker's own Edge `Preferences`, rewritten beside itself and renamed over, with
+  // `exit_type` set to `Normal`. It adds nothing of a login or of the signed-in page.
   { file: WORKER_AUTH_FILES[1], kind: "call" }, { file: WORKER_AUTH_FILES[1], kind: "call" },
 ];
 

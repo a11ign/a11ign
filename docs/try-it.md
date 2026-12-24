@@ -224,6 +224,7 @@ login:
 - **Not the Action yet.** The Action's `flows` and `login-flow` inputs are both required and name a flow, so it does not read a `login:` block ([the Action's reference](./github-action.md#logging-in-flows-and-login-flow)). A run with the block on a GitHub runner is the command-line form, as in the project's own workflow.
 - **A private repository, for a run in CI.** An authenticated run on a repository that is not private is refused before NVDA is installed (`auth-refused-public-repository`, ADR 0038 amendment 3), because the log, the artifact and the summary carry text from behind the login. The project's test bed for this is the private `a11ign/auth-capture-check`: its `auth0-e2e` workflow is the run above, and it is the one to copy.
 - **A wrong or stale seed ends `auth-login-failed`**, which is what the second run above shows. A tenant plan that refuses MFA is a different cause with a different name in the project's workflow (`mfa-unavailable-on-plan`, Auth0's Free plan allows MFA for testing only), so a failure is not always the seed. A code is made when it is typed and never recorded.
+- **A login with a code can wait up to about 35 s** (about 60 s after a code the same process has just typed): the command line types only codes of even 30 s windows and the worker only of odd ones, so the two never send one code twice (ADR 0038, amendment 11).
 - **Other factors are not answered:** the run does not answer them and ends without a capture.
 
 ## Behind a login: an authenticated run on a private repository

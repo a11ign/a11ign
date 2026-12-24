@@ -402,6 +402,31 @@ a login for every authenticated call, whether or not `auth.state` was set.
 `single-url-login-report.test.ts` (the tally). Done-when 3, the `a11ign-summary.md` of a state run on row 1's runner no longer listing
 the login's `press`, is `orchestrator`'s hand-run.
 
+## Amendment 11 (A11-61): the CLI and the worker type one-time codes from separate time windows
+
+**Status: DECIDED and BUILT (A11-61), the reading on a real runner owed (the ticket's done-when: three `auth0-e2e` runs in a row).**
+
+**The basis, measured:** a scan signs in twice at the same moment with one seed, in two processes: this one (the rule layer) and the
+worker. Each typed the code of the current 30 s window, and a provider refuses a code it has already seen. In
+`a11ign/auth-capture-check` run 51368293617 both typed in window 59934656, 7 s apart, and the second was refused; the run ended
+`signed-in-check-never-matched`.
+
+1. **A code lane each.** The window number is `floor(unix seconds / period)`. **This package types only codes of even windows and
+   `screenreader-worker` only of odd ones** (its 0.30.6 and later). A login whose turn it is not waits for its next window. No message
+   passes between the processes, so **both packages must keep this rule**: each `totp.test.ts` holds the same table of start seconds
+   and windows, and changing one lane without the other brings the collision back.
+2. **One window is typed once per process.** The last window typed is kept by the seed variable's name, so a second page or a retry
+   waits for a later one. If the clock was set back past it, the login fails at once rather than hang or send a used code.
+3. **The wait does not count against the loop's budget**, and the page's origin is asked again after it.
+4. **The trail says it.** Each loop lists `codes`, each with `window`, `typedAt` and `waitedMs`, and never the code.
+5. **No retry.** A refused code still fails the run.
+
+**The cost:** a login waits up to about 33 s for its window, or about 60 s if the same process has just typed a code.
+
+**What this does not cover.** Two separate runs using one test account at once share a lane. A worker older than 0.30.6 types the
+current window, so only this half applies: a worker an `npm install` gets through `@a11ign/screenreader-fleet` is one until that
+package takes the new worker (A11-884 to A11-886).
+
 ## Constraint 4: the transcript and the evidence JSON are PROVEN not to contain the credential
 
 > **A screen reader announces what is typed.** The capture transcript and the evidence JSON must be proven **not to
