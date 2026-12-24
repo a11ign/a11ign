@@ -421,7 +421,9 @@ worker. Each typed the code of the current 30 s window, and a provider refuses a
 4. **The trail says it.** Each loop lists `codes`, each with `window`, `typedAt` and `waitedMs`, and never the code.
 5. **No retry.** A refused code still fails the run.
 
-**The cost:** a login waits up to about 33 s for its window, or about 60 s if the same process has just typed a code.
+**The cost:** with the usual 30 s period, a login waits up to about 33 s for its window, or about 60 s if the same process has just typed a
+code (a longer period in an `otpauth://` URI waits in proportion). In the worker the wait also comes out of the capture's time budget (at
+least half is kept), and a failed capture with a `login:` block is retried only when 60 s more than it took is left.
 
 **What this does not cover.** Two separate runs using one test account at once share a lane. A worker older than 0.30.6 types the
 current window, so only this half applies: a worker an `npm install` gets through `@a11ign/screenreader-fleet` is one until that

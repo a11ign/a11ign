@@ -100,7 +100,7 @@ test("a window already typed is not typed again: the next one of the lane is wai
 
 test("a last window far ahead of the clock (it was set back) fails at once; one the lane could just have typed is waited for", async () => {
   const clock = fakeClock(5_000); // window 0
-  await assert.rejects(codeForUse(SECRET, clock.now, clock.sleep, { lane: "even", lastWindow: 20 }), /clock was set back/);
+  await assert.rejects(codeForUse(SECRET, clock.now, clock.sleep, { lane: "even", lastWindow: 20 }), { fault: "auth-login-failed", message: /clock was set back/ });
   assert.deepEqual(clock.slept, []);
   assert.equal((await codeForUse(SECRET, clock.now, clock.sleep, { lane: "even", lastWindow: 2 })).window, 4);
 });

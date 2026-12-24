@@ -1,7 +1,7 @@
 /**
  * An authenticator-app code (RFC 6238, TOTP over RFC 4226's HMAC truncation) and the seed it comes from.
  *
- * PURE apart from `node:crypto`: the clock and the sleep are handed in, and the seed arrives as an argument. It
+ * PURE apart from `node:crypto` (and the error it ends a login with): the clock and the sleep are handed in, and the seed arrives as an argument. It
  * reads no environment itself (`requireTotpSeed` is handed one) and no file, and it owns no flow-file key: the
  * wiring that decides when a page asks for a code is a later row's.
  *
@@ -10,6 +10,8 @@
  * a log. Every message here is built from the variable's name and constants only.
  */
 import { createHmac } from "node:crypto";
+
+import { AuthError } from "./auth-faults.js";
 
 export type TotpAlgorithm = "sha1" | "sha256" | "sha512";
 
@@ -134,7 +136,8 @@ export async function codeForUse(
   // A code is typed in its own window, so a `lastWindow` this far ahead means the clock was set back. Waiting for it to catch up would
   // hang the login for as long as the clock moved, and typing an earlier window could send a used code: it fails instead.
   if (options.lastWindow !== undefined && options.lastWindow > Math.floor(startedAt / periodMs) + 2) {
-    throw new Error("the clock was set back past an authenticator code already typed: the login cannot wait for a new one");
+    // An auth fault, so the rule layer cannot take it for a scan of its own that failed and report the page unchecked.
+    throw new AuthError("auth-login-failed", "the clock was set back past an authenticator code already typed: the login cannot wait for a new one");
   }
   let now = startedAt;
   let window = usableWindow(now, periodMs, options);

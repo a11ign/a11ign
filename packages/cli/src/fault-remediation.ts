@@ -213,8 +213,9 @@ export const FAULT_REMEDIATION: Record<string, FaultRemediation> = {
       + "what the screen reader read was, in whole or in part, that window's and not the page's. The worker's "
       + "message names the window.",
     tryThis: "Run the capture again. The worker minimises such a window and retries when it meets it as the "
-      + "page opens, but not one that takes over later. If it repeats on a worker you operate, close that window "
-      + "on the worker's desktop, or stop it opening there.",
+      + "page opens, but not one that takes over later, and not a window of the browser's own (such as \"Restore "
+      + "pages\"), which it refuses at once. If it repeats on a worker you operate, close that window on the "
+      + "worker's desktop, or stop it opening there.",
     whereToLook: "the worker's desktop. If you operate the worker, the `diagnostics` in its error response "
       + "carry the `foreignWindow` and `foreignWindowCheck` marks; this tool does not print them.",
   },

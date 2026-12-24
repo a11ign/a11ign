@@ -605,6 +605,33 @@ const markedBranch = ({ screen, kind, reobserved, lastSeen, ...shown }: Branch, 
   screen, kind, ...withoutTyped(shown, typed), reobserved, ...(lastSeen && { lastSeen: withoutTyped(lastSeen, typed) }),
 });
 
+interface TrailedLoop {
+  readonly where: string; readonly index: number; readonly stop: PageCondition; readonly typed: readonly string[]; readonly config: LoopOptions["config"];
+}
+
+/** The loop, on a budget that does not count the waits for a code window, and marked for the trail however it ends. */
+async function runTrailedLoop(run: RunContext, { where, index, stop, typed, config }: TrailedLoop): Promise<LoopResult> {
+  const log: CodeLog = { waitedMs: 0, codes: [] };
+  const mark = (outcome: string, branches: readonly Branch[]): void =>
+    run.mark("authLoop", { phase: run.phase, index, outcome, branches: branches.map((branch) => markedBranch(branch, typed)), codes: log.codes });
+  try {
+    const result = await runLoop({
+      observe: () => observeScreen(run.driver, stop, typed),
+      act: (action) => actOnScreen(action, { run, where, index, log }),
+      pause: run.pacing.pause,
+      now: () => run.pacing.now() - log.waitedMs,
+      budgetMillis: run.pacing.budgetMillis,
+      config,
+    });
+    mark(result.outcome, result.branches);
+    return result;
+  } catch (error) {
+    // A loop that THREW has no branches to give, but a code it typed must still be in the trail: a reuse is read from there.
+    if (log.codes.length > 0) mark(faultOf(error), []);
+    throw error;
+  }
+}
+
 /**
  * `auto: true`: the built-in loop takes the screen until the `expect:` that follows it holds (the flows rules guarantee one
  * does), then the flow resumes at that `expect:`, which still runs, so a loop that stopped early is not believed. The loop
@@ -619,25 +646,7 @@ async function runAuto(run: RunContext, { where, index }: { where: string; index
   // Every value this sign-in types, by `fill:` or by the loop: none of them may reach the mark.
   const typed = typedValues([...requiredEnvNames({ login: [...(run.earlier ?? []), ...run.steps], auto: run.auto }), totp], run.env);
   const config = { organization: run.auto.organization, totpSeedConfigured: totp !== undefined && (run.env[totp] ?? "") !== "" };
-  const log: CodeLog = { waitedMs: 0, codes: [] };
-  const mark = (outcome: string, branches: readonly Branch[]): void =>
-    run.mark("authLoop", { phase: run.phase, index, outcome, branches: branches.map((branch) => markedBranch(branch, typed)), codes: log.codes });
-  let result: LoopResult;
-  try {
-    result = await runLoop({
-      observe: () => observeScreen(run.driver, next.expect, typed),
-      act: (action) => actOnScreen(action, { run, where, index, log }),
-      pause: run.pacing.pause,
-      now: () => run.pacing.now() - log.waitedMs,
-      budgetMillis: run.pacing.budgetMillis,
-      config,
-    });
-  } catch (error) {
-    // A loop that THREW has no branches to give, but a code it typed must still be in the trail: a reuse is read from there.
-    if (log.codes.length > 0) mark(faultOf(error), []);
-    throw error;
-  }
-  mark(result.outcome, result.branches);
+  const result = await runTrailedLoop(run, { where, index, stop: next.expect, typed, config });
   if (result.outcome !== "signed-in") throw loopEnded(result, where);
 }
 
