@@ -22,10 +22,11 @@ import { AuthError, type LoginFailureReason } from "./auth-faults.js";
 import { assertLiteralIsNotSecret, STEP_MODIFIERS, type FlowStep, type PageCondition } from "./flows.js";
 import { parseTotpSecret } from "./otpauth.js";
 import type { StateCookie, StateEntries } from "./scrub.js";
+import type { TrailCode } from "./auth-trail.js";
 import {
   runLoop, type Action, type Branch, type LoopOptions, type LoopResult, type ScreenControl, type ScreenObservation, type ScreenShown, type ScreenText, type FieldSource,
 } from "./screen-loop.js";
-import { codeForUse } from "./totp.js";
+import { codeForUse, type CodeForUse } from "./totp.js";
 import { holdsTypedValue, mayRecordText, typedValues } from "./typed-values.js";
 
 /** How long a control may take to appear before it is `unbindable-field`. A bound, never a sleep. */
@@ -98,9 +99,22 @@ export interface AutoSettings {
 }
 
 /** How the loop is paced. Injected so a test need not wait out `POLL_MILLIS`, and so a one-time code is made from the same clock. */
-export type LoopPacing = Pick<LoopOptions, "pause" | "now" | "budgetMillis">;
+export type LoopPacing = Pick<LoopOptions, "pause" | "now" | "budgetMillis"> & {
+  /** The window a code was last typed in, per seed variable. Absent: the process's own, which is what every real run uses. */
+  readonly codeWindows?: Map<string, number>;
+};
 
-/** One `auto:` step may spend this long across every screen it meets: a bound, as `expect`'s timeout is, and never a sleep. */
+/**
+ * The window a code was last typed in, by the seed variable's NAME, for the life of this process: a later login (the next page of a list,
+ * a retry) never types a window an earlier one used (A11-61). The worker cannot send a code this process types: it takes the other lane
+ * (`totp.ts`). It is written after a wait, which is safe only because this process signs in one page at a time.
+ */
+const lastWindowByVariable = new Map<string, number>();
+
+/**
+ * One `auto:` step may spend this long across every screen it meets: a bound, as `expect`'s timeout is, and never a sleep. Time spent
+ * waiting for a code window is not counted.
+ */
 export const AUTO_BUDGET_MS = 60_000;
 
 export type Environment = Readonly<Record<string, string | undefined>>;
@@ -494,24 +508,58 @@ export async function observeScreen(driver: AuthDriver, stop: PageCondition, typ
   };
 }
 
-/** The value a field's source names. A code is made now, from the seed, and is never held; a missing seed ends the login before this is reached. */
-async function valueFor(source: FieldSource, action: Extract<Action, { kind: "type" }>, run: RunContext): Promise<string> {
+/** What one loop has spent on one-time codes: its budget does not count the wait, and its trail names each code's window. */
+interface CodeLog { waitedMs: number; readonly codes: TrailCode[] }
+
+/**
+ * A code of the CLI's own lane, made immediately before it is typed, from a window no earlier login of this process typed: the worker
+ * signs in at the same moment with the same seed, and a provider refuses a code it has seen (A11-61).
+ */
+async function freshCode(run: RunContext, log: CodeLog): Promise<CodeForUse> {
+  const variable = run.auto?.totp as string;
+  const secret = parseTotpSecret(readCredential(variable, run.env));
+  const windows = run.pacing.codeWindows ?? lastWindowByVariable;
+  const made = await codeForUse(secret.seed, run.pacing.now, run.pacing.pause, { ...secret, lane: "even", lastWindow: windows.get(variable) });
+  windows.set(variable, made.window);
+  log.waitedMs += made.waitedMs;
+  return made;
+}
+
+/** The value of a field that is not a code. */
+function valueFor(source: Exclude<FieldSource, "one-time-code">, action: Extract<Action, { kind: "type" }>, run: RunContext): string {
   const settings = run.auto as AutoSettings;
   if (source === "identifier") return readCredential(settings.username, run.env);
   if (source === "password") return readCredential(settings.password, run.env);
-  if (source === "organization") return String(action.organization);
-  const secret = parseTotpSecret(readCredential(settings.totp as string, run.env));
-  return codeForUse(secret.seed, run.pacing.now, run.pacing.pause, secret);
+  return String(action.organization);
 }
 
 const clickNamed = async (control: ScreenControl, run: RunContext, where: string): Promise<void> =>
   run.driver.click(await bindControl(run.driver, { roles: PRESS_ROLES, name: control.name }, where, run.bindTimeoutMs));
 
+interface Typing { readonly run: RunContext; readonly where: string; readonly index: number; readonly log: CodeLog }
+
+const bindField = (name: string, { run, where }: Typing): Promise<number> =>
+  bindControl(run.driver, { roles: FILL_ROLES, name }, where, run.bindTimeoutMs);
+
+/** Make a code and type it. A code can have been waited for, and a page can move in that time: the origin and the field are asked again. */
+async function typeCode(name: string, typing: Typing): Promise<void> {
+  const { run, where, index, log } = typing;
+  let handle = await bindField(name, typing);
+  const made = await freshCode(run, log);
+  if (made.waitedMs > 0) {
+    await assertStillOnOrigin(run.driver, run.origin, where, allowedOrigins(run, index));
+    handle = await bindField(name, typing);
+  }
+  await run.driver.fill(handle, made.code);
+  log.codes.push({ window: made.window, typedAt: new Date(run.pacing.now()).toISOString(), waitedMs: made.waitedMs });
+}
+
 /** Type into each field the loop named and press its submit. With no submit button there is nothing the driver can press, so it ends rather than guess. */
-async function typeScreen(action: Extract<Action, { kind: "type" }>, run: RunContext, where: string): Promise<void> {
-  for (const field of action.fields) {
-    const handle = await bindControl(run.driver, { roles: FILL_ROLES, name: field.target.name }, where, run.bindTimeoutMs);
-    await run.driver.fill(handle, await valueFor(field.source, action, run));
+async function typeScreen(action: Extract<Action, { kind: "type" }>, typing: Typing): Promise<void> {
+  const { run, where } = typing;
+  for (const { target, source } of action.fields) {
+    if (source === "one-time-code") await typeCode(target.name, typing);
+    else await run.driver.fill(await bindField(target.name, typing), valueFor(source, action, run));
   }
   if (action.submit === undefined) {
     throw new LoginFailedError("unbindable-field", where, "the screen has no button to submit it with, and nothing here presses a key");
@@ -520,10 +568,11 @@ async function typeScreen(action: Extract<Action, { kind: "type" }>, run: RunCon
 }
 
 /** One action of the loop, after the origin is checked: **nothing is typed or pressed on a page that is not the app's or a declared provider's**. */
-async function actOnScreen(action: Action, run: RunContext, { where, index }: { where: string; index: number }): Promise<void> {
+async function actOnScreen(action: Action, typing: Typing): Promise<void> {
+  const { run, where, index } = typing;
   if (action.kind === "stop") return;
   await assertStillOnOrigin(run.driver, run.origin, where, allowedOrigins(run, index));
-  if (action.kind === "type") await typeScreen(action, run, where);
+  if (action.kind === "type") await typeScreen(action, typing);
   else await clickNamed(action.target, run, where);
 }
 
@@ -531,6 +580,12 @@ async function actOnScreen(action: Action, run: RunContext, { where, index }: { 
 function loopEnded(result: LoopResult, where: string): AuthError {
   return new AuthError("auth-login-failed", `the login did not complete (${result.outcome}) at ${where}: ${result.remedy ?? "the loop ended"}`
     + (result.flowsStep === undefined ? "" : ` ${result.flowsStep}`));
+}
+
+/** What a thrown error ends a loop's trail with: the login's own reason, the fault's name, or `error`. */
+function faultOf(error: unknown): string {
+  if (error instanceof LoginFailedError) return error.reason;
+  return error instanceof AuthError ? error.fault : "error";
 }
 
 /** A control's or alert's name can show a value back (`Signed in as ...`); the loop acts on the real name, the mark does not carry it. */
@@ -550,6 +605,33 @@ const markedBranch = ({ screen, kind, reobserved, lastSeen, ...shown }: Branch, 
   screen, kind, ...withoutTyped(shown, typed), reobserved, ...(lastSeen && { lastSeen: withoutTyped(lastSeen, typed) }),
 });
 
+interface TrailedLoop {
+  readonly where: string; readonly index: number; readonly stop: PageCondition; readonly typed: readonly string[]; readonly config: LoopOptions["config"];
+}
+
+/** The loop, on a budget that does not count the waits for a code window, and marked for the trail however it ends. */
+async function runTrailedLoop(run: RunContext, { where, index, stop, typed, config }: TrailedLoop): Promise<LoopResult> {
+  const log: CodeLog = { waitedMs: 0, codes: [] };
+  const mark = (outcome: string, branches: readonly Branch[]): void =>
+    run.mark("authLoop", { phase: run.phase, index, outcome, branches: branches.map((branch) => markedBranch(branch, typed)), codes: log.codes });
+  try {
+    const result = await runLoop({
+      observe: () => observeScreen(run.driver, stop, typed),
+      act: (action) => actOnScreen(action, { run, where, index, log }),
+      pause: run.pacing.pause,
+      now: () => run.pacing.now() - log.waitedMs,
+      budgetMillis: run.pacing.budgetMillis,
+      config,
+    });
+    mark(result.outcome, result.branches);
+    return result;
+  } catch (error) {
+    // A loop that THREW has no branches to give, but a code it typed must still be in the trail: a reuse is read from there.
+    if (log.codes.length > 0) mark(faultOf(error), []);
+    throw error;
+  }
+}
+
 /**
  * `auto: true`: the built-in loop takes the screen until the `expect:` that follows it holds (the flows rules guarantee one
  * does), then the flow resumes at that `expect:`, which still runs, so a loop that stopped early is not believed. The loop
@@ -563,13 +645,8 @@ async function runAuto(run: RunContext, { where, index }: { where: string; index
   const { totp } = run.auto;
   // Every value this sign-in types, by `fill:` or by the loop: none of them may reach the mark.
   const typed = typedValues([...requiredEnvNames({ login: [...(run.earlier ?? []), ...run.steps], auto: run.auto }), totp], run.env);
-  const result = await runLoop({
-    observe: () => observeScreen(run.driver, next.expect, typed),
-    act: (action) => actOnScreen(action, run, { where, index }),
-    ...run.pacing,
-    config: { organization: run.auto.organization, totpSeedConfigured: totp !== undefined && (run.env[totp] ?? "") !== "" },
-  });
-  run.mark("authLoop", { phase: run.phase, index, outcome: result.outcome, branches: result.branches.map((branch) => markedBranch(branch, typed)) });
+  const config = { organization: run.auto.organization, totpSeedConfigured: totp !== undefined && (run.env[totp] ?? "") !== "" };
+  const result = await runTrailedLoop(run, { where, index, stop: next.expect, typed, config });
   if (result.outcome !== "signed-in") throw loopEnded(result, where);
 }
 

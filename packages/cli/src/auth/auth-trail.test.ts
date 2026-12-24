@@ -19,6 +19,7 @@ const LOOP = {
   phase: "login",
   index: 2,
   outcome: "signed-in",
+  codes: [{ window: 56666666, typedAt: "2023-11-14T22:13:20.000Z", waitedMs: 0 }],
   branches: [
     { screen: "identifier-and-password", kind: "type", alerts: [], controls: [{ role: "textbox", name: "Email address" }, { role: "button", name: "Continue" }] },
     { screen: "one-time-code", kind: "type", alerts: [], controls: [{ role: "textbox", name: "Verification code" }, { role: "button", name: "Continue" }] },
@@ -229,6 +230,18 @@ test("NEGATIVE CONTROL: a message is written as its role, name and ancestor role
     const [branch] = (readTrail(file) as { loops: { branches: Record<string, unknown>[] }[] }).loops[0].branches;
     assert.deepEqual(branch.messages, [written]);
     assert.deepEqual(branch.lastSeen, { alerts: [], controls: [], messages: [written] });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("each code is written as its window, time typed and wait, and nothing else the mark carried on it (A11-61)", () => {
+  const dir = trailDir();
+  try {
+    const file = join(dir, "trail.json");
+    const code = { window: 56666668, typedAt: "2023-11-14T22:14:00.000Z", waitedMs: 40_000 };
+    authTrailMark({ [AUTH_TRAIL_ENV]: file })("authLoop", { ...LOOP, codes: [{ ...code, code: "123456" }] });
+    assert.deepEqual((readTrail(file) as { loops: { codes: unknown }[] }).loops[0].codes, [code]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

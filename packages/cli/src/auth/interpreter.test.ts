@@ -779,7 +779,8 @@ const CLOCK = 1_700_000_000_000;
  */
 function virtualPacing(): LoopPacing {
   let clock = CLOCK;
-  return { pause: async (ms) => { clock += ms; }, now: () => clock, budgetMillis: 60_000 };
+  // Its own memory of typed windows: one test's login must not make the next test's wait.
+  return { pause: async (ms) => { clock += ms; }, now: () => clock, budgetMillis: 60_000, codeWindows: new Map() };
 }
 const FOUR_KEY_ENV = { ...ENV, APP_TOTP: SEED };
 const AUTO = { username: "APP_USER", password: "APP_PASSWORD", totp: "APP_TOTP" } as const;
@@ -1217,4 +1218,83 @@ test("the loop's budget is bounded: a page that never changes ends the step as a
   const run = await runCli({ site: stuck, auto: AUTO, pacing, login: [{ goto: "/login" }, { auto: true }, expectDashboard] });
   assert.equal(run.error?.fault, "auth-login-failed");
   assert.deepEqual(stuck.typed.map((t) => t.field), ["Email address", "Password"], "a form that comes back unchanged is never typed into twice");
+});
+
+/** The loop polls once, `POLL_MILLIS`, between the first form and the code screen, so a code is typed that long after the start. */
+const TYPED_AT = CLOCK + 500;
+
+// A11-61: the worker signs in at the same moment with the same seed, so this process types only codes of even windows, and never one
+// window twice. `CLOCK` is in an even window with 10 s left.
+const PERIOD_MS = 30_000;
+const WINDOW = Math.floor(CLOCK / PERIOD_MS);
+const WINDOW_OPENS = (window: number): number => window * PERIOD_MS;
+
+const AUTO_LOGIN: FlowStep[] = [{ goto: "/login" }, { auto: true }, expectDashboard];
+const typedCode = (site: ReturnType<typeof scriptedSite>): string | undefined => site.typed.find((t) => t.field === "Verification code")?.text;
+const loopCodes = (marks: Marks): unknown => marks.find((m) => m.event === "authLoop")?.detail.codes;
+
+/** A clock a pause moves, starting at `startMs`, with the typed-window memory the test hands in. */
+function pacingAt(startMs: number, codeWindows: Map<string, number> | undefined, budgetMillis = 60_000): LoopPacing {
+  let clock = startMs;
+  return { pause: async (ms) => { clock += ms; }, now: () => clock, budgetMillis, codeWindows };
+}
+
+test("two logins that start in one window type two different codes, and the trail mark says how long the second waited", async () => {
+  const memory = new Map<string, number>();
+  const logIn = async () => {
+    const site = scriptedSite(AUTH0_SITE, "login");
+    const run = await runCli({ site, auto: AUTO, login: AUTO_LOGIN, pacing: pacingAt(CLOCK, memory) });
+    assert.equal(run.error, undefined);
+    return { code: typedCode(site), codes: loopCodes(run.marks) };
+  };
+  const first = await logIn();
+  const second = await logIn();
+  assert.equal(first.code, totpCode(SEED, CLOCK));
+  assert.deepEqual(first.codes, [{ window: WINDOW, typedAt: new Date(TYPED_AT).toISOString(), waitedMs: 0 }]);
+  const opens = WINDOW_OPENS(WINDOW + 2);
+  assert.equal(second.code, totpCode(SEED, opens));
+  assert.deepEqual(second.codes, [{ window: WINDOW + 2, typedAt: new Date(opens).toISOString(), waitedMs: opens - TYPED_AT }]);
+});
+
+test("the typed window is remembered for the life of the process when no memory is handed in", async () => {
+  const env = { ...FOUR_KEY_ENV, APP_TOTP_PROCESS: SEED };
+  const auto = { ...AUTO, totp: "APP_TOTP_PROCESS" } as unknown as typeof AUTO;
+  const windows: unknown[] = [];
+  for (let login = 0; login < 2; login += 1) {
+    const run = await runCli({ site: scriptedSite(AUTH0_SITE, "login"), auto, env, login: AUTO_LOGIN, pacing: pacingAt(CLOCK, undefined) });
+    windows.push((loopCodes(run.marks) as Array<{ window: number }>)[0].window);
+  }
+  assert.deepEqual(windows, [WINDOW, WINDOW + 2]);
+});
+
+test("a wait for a code window longer than the loop's budget does not end the login", async () => {
+  const site = scriptedSite(AUTH0_SITE, "login");
+  const memory = new Map([["APP_TOTP", WINDOW]]);
+  const run = await runCli({ site, auto: AUTO, login: AUTO_LOGIN, pacing: pacingAt(CLOCK, memory, 5_000) });
+  assert.equal(run.error, undefined);
+  assert.equal(typedCode(site), totpCode(SEED, WINDOW_OPENS(WINDOW + 2)));
+});
+
+test("a page that moved to another origin while a code was waited for is not typed into", async () => {
+  let moved = false;
+  const site = scriptedSite({ ...AUTH0_SITE, mfa: { ...AUTH0_SITE.mfa, origin: () => (moved ? "https://elsewhere.example" : ORIGIN) } }, "login");
+  const base = pacingAt(WINDOW_OPENS(WINDOW + 1), new Map());
+  const pacing: LoopPacing = { ...base, pause: async (ms) => { if (ms > 10_000) moved = true; await base.pause(ms); } };
+  const run = await runCli({ site, auto: AUTO, login: AUTO_LOGIN, pacing });
+  assert.equal(run.error?.reason, "left-origin");
+  assert.equal(typedCode(site), undefined);
+});
+
+test("a loop that throws after typing a code still marks that code's window", async () => {
+  const site = scriptedSite(AUTH0_SITE, "login");
+  const click = site.driver.click;
+  site.driver.click = async (handle) => {
+    if (site.screen() === "mfa") throw new Error("the browser went away");
+    return click(handle);
+  };
+  const run = await runCli({ site, auto: AUTO, login: AUTO_LOGIN, pacing: pacingAt(CLOCK, new Map()) });
+  assert.match(run.error?.message ?? "", /the browser went away/);
+  assert.deepEqual(run.marks.find((m) => m.event === "authLoop")?.detail, {
+    phase: "login", index: 2, outcome: "error", branches: [], codes: [{ window: WINDOW, typedAt: new Date(TYPED_AT).toISOString(), waitedMs: 0 }],
+  });
 });

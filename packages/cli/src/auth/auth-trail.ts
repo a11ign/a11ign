@@ -1,7 +1,7 @@
 /**
  * The sign-in loop's trail, written to a file the caller names (a11ign#5510, under a11ign#5495): for each loop step the screen
  * and the control pressed, the alerts and controls each screen showed, the text that appeared on a screen after the loop acted on it,
- * and each loop's outcome. Nothing typed is in it. The interpreter leaves typed values out of what it reads, and this writer copies
+ * each loop's outcome, and for each one-time code its window, time typed and wait (A11-61). Nothing typed is in it. The interpreter leaves typed values out of what it reads, and this writer copies
  * only the fields it names, so a value a later mark carried on a node would still not reach the file.
  *
  * Named by `A11Y_AUTH_TRAIL_FILE`. Unset (or empty), no file is written and the mark does nothing.
@@ -30,7 +30,15 @@ export interface TrailBranch {
   /** The screen as it last showed when seen again; absent when `reobserved` is 0 (#5689). */
   readonly lastSeen?: Pick<TrailBranch, "alerts" | "controls" | "messages">;
 }
-export interface TrailLoop { readonly phase: string; readonly index: number; readonly outcome: string; readonly branches: readonly TrailBranch[] }
+/** A one-time code as the trail keeps it: its window, when it was typed and how long the login waited for it. NEVER the code. */
+export interface TrailCode { readonly window: number; readonly typedAt: string; readonly waitedMs: number }
+export interface TrailLoop {
+  readonly phase: string;
+  readonly index: number;
+  readonly outcome: string;
+  readonly branches: readonly TrailBranch[];
+  readonly codes: readonly TrailCode[];
+}
 
 /** The loops written so far, per file: a scan signs in once per page, and every sign-in's loops join the same file. */
 const loopsByFile = new Map<string, TrailLoop[]>();
@@ -64,6 +72,7 @@ function loopOf(detail: Record<string, unknown>): TrailLoop {
     index: Number(detail.index),
     outcome: String(detail.outcome),
     branches: branches.map(trailBranchOf),
+    codes: ((detail.codes ?? []) as readonly TrailCode[]).map(({ window, typedAt, waitedMs }) => ({ window, typedAt, waitedMs })),
   };
 }
 

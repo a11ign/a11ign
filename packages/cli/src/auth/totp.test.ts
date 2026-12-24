@@ -46,29 +46,84 @@ test("POSITIVE CONTROL: the defaults are 6 digits, 30 s and SHA-1, and the seed 
   assert.equal(totpCode(SECRET, 59 * SECOND, { periodSeconds: 60 }), totpCode(SECRET, 0, { periodSeconds: 60 }));
 });
 
-test("POSITIVE CONTROL: codeForUse with a pinned clock mid-window returns the window's code and does not sleep", async () => {
-  const sleeps: number[] = [];
-  const mid = 1111111109 * SECOND - 20 * SECOND; // 9 s into its window, 21 s remain
-  const code = await codeForUse(SECRET, () => mid, async (ms) => void sleeps.push(ms));
-  assert.equal(code, totpCode(SECRET, mid));
-  assert.deepEqual(sleeps, []);
+/** A clock that only a sleep moves. */
+function fakeClock(startMs: number) {
+  let now = startMs;
+  const slept: number[] = [];
+  return { slept, now: () => now, sleep: async (ms: number) => { slept.push(ms); now += ms; } };
+}
+
+// A11-61: THE LANE TABLE. The worker's `totp.test.ts` holds it word for word, which is what pins the two lanes to one rule.
+// [start second, the odd lane's window, the even lane's window], with a 30 s period and nothing typed before.
+const LANE_TABLE: Array<[number, number, number]> = [
+  [0, 1, 0],
+  [15, 1, 0],
+  [27, 1, 0],
+  [27.001, 1, 2],
+  [30, 1, 2],
+  [57, 1, 2],
+  [57.001, 3, 2],
+  [59.999, 3, 2],
+  [60, 3, 2],
+  [1111111100, 37037037, 37037036],
+  [1111111109, 37037037, 37037038],
+];
+
+test("a start second gives the window of each lane", async () => {
+  for (const [second, odd, even] of LANE_TABLE) {
+    for (const [lane, expected] of [["odd", odd], ["even", even]] as const) {
+      const clock = fakeClock(Math.round(second * 1000));
+      const made = await codeForUse(SECRET, clock.now, clock.sleep, { lane });
+      assert.equal(made.window, expected, `${lane} at ${second}`);
+      assert.equal(made.code, totpCode(SECRET, expected * 30_000), `${lane} code at ${second}`);
+      assert.equal(made.waitedMs, Math.max(0, expected * 30_000 - Math.round(second * 1000)), `${lane} wait at ${second}`);
+    }
+  }
 });
 
-test("NEGATIVE CONTROL: with fewer than 3 seconds left codeForUse sleeps to the boundary and returns the NEXT window's code", async () => {
-  const edge = 1111111109 * SECOND; // 1 s before the 30 s boundary
-  const sleeps: number[] = [];
-  const code = await codeForUse(SECRET, () => edge, async (ms) => void sleeps.push(ms));
-  assert.deepEqual(sleeps, [SECOND]);
-  assert.equal(code, totpCode(SECRET, edge + SECOND));
-  assert.notEqual(code, totpCode(SECRET, edge));
+test("two logins that start in one window never get the same window, at any second", async () => {
+  for (let second = 0; second < 60; second += 1) {
+    const windows = await Promise.all((["odd", "even"] as const).map(async (lane) => {
+      const clock = fakeClock(second * SECOND);
+      return (await codeForUse(SECRET, clock.now, clock.sleep, { lane })).window;
+    }));
+    assert.notEqual(windows[0], windows[1], `second ${second}`);
+  }
 });
 
-test("NEGATIVE CONTROL: exactly 3 seconds left is still used, and a sleep that advances the clock past the boundary is honoured", async () => {
-  const threeLeft = 1111111109 * SECOND - 2 * SECOND;
-  assert.equal(await codeForUse(SECRET, () => threeLeft, async () => assert.fail("must not sleep")), totpCode(SECRET, threeLeft));
-  let now = 1111111109 * SECOND;
-  const code = await codeForUse(SECRET, () => now, async (ms) => { now += ms + 500; });
-  assert.equal(code, totpCode(SECRET, now));
+test("a window already typed is not typed again: the next one of the lane is waited for", async () => {
+  const clock = fakeClock(5_000); // window 0
+  const made = await codeForUse(SECRET, clock.now, clock.sleep, { lane: "even", lastWindow: 0 });
+  assert.equal(made.window, 2);
+  assert.deepEqual(clock.slept, [55_000]);
+});
+
+test("a last window far ahead of the clock (it was set back) fails at once; one the lane could just have typed is waited for", async () => {
+  const clock = fakeClock(5_000); // window 0
+  await assert.rejects(codeForUse(SECRET, clock.now, clock.sleep, { lane: "even", lastWindow: 20 }), { fault: "auth-login-failed", message: /clock was set back/ });
+  assert.deepEqual(clock.slept, []);
+  assert.equal((await codeForUse(SECRET, clock.now, clock.sleep, { lane: "even", lastWindow: 2 })).window, 4);
+});
+
+test("a sleep that returns early still yields the awaited window's code", async () => {
+  const made = await codeForUse(SECRET, () => 35_000, async () => {}, { lane: "even" });
+  assert.equal(made.window, 2);
+  assert.equal(made.code, totpCode(SECRET, 60_000));
+});
+
+test("a sleep that oversleeps into the other lane waits again", async () => {
+  let now = 35_000;
+  let sleeps = 0;
+  const sleep = async (ms: number) => { sleeps += 1; now += sleeps === 1 ? ms + 30_000 : ms; };
+  const made = await codeForUse(SECRET, () => now, sleep, { lane: "even" });
+  assert.equal(made.window, 4);
+  assert.equal(sleeps, 2);
+  assert.equal(made.code, totpCode(SECRET, 120_000));
+});
+
+test("a period shorter than twice the edge still has a usable window", async () => {
+  const clock = fakeClock(0);
+  assert.equal((await codeForUse(SECRET, clock.now, clock.sleep, { lane: "even", periodSeconds: 1 })).window, 0);
 });
 
 test("NEGATIVE CONTROL: an unset, empty or blank variable is refused by NAME", () => {

@@ -127,6 +127,8 @@ test("foreign-window says another window was read, and does not claim every one 
   assert.match(entry.tryThis, /Run the capture again/);
   // The worker refuses a takeover it finds after reading the page without minimising anything.
   assert.match(entry.tryThis, /as the page opens, but not one that takes over later/);
+  // A11-910 (worker 0.30.2): a window of the browser's own is refused on arrival, neither minimised nor retaken.
+  assert.match(entry.tryThis, /not a window of the browser's own [^.]*which it refuses at once/);
   assert.match(entry.whereToLook, /desktop/);
   assert.match(entry.whereToLook, /`foreignWindow` and `foreignWindowCheck` marks/);
   // The CLI prints only how many marks a failed capture recorded, so it must not send a person looking in its output.

@@ -213,8 +213,9 @@ export const FAULT_REMEDIATION: Record<string, FaultRemediation> = {
       + "what the screen reader read was, in whole or in part, that window's and not the page's. The worker's "
       + "message names the window.",
     tryThis: "Run the capture again. The worker minimises such a window and retries when it meets it as the "
-      + "page opens, but not one that takes over later. If it repeats on a worker you operate, close that window "
-      + "on the worker's desktop, or stop it opening there.",
+      + "page opens, but not one that takes over later, and not a window of the browser's own (such as \"Restore "
+      + "pages\"), which it refuses at once. If it repeats on a worker you operate, close that window on the "
+      + "worker's desktop, or stop it opening there.",
     whereToLook: "the worker's desktop. If you operate the worker, the `diagnostics` in its error response "
       + "carry the `foreignWindow` and `foreignWindowCheck` marks; this tool does not print them.",
   },
@@ -394,6 +395,11 @@ export const FAULT_REMEDIATION: Record<string, FaultRemediation> = {
     tryThis: OWN_BACKEND
       + "Look at whether the page puts focus into an editor or other field as it loads. A retry is not known to help.",
     whereToLook: OWN_LOG,
+  },
+  "browse-mode-not-proven": {
+    what: "After trying a dialog, the arrow keys or a field, NVDA did not show it was back in browse mode, so the capture ended before any further key.",
+    tryThis: "Look at whether the page keeps focus in a field or dialog after it is left. A retry is not known to help: the same page leaves the same field focused.",
+    whereToLook: "the worker's message, which names the probe and the field.",
   },
   "read-only-blank": {
     what: "Every line the screen reader read was `blank`, twice, with the right window in front: it was never in the page's content.",
