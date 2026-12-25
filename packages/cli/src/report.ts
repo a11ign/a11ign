@@ -18,6 +18,7 @@ import { notAConformanceClaim, type ConformanceRequirement }
   from "@a11ign/evidence/conformance";
 import { outcomeTally, type CriterionOutcome } from "@a11ign/judge/outcomes";
 import { WCAG_22_AA } from "@a11ign/evidence/wcag";
+import type { CaptureDoubt } from "@a11ign/evidence/verify";
 import { documentsSpannedSentence, insideFrame, TASK_LABEL_NOTE, uncoveredNewIn22 } from "./action/summary.js";
 
 /**
@@ -83,6 +84,33 @@ export interface Report {
    * files name. Never a value. Absent on every other run, whose probes press by the rules SECURITY.md documents.
    */
   pressed?: string[];
+  /**
+   * Set when the capture could not be confirmed to have read the page. The lived-experience, outcomes and conformance
+   * sections are then not printed: whatever they hold may describe a dialog or browser chrome, not the page.
+   */
+  captureUnverifiedReason?: CaptureDoubt;
+  /** The modal that sealed the page, when that is why. */
+  sealingModal?: string | null;
+}
+
+/** Why a capture is doubted, in words. */
+export function unverifiedBecause(reason: CaptureDoubt, modal: string | null | undefined): string {
+  if (modal) return `a modal dialog ("${modal}") seals this page, so the screen reader read the dialog and not the page`;
+  return reason === "contained"
+    ? "the screen reader reached almost none of this page"
+    : "what the screen reader announced does not match the page title, so it read something else, such as browser chrome";
+}
+
+function unreadableSection(
+  reason: CaptureDoubt, modal: string | null | undefined, environment?: Record<string, string>,
+): string[] {
+  return [
+    "-- Lived-experience layer: COULD NOT READ THIS PAGE --",
+    `Why: ${unverifiedBecause(reason, modal)}.`,
+    "No findings, per-criterion outcomes or conformance statements are reported: they would not be about this page.",
+    "This is a failed measurement, not a clean page.",
+    ...screenReaderRuntimeLine(environment),
+  ];
 }
 
 /**
@@ -489,7 +517,6 @@ function documentsSpannedLead(conformance: Report["conformance"]): string[] {
   return sentence ? ["", `NOTE: this capture's evidence spans more than one document. ${sentence}`] : [];
 }
 
-/** The whole report, ready to print. */
 /** "What this run pressed": the list, headed, and never a value. Nothing at all for a run that is not authenticated. */
 export function pressedSection(pressed: readonly string[] | undefined): string[] {
   if (pressed === undefined) return [];
@@ -499,9 +526,22 @@ export function pressedSection(pressed: readonly string[] | undefined): string[]
   ];
 }
 
-export function reportLines(
-  { url, task, screenReader, announcements, verdict, axe, pdf, conformance, outcomes, environment, pressed }: Report,
-): string[] {
+/** What the screen reader's walk establishes about the page, or why it establishes nothing. */
+function pageReadingSections(report: Report): string[] {
+  const { captureUnverifiedReason, sealingModal, verdict, screenReader, announcements, environment } = report;
+  if (captureUnverifiedReason) return unreadableSection(captureUnverifiedReason, sealingModal, environment);
+  return [
+    ...livedExperienceSection(verdict, screenReader, announcements, environment),
+    "",
+    ...outcomesSection(report.outcomes),
+    "",
+    ...conformanceSection(report.conformance),
+  ];
+}
+
+/** The whole report, ready to print. */
+export function reportLines(report: Report): string[] {
+  const { url, task, axe, pdf, conformance, pressed, captureUnverifiedReason } = report;
   return [
     "",
     "a11ign report",
@@ -511,7 +551,7 @@ export function reportLines(
     ...pressedSection(pressed),
     // #1387: the same lead the Action's summary gives, from the same sentence. §5.2 below still carries it,
     // but that is the last section a reader meets, and every finding in between may describe either page.
-    ...documentsSpannedLead(conformance),
+    ...(captureUnverifiedReason ? [] : documentsSpannedLead(conformance)),
     "",
     ...howToReadThisSection(),
     "",
@@ -519,11 +559,7 @@ export function reportLines(
     "",
     ...pdfSection(pdf),
     "",
-    ...livedExperienceSection(verdict, screenReader, announcements, environment),
-    "",
-    ...outcomesSection(outcomes),
-    "",
-    ...conformanceSection(conformance),
+    ...pageReadingSections(report),
     "",
     // Kept in the output on purpose: a report that lists only what a screen reader can hear invites
     // the reader to conclude the rest is fine.

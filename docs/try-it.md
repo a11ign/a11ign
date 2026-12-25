@@ -535,7 +535,8 @@ simply vanished.
 The tool reads the page structure before anything can trap focus. A modal dialog that is open as the page
 loads is left open and read, because a visitor meets it too. Escape is still pressed for a banner that is not
 a modal dialog, and for a modal that leaves the rest of the page reachable while focus is in one of its
-fields. **So a banner can still be all that is read.** On a batch of real public-sector pages, 24
+fields. **So a banner can still be all that is read.** A page that a modal dialog seals, of any size, is read
+from inside the dialog, and the run reports that it could not read the page, with no findings. On a batch of real public-sector pages, 24
 captures opened on a consent overlay and never reached a heading. In one real run (#398) the page this
 guide recommends pointing at — your own contact-form page — returned nothing but a consent-overlay
 warning, after the full five minutes: the judgement was correct (it genuinely could not get past the

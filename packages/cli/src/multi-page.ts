@@ -318,12 +318,15 @@ export async function runSingleUrl<State>({ url, states, tally, axe, auth, captu
 export function rollUpLines(pages: readonly PageEntry[], logins?: LoginReport): string[] {
   const skipped = pages.filter((page) => page.notAttempted);
   const failed = pages.filter((page) => page.status === "failed" && !page.notAttempted);
+  const unread = pages.filter((page) => page.results.some((result) => (result as { captureVerified?: boolean }).captureVerified === false));
+  const couldNotBeRead = unread.length > 0 ? `, ${unread.length} COULD NOT BE READ` : "";
   const notAttempted = skipped.length > 0 ? `, ${skipped.length} NOT ATTEMPTED` : "";
   return [
-    `Pages: ${pages.length} requested; ${pages.length - failed.length - skipped.length} captured, `
-      + `${failed.length} FAILED${notAttempted}.`,
+    `Pages: ${pages.length} requested; ${pages.length - failed.length - skipped.length - unread.length} captured, `
+      + `${failed.length} FAILED${couldNotBeRead}${notAttempted}.`,
     ...pages.map((page, index) => `  ${index + 1}. ${page.url} -- `
-      + (page.notAttempted ? `NOT ATTEMPTED: ${page.error}` : page.status === "failed" ? `FAILED: ${page.error}` : "captured")),
+      + (page.notAttempted ? `NOT ATTEMPTED: ${page.error}` : page.status === "failed" ? `FAILED: ${page.error}`
+        : unread.includes(page) ? "COULD NOT BE READ: not a clean page" : "captured")),
     ...(logins ? [loginLine(logins)] : []),
   ];
 }

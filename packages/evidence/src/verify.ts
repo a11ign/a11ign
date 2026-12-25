@@ -1390,8 +1390,32 @@ function reachedEnoughHeadings(exposed: number | undefined, reached: number): bo
 }
 
 export function captureReachedThePage(capture: CapturedAnnouncements): boolean {
+  // Whatever the census says: on a sealed page it counts the dialog's own headings, so it is small and agrees with the sweep.
+  if (sealingModalRead(capture) !== null) return false;
   const census = pageCensus(capture);
-  return reachedEnoughHeadings(census?.heading, capture.structure?.headings.length ?? 0);
+  return reachedEnoughHeadings(census?.heading, capture.structure?.headings?.length ?? 0);
+}
+
+/** A sealing modal the worker could not name still sealed the page. */
+const UNNAMED_MODAL = "unnamed dialog";
+
+/**
+ * The name of the modal this capture was read inside, or `null` when it was read on the page.
+ *
+ * The worker's own rule (`sealedModalName`): the last `sealedModal` mark, only when it is newer than the last
+ * `dialogAtStart` (a retried capture keeps an earlier attempt's marks), and only when its `entered` is `true`.
+ * `sealed: true` with `entered: false` is not enough: the worker also writes it when the modal closed before the
+ * entry finished, and then reads the page normally. A modal that closed LATER is still refused, because the
+ * transcript was read inside it.
+ */
+export function sealingModalRead(capture: CapturedAnnouncements): string | null {
+  const marks: unknown[] = Array.isArray(capture.diagnostics) ? capture.diagnostics : [];
+  const events = marks.map((mark) => (mark as { event?: unknown } | null)?.event);
+  const at = events.lastIndexOf("sealedModal");
+  if (at <= events.lastIndexOf("dialogAtStart")) return null;
+  const { entered, name } = marks[at] as { entered?: unknown; name?: unknown };
+  if (entered !== true) return null;
+  return typeof name === "string" && name.trim() !== "" ? name : UNNAMED_MODAL;
 }
 
 /**
@@ -1543,13 +1567,17 @@ export function captureRanRequestedProbes(
 /**
  * Why a capture cannot be trusted to describe the requested page, or `null` when it can.
  *
- * One function because the two failures are mutually exclusive and a caller has to pick one message.
+ * One function because a caller has to pick one message.
  * `wrong-content` is "we read something else"; `contained` is "we read the right page but got almost none
  * of it", which no title check can see because the title, the URL and the dialog's own words all agree.
+ *
+ * A sealing modal is asked about FIRST: the mark proves focus was inside a dialog of the page, so a title that was
+ * not heard is that dialog's doing, and `wrong-content` would blame browser chrome and cost two more captures.
  */
 export type CaptureDoubt = "wrong-content" | "contained";
 
 export function captureDoubt(capture: CapturedAnnouncements, title: string | undefined): CaptureDoubt | null {
+  if (sealingModalRead(capture) !== null) return "contained";
   if (title && !captureMentionsTitle(capture, title)) return "wrong-content";
   if (!captureReachedThePage(capture)) return "contained";
   return null;

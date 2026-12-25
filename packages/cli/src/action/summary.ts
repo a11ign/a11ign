@@ -130,13 +130,23 @@ export const TASK_LABEL_NOTE = "a label you gave this run, not a finding";
  * Rehearsals 3 and 5 each named two documents, and only a reader who opened the artifact could find out.
  * `summary.test.ts` takes the wording from the real producer, so a change to it fails there rather than here
  * going quiet. Null when no requirement carries it, including a result with no conformance at all.
+ *
+ * Found by its two ends and not by a regex: one that opens, then scans for the close, rescans the text once per opening.
  */
-const DOCUMENTS_SPANNED = /THIS CAPTURE NAMED MORE THAN ONE DOCUMENT.*?more than one page\./;
+const SPANNED_OPENS = "THIS CAPTURE NAMED MORE THAN ONE DOCUMENT";
+const SPANNED_CLOSES = "more than one page.";
+
+function spannedSentenceIn(limitation: string): string | null {
+  const start = limitation.indexOf(SPANNED_OPENS);
+  if (start === -1) return null;
+  const close = limitation.indexOf(SPANNED_CLOSES, start + SPANNED_OPENS.length);
+  return close === -1 ? null : limitation.slice(start, close + SPANNED_CLOSES.length);
+}
 
 export function documentsSpannedSentence(conformance: RunResult["conformance"]): string | null {
   for (const requirement of conformance ?? []) {
-    const found = requirement.limitation?.match(DOCUMENTS_SPANNED);
-    if (found) return found[0];
+    const sentence = spannedSentenceIn(requirement.limitation ?? "");
+    if (sentence) return sentence;
   }
   return null;
 }
@@ -144,7 +154,7 @@ export function documentsSpannedSentence(conformance: RunResult["conformance"]):
 /**
  * The producer's own sentences for a criterion resting on an examination that stopped short -- #1563.
  *
- * READ, never rephrased, like `DOCUMENTS_SPANNED` above: `@a11ign/judge`'s `outcomes.ts` ends a `cantTell` reason
+ * READ, never rephrased, like the two-documents sentence above: `@a11ign/judge`'s `outcomes.ts` ends a `cantTell` reason
  * with one of these when a sweep feeding the criterion stopped before the page did, or ended having reached less
  * than the browser exposes. Rehearsal 2's result carried eight, and its log read `1 finding(s)` with no word of
  * them. `summary.test.ts` drives the real producer for both sentences, so a change to its wording fails there
@@ -156,7 +166,7 @@ const PARTIAL_EXAMINATION = new RegExp("(?:so this criterion rests on an examina
 /**
  * Requirement 2's own sentence for an examination whose sweeps stopped before the page did -- #3295.
  *
- * READ, never rephrased, like `DOCUMENTS_SPANNED`: `@a11ign/evidence`'s `conformance.ts` writes it, and `summary.test.ts`
+ * READ, never rephrased, like the two-documents sentence: `@a11ign/evidence`'s `conformance.ts` writes it, and `summary.test.ts`
  * drives the real producer. Capture group 1 is the producer's list of stopped sweeps, e.g. `focusOrder (cap)`.
  * Run 37134253796 (gov.uk) carried it with a log that read `0 finding(s) (none)`.
  */
@@ -926,17 +936,17 @@ export function renderSummary(result: RunResult, options: SummaryOptions = {}): 
       `**Page:** ${result.url}`,
       "",
       result.captureUnverifiedReason === "contained"
-        ? "The screen reader reached almost none of this page. The page itself exposes many headings and "
-          + "landmarks, and quick navigation could not get to them — the signature of a modal dialog holding "
-          + "the screen reader in place, most often a cookie or consent banner. A keyboard user meets the "
-          + "same wall, but what we captured describes the dialog, not your content."
+        ? "The screen reader reached almost none of this page. That is the signature of a modal dialog holding "
+          + "the screen reader in place, most often a cookie or consent banner: a page sealed by one, of any "
+          + "size, is read from inside the dialog. A keyboard user meets the same wall, but what we captured "
+          + "describes the dialog, not your content."
         : "The capture could not be confirmed to have read the requested page: what the screen reader "
           + "announced did not contain the page's own title, after three attempts. That usually means it read "
           + "browser chrome — an interstitial, a consent dialog, an image or PDF viewer — rather than your "
           + "content.",
       "",
       result.captureUnverifiedReason === "contained"
-        ? "**No findings are reported.** Any that were produced would describe the consent dialog rather "
+        ? "**No findings are reported.** Any that were produced would describe the dialog rather "
           + "than your page, and a report about somebody else's cookie banner is worse than saying nothing."
         : "**No findings are reported.** Any that were produced would describe the browser, not this page, "
           + "and blaming a site for its browser is worse than saying nothing.",

@@ -338,8 +338,9 @@ export const FAULT_REMEDIATION: Record<string, FaultRemediation> = {
     whereToLook: "the target URL's own behaviour -- this is rarely something to fix in this tool.",
   },
   "contained": {
-    what: "The screen reader reached the right page (the title matches) but read almost none of it -- "
-      + "the documented shape of opening on a cookie or consent overlay that the capture could not get past. "
+    what: "The screen reader read almost none of the page -- the documented shape of opening on a cookie or "
+      + "consent overlay that the capture could not get past. A page sealed by a modal dialog, of any size, "
+      + "is read from inside the dialog and refused the same way. "
       + "Reporting no findings rather than describing the dialog is deliberate: an overlay's own text is "
       + "not a finding about your page.",
     tryThis: "Run again against a URL that skips the banner -- a staging build, or a page reached with "

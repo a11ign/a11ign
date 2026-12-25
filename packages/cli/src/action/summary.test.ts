@@ -6,8 +6,8 @@
  * passes when it should fail, is worse than no Action at all.
  */
 import { strict as assert } from "node:assert";
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +18,7 @@ import { documentIdentity } from "@a11ign/evidence/document-identity";
 import { criterionOutcomes } from "@a11ign/judge/outcomes";
 import { printJson } from "../cli.js";
 import {
+  documentsSpannedSentence,
   logLines, notProbedLines, partialExaminationCount, renderSummary, ruleLayerFailedCount, shouldFail, type RunFinding, type RunResult,
 } from "./summary.js";
 
@@ -300,6 +301,8 @@ test("a capture held inside a consent modal is explained as such, not as browser
   }));
   assert.match(out, /reached almost none of this page/i);
   assert.match(out, /consent/i);
+  // A11-955: a sealed dialog is refused on a page of any size, so nothing may be claimed about how many headings it has.
+  assert.doesNotMatch(out, /many headings/i);
   assert.doesNotMatch(out, /did not contain the page's own title/i, "that is the OTHER failure");
   // A distinctive title, because the explanatory prose now legitimately contains the words "consent
   // dialog" — asserting on those could not tell the finding from the explanation.
@@ -1014,4 +1017,70 @@ test("#3629: end to end, what printJson emits is what renderSummary names", () =
   const out = emittedFor([sweepMark("formField", "https://example.com/")]);
   const row = rowFor(renderSummary(w41({ sweepStarts: out.sweepStarts } as never)), "edit");
   assert.match(row, /form-field sweep began on `https:\/\/example\.com\/`/);
+});
+
+// --- A11-955: the Action's outputs and its evidence pack, read from `action.yml` itself ---
+const actionYml = readFileSync(new URL("../../../../action.yml", import.meta.url), "utf8");
+
+/** Run the Report step's own output script over a result, and read what it wrote to `$GITHUB_OUTPUT`. */
+function actionOutputs(result: object): Record<string, string> {
+  const script = /\n {8}node -e '\n([\s\S]*?)\n {8}' "\$\{\{ steps\.capture\.outputs\.result-json \}\}"/.exec(actionYml)?.[1];
+  assert.ok(script, "action.yml no longer holds the output script");
+  const dir = mkdtempSync(join(tmpdir(), "a11ign-outputs-"));
+  try {
+    writeFileSync(join(dir, "result.json"), JSON.stringify(result));
+    execFileSync(process.execPath, ["-e", script, join(dir, "result.json")], { env: { GITHUB_OUTPUT: join(dir, "out") } });
+    return Object.fromEntries(readFileSync(join(dir, "out"), "utf8").trim().split("\n").map((line) => line.split("=")));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const judged = (captureVerified: boolean) => ({ captureVerified, verdict: { taskCompletable: true, findings: [{}, {}] } });
+
+test("the Action's outputs count nothing from a page it could not read", () => {
+  assert.deepEqual(actionOutputs(judged(false)), { findings: "0", "task-completable": "false" });
+  assert.deepEqual(actionOutputs(judged(true)), { findings: "2", "task-completable": "true" });
+  const list = { multiPage: true, pages: [{ status: "captured", results: [judged(true)] }, { status: "captured", results: [judged(false)] }] };
+  assert.deepEqual(actionOutputs(list), { findings: "2", "task-completable": "false" });
+});
+
+/**
+ * The Capture step's own lines from `pack=` to its last output, run under bash as the runner runs them, over a pack an earlier
+ * use of the action left behind. A stub `node` stands in for the CLI, writing a pack only when `writes` says so.
+ */
+function captureStepOverAStalePack({ writes }: { writes: boolean }): { outputs: string; pack: string | null } {
+  const step = /\n {8}pack="\$RUNNER_TEMP[\s\S]*?echo "capture-status=\$status" >> "\$GITHUB_OUTPUT"/.exec(actionYml)?.[0];
+  assert.ok(step, "action.yml no longer holds the lines from `pack=` to the capture-status output");
+  const dir = mkdtempSync(join(tmpdir(), "a11ign-stale-pack-"));
+  const pack = join(dir, "a11ign-evidence-pack.md");
+  try {
+    writeFileSync(pack, "an earlier page");
+    writeFileSync(join(dir, "node"), `#!/bin/bash\necho '{}'\n${writes ? `echo "this page" > "${pack}"` : ""}\n`, { mode: 0o755 });
+    execFileSync("bash", ["-eo", "pipefail", "-c", `args=(--json)\nout="${dir}/result.json"\n${step}`], {
+      env: { PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, GITHUB_OUTPUT: join(dir, "out"), URLS: "", FORMS: "" },
+    });
+    return { outputs: readFileSync(join(dir, "out"), "utf8"), pack: existsSync(pack) ? readFileSync(pack, "utf8") : null };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("the Action publishes no earlier run's evidence pack when this run writes none", () => {
+  const run = captureStepOverAStalePack({ writes: false });
+  assert.equal(run.pack, null);
+  assert.doesNotMatch(run.outputs, /evidence-pack=/);
+});
+
+test("the Action publishes the pack this run writes", () => {
+  const run = captureStepOverAStalePack({ writes: true });
+  assert.equal(run.pack, "this page\n");
+  assert.match(run.outputs, /evidence-pack=.*a11ign-evidence-pack\.md/);
+});
+
+test("finding the two-documents sentence takes linear time on text that only keeps opening it", () => {
+  const limitation = "THIS CAPTURE NAMED MORE THAN ONE DOCUMENT".repeat(20_000);
+  const started = performance.now();
+  assert.equal(documentsSpannedSentence([{ limitation }] as never), null);
+  assert.ok(performance.now() - started < 1_000, "the search backtracks over every opening");
 });
