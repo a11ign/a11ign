@@ -391,6 +391,35 @@ test("releaseOwed: only a newest run that died in consumer-gate / check-pin is o
   assert.equal(releaseOwed({ runs: [] }).owed, false);
 });
 
+/** What a stand-in `gh` answers: the runs `run list` gives, newest first, and the one run `run view` is asked for. */
+type ListedRun = { databaseId: number; event: string; conclusion: string; jobs: { name: string; conclusion: string }[] };
+
+/** Runs the workflow's own "Is a release owed" script against `listed`, with a `gh` that applies the script's own `--jq`, and returns the runs it hands on. */
+function runsHandedOn(listed: ListedRun[]) {
+  const dir = mkdtempSync(join(tmpdir(), "consumer-gate-pin-owed-"));
+  writeFileSync(join(dir, "listed.json"), JSON.stringify(listed));
+  writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash
+set -euo pipefail
+limit=1000; what="$2"; id="$3"
+while [ $# -gt 0 ]; do case "$1" in --limit=*) limit="\${1#--limit=}";; --jq) jq="$2"; shift;; esac; shift; done
+if [ "$what" = list ]; then jq ".[:$limit]" "${dir}/listed.json" | jq -r "$jq"
+else jq --argjson id "$id" '.[] | select(.databaseId == $id)' "${dir}/listed.json" | jq "$jq"; fi
+`, { mode: 0o755 });
+  writeFileSync(join(dir, "pnpm"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  const step = parseYaml(WORKFLOW).jobs.release.steps.find((candidate: { id?: string }) => candidate.id === "owed");
+  execFileSync("bash", ["-c", step.run], { env: { PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir }, encoding: "utf8" });
+  return JSON.parse(readFileSync(join(dir, "release-runs.json"), "utf8"));
+}
+
+test("the runs a commit status started are passed over, so a release that died on the stale pin is still owed", () => {
+  const died = { databaseId: 1, event: "push", conclusion: "failure", jobs: [{ name: "consumer-gate / check-pin", conclusion: "failure" }] };
+  const byStatus = (databaseId: number, conclusion: string) => ({ databaseId, event: "status", conclusion, jobs: [{ name: "promotion-record", conclusion }] });
+  assert.equal(releaseOwed({ runs: runsHandedOn([byStatus(3, "skipped"), byStatus(2, "success"), died]) }).owed, true, "2026-12-25: two status runs sat above the failure");
+  const released = { databaseId: 4, event: "workflow_dispatch", conclusion: "success", jobs: [{ name: "release", conclusion: "success" }] };
+  assert.equal(releaseOwed({ runs: runsHandedOn([byStatus(5, "skipped"), released, died]) }).owed, false, "a dispatched release already had its chance");
+  assert.deepEqual(runsHandedOn([byStatus(3, "skipped")]), [], "no run that could have released leaves nothing owed");
+});
+
 // --- 5. the stale pin excused only while its repair is open and current -------------------------------------------------------------
 
 function withRemote(fn: (sandbox: GitSandbox, remote: string) => void) {

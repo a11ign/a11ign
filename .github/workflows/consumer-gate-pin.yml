@@ -253,7 +253,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          id="$(gh run list --workflow=release.yml --branch=main --status=completed --limit=1 --json databaseId --jq '.[0].databaseId // empty')"
+          # A commit status starts release.yml too, and that run never releases: it only moves tags, or is skipped. The checks on the repair
+          # itself leave several of them above the push run that died, so they are passed over here.
+          id="$(gh run list --workflow=release.yml --branch=main --status=completed --limit=100 --json databaseId,event \
+            --jq '[.[] | select(.event != "status")][0].databaseId // empty')"
           runs="$RUNNER_TEMP/release-runs.json"
           if [ -z "$id" ]; then echo '[]' > "$runs"; else
             gh run view "$id" --json databaseId,conclusion,jobs \
