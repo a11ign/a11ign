@@ -1,4 +1,4 @@
-A release that died on the stale consumer-gate pin is dispatched again once the pin is repaired, also when runs started by a commit status sit above it.
+When a pin repair merges to `main` after this change, `consumer-gate-pin.yml` starts the release again if the newest release run that a commit status did not start died in `consumer-gate / check-pin`.
 
 Acceptance:
 ```bash
