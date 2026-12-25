@@ -6,5 +6,5 @@ Acceptance:
 
 ```bash
 bash -c 'set -euo pipefail; pnpm run build'
-bash -c 'set -euo pipefail; pnpm exec rstest run --config scripts/rstest/rstest.config.ts packages/evidence/src/verify.test.ts packages/cli/src/report.test.ts packages/cli/src/cli.test.ts packages/cli/src/action/summary.test.ts packages/cli/src/fault-remediation.test.ts packages/cli/src/multi-page.test.ts packages/cli/src/evidence-pack-wiring.test.ts packages/cli/src/forms/open-check.test.ts'
+bash -c 'set -euo pipefail; pnpm exec rstest run --config scripts/rstest/rstest.config.ts packages/evidence/src/verify.test.ts packages/cli/src/report.test.ts packages/cli/src/sealed-capture.test.ts packages/cli/src/action/summary.test.ts packages/cli/src/fault-remediation.test.ts packages/cli/src/multi-page.test.ts packages/cli/src/evidence-pack-wiring.test.ts packages/cli/src/forms/open-check.test.ts'
 ```
