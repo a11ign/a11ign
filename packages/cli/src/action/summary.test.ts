@@ -7,7 +7,7 @@
  */
 import { strict as assert } from "node:assert";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +18,7 @@ import { documentIdentity } from "@a11ign/evidence/document-identity";
 import { criterionOutcomes } from "@a11ign/judge/outcomes";
 import { printJson } from "../cli.js";
 import {
+  documentsSpannedSentence,
   logLines, notProbedLines, partialExaminationCount, renderSummary, ruleLayerFailedCount, shouldFail, type RunFinding, type RunResult,
 } from "./summary.js";
 
@@ -1044,7 +1045,42 @@ test("the Action's outputs count nothing from a page it could not read", () => {
   assert.deepEqual(actionOutputs(list), { findings: "2", "task-completable": "false" });
 });
 
-test("the Action removes an earlier run's evidence pack before it captures", () => {
-  const removed = actionYml.indexOf('rm -f "$pack"');
-  assert.ok(removed >= 0 && removed < actionYml.indexOf('node --import tsx packages/cli/src/cli.ts "${args[@]}"'));
+/**
+ * The Capture step's own lines from `pack=` to its last output, run under bash as the runner runs them, over a pack an earlier
+ * use of the action left behind. A stub `node` stands in for the CLI, writing a pack only when `writes` says so.
+ */
+function captureStepOverAStalePack({ writes }: { writes: boolean }): { outputs: string; pack: string | null } {
+  const step = /\n {8}pack="\$RUNNER_TEMP[\s\S]*?echo "capture-status=\$status" >> "\$GITHUB_OUTPUT"/.exec(actionYml)?.[0];
+  assert.ok(step, "action.yml no longer holds the lines from `pack=` to the capture-status output");
+  const dir = mkdtempSync(join(tmpdir(), "a11ign-stale-pack-"));
+  const pack = join(dir, "a11ign-evidence-pack.md");
+  try {
+    writeFileSync(pack, "an earlier page");
+    writeFileSync(join(dir, "node"), `#!/bin/bash\necho '{}'\n${writes ? `echo "this page" > "${pack}"` : ""}\n`, { mode: 0o755 });
+    execFileSync("bash", ["-eo", "pipefail", "-c", `args=(--json)\nout="${dir}/result.json"\n${step}`], {
+      env: { PATH: `${dir}:${process.env.PATH}`, RUNNER_TEMP: dir, GITHUB_OUTPUT: join(dir, "out"), URLS: "", FORMS: "" },
+    });
+    return { outputs: readFileSync(join(dir, "out"), "utf8"), pack: existsSync(pack) ? readFileSync(pack, "utf8") : null };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("the Action publishes no earlier run's evidence pack when this run writes none", () => {
+  const run = captureStepOverAStalePack({ writes: false });
+  assert.equal(run.pack, null);
+  assert.doesNotMatch(run.outputs, /evidence-pack=/);
+});
+
+test("the Action publishes the pack this run writes", () => {
+  const run = captureStepOverAStalePack({ writes: true });
+  assert.equal(run.pack, "this page\n");
+  assert.match(run.outputs, /evidence-pack=.*a11ign-evidence-pack\.md/);
+});
+
+test("finding the two-documents sentence takes linear time on text that only keeps opening it", () => {
+  const limitation = "THIS CAPTURE NAMED MORE THAN ONE DOCUMENT".repeat(20_000);
+  const started = performance.now();
+  assert.equal(documentsSpannedSentence([{ limitation }] as never), null);
+  assert.ok(performance.now() - started < 1_000, "the search backtracks over every opening");
 });
