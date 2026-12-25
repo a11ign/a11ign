@@ -7,6 +7,7 @@ import {
   captureDoubt, captureHasSubstance, captureIsSelfConsistent, captureMentionsTitle,
   captureRanRequestedProbes, probeStates, sweepCompleteness, captureReachedThePage, domCensus, pageCensus,
   censusTargetIsSuspect, censusSuspectReason, submitNavigatedTheDocument, earlyContainmentVerdict,
+  sealingModalRead,
 } from "./verify.js";
 import type { CapturedAnnouncements } from "./verify.js";
 
@@ -1188,4 +1189,56 @@ test("#30: the OBJECTION'S OWN EXAMPLE — a search form to its results page is 
   assert.match(browserSession, /return samePath\(actual\.pathname, expected\.pathname\) && actual\.search === expected\.search;/,
     "`sameDocument` must still compare `search` EXACTLY -- this fix deliberately does not touch it, because "
     + "a search results page really is a different page to measure");
+});
+
+// --- A page a modal seals is read from inside the dialog (A11-955) ---
+const sealedPair = JSON.parse(readFileSync(new URL("./fixtures/sealed-modal-a11-955.json", import.meta.url), "utf8")) as
+  { sealed: CapturedAnnouncements; unsealed: CapturedAnnouncements };
+const SEALED_TITLE = "Newsletter sign-up";
+
+const readWith = (...diagnostics: object[]): CapturedAnnouncements =>
+  ({ transcript: ["Newsletter sign-up, heading, level 2"], structure: { headings: ["Newsletter sign-up"], landmarks: [], formFields: [] },
+    diagnostics: [...diagnostics, { event: "structureCensus", heading: 1 }] });
+const atStart = { event: "dialogAtStart", open: true, name: "t" };
+const entered = { event: "sealedModal", sealed: true, entered: true, name: "t" };
+
+test("a real capture read inside a sealing modal is contained, though the census counts one heading", () => {
+  assert.equal(sealingModalRead(sealedPair.sealed), "t");
+  assert.equal(captureReachedThePage(sealedPair.sealed), false);
+  assert.equal(captureDoubt(sealedPair.sealed, SEALED_TITLE), "contained");
+});
+
+test("the real unsealed control keeps its answer", () => {
+  assert.equal(sealingModalRead(sealedPair.unsealed), null);
+  assert.equal(captureDoubt(sealedPair.unsealed, "Library opening hours"), null);
+});
+
+test("a sealing modal wins over a title that was not heard", () => {
+  assert.equal(captureDoubt(readWith(atStart, entered), "Order details"), "contained");
+});
+
+test("only an entry that entered, newer than the last dialogAtStart, is a sealed read", () => {
+  const notSealed: [string, object[]][] = [
+    ["no mark", [atStart]],
+    ["sealed: false", [atStart, { event: "sealedModal", sealed: false, entered: false, name: null }]],
+    ["sealed: null", [atStart, { event: "sealedModal", sealed: null, entered: false, name: null }]],
+    ["closed before the entry finished", [atStart, { event: "sealedModal", sealed: true, entered: false, name: "t" }]],
+    ["entered is not the boolean", [atStart, { ...entered, entered: "true" }]],
+    ["an earlier attempt's mark", [atStart, entered, atStart]],
+  ];
+  for (const [label, marks] of notSealed) {
+    assert.equal(sealingModalRead(readWith(...marks)), null, label);
+    assert.equal(captureDoubt(readWith(...marks), SEALED_TITLE), null, label);
+    assert.equal(captureDoubt(readWith(...marks), "Order details"), "wrong-content", label);
+  }
+});
+
+test("a sealing modal the worker could not name is still sealed", () => {
+  for (const name of [null, "", "  ", 7]) {
+    assert.equal(sealingModalRead(readWith(atStart, { ...entered, name })), "unnamed dialog", String(name));
+  }
+});
+
+test("a capture whose structure holds no sweep is judged, not thrown on", () => {
+  assert.equal(captureDoubt({ transcript: ["heading, level 1, Search"], structure: {} } as unknown as CapturedAnnouncements, ""), null);
 });

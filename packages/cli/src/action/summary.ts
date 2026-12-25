@@ -926,17 +926,17 @@ export function renderSummary(result: RunResult, options: SummaryOptions = {}): 
       `**Page:** ${result.url}`,
       "",
       result.captureUnverifiedReason === "contained"
-        ? "The screen reader reached almost none of this page. The page itself exposes many headings and "
-          + "landmarks, and quick navigation could not get to them — the signature of a modal dialog holding "
-          + "the screen reader in place, most often a cookie or consent banner. A keyboard user meets the "
-          + "same wall, but what we captured describes the dialog, not your content."
+        ? "The screen reader reached almost none of this page. That is the signature of a modal dialog holding "
+          + "the screen reader in place, most often a cookie or consent banner: a page sealed by one, of any "
+          + "size, is read from inside the dialog. A keyboard user meets the same wall, but what we captured "
+          + "describes the dialog, not your content."
         : "The capture could not be confirmed to have read the requested page: what the screen reader "
           + "announced did not contain the page's own title, after three attempts. That usually means it read "
           + "browser chrome — an interstitial, a consent dialog, an image or PDF viewer — rather than your "
           + "content.",
       "",
       result.captureUnverifiedReason === "contained"
-        ? "**No findings are reported.** Any that were produced would describe the consent dialog rather "
+        ? "**No findings are reported.** Any that were produced would describe the dialog rather "
           + "than your page, and a report about somebody else's cookie banner is worse than saying nothing."
         : "**No findings are reported.** Any that were produced would describe the browser, not this page, "
           + "and blaming a site for its browser is worse than saying nothing.",

@@ -555,3 +555,41 @@ test("#4091: an untested criterion that is NOT new in WCAG 2.2 is not listed", (
   const out = render({ outcomes: [{ criterion: "2.4.3", outcome: "untested" as const, reason: "no assessor" }] });
   assert.equal(notCoveredLine(out), undefined);
 });
+
+// --- A11-955: a capture that did not read the page reports nothing about it ---
+const axeViolation = { wcag: ["1.4.3"], impact: "serious", rule: "color-contrast", help: "Text is too faint", nodes: [] } as never;
+const doubted: Partial<Report> = {
+  axe: [axeViolation],
+  conformance: [{ number: 2, name: "Full pages", establishes: "a full walk", limitation: "none" }] as never,
+  outcomes: [{ criterion: "4.1.2", outcome: "failed", reason: "The control has no name." }] as never,
+};
+
+test("a doubted report keeps axe's findings, says why, and says nothing else about the page", () => {
+  const reasons = [
+    { captureUnverifiedReason: "contained" as const, sealingModal: "Cookies", why: /a modal dialog \("Cookies"\) seals this page/ },
+    { captureUnverifiedReason: "contained" as const, sealingModal: null, why: /reached almost none of this page/ },
+    { captureUnverifiedReason: "wrong-content" as const, sealingModal: null, why: /does not match the page title/ },
+  ];
+  for (const { why, ...reason } of reasons) {
+    const out = render({ ...doubted, ...reason });
+    assert.match(out, /COULD NOT READ THIS PAGE/);
+    assert.match(out, why);
+    assert.match(out, /color-contrast: Text is too faint/);
+    assert.doesNotMatch(out, /The submit control is announced|cannot be completed without sight|finding\(s\):/);
+    assert.doesNotMatch(out, /asserted \d+ +referred|The control has no name/);
+    assert.doesNotMatch(out, /WCAG conformance requirements|Full pages/);
+  }
+});
+
+test("a doubted report still names the screen reader that was run", () => {
+  const out = render({ captureUnverifiedReason: "contained", environment: { screenReader: "NVDA", screenReaderVersion: "2026.3.2" } });
+  assert.match(out, /Screen reader runtime: NVDA 2026\.3\.2/);
+});
+
+test("a report with no doubt still carries its findings, outcomes and conformance", () => {
+  const out = render({ ...doubted, captureUnverifiedReason: undefined, sealingModal: null });
+  assert.match(out, /The submit control is announced/);
+  assert.match(out, /asserted 1 +referred/);
+  assert.match(out, /WCAG conformance requirements/);
+  assert.doesNotMatch(out, /COULD NOT READ/);
+});

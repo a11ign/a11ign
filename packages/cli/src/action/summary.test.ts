@@ -6,7 +6,7 @@
  * passes when it should fail, is worse than no Action at all.
  */
 import { strict as assert } from "node:assert";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -300,6 +300,8 @@ test("a capture held inside a consent modal is explained as such, not as browser
   }));
   assert.match(out, /reached almost none of this page/i);
   assert.match(out, /consent/i);
+  // A11-955: a sealed dialog is refused on a page of any size, so nothing may be claimed about how many headings it has.
+  assert.doesNotMatch(out, /many headings/i);
   assert.doesNotMatch(out, /did not contain the page's own title/i, "that is the OTHER failure");
   // A distinctive title, because the explanatory prose now legitimately contains the words "consent
   // dialog" — asserting on those could not tell the finding from the explanation.
@@ -1014,4 +1016,35 @@ test("#3629: end to end, what printJson emits is what renderSummary names", () =
   const out = emittedFor([sweepMark("formField", "https://example.com/")]);
   const row = rowFor(renderSummary(w41({ sweepStarts: out.sweepStarts } as never)), "edit");
   assert.match(row, /form-field sweep began on `https:\/\/example\.com\/`/);
+});
+
+// --- A11-955: the Action's outputs and its evidence pack, read from `action.yml` itself ---
+const actionYml = readFileSync(new URL("../../../../action.yml", import.meta.url), "utf8");
+
+/** Run the Report step's own output script over a result, and read what it wrote to `$GITHUB_OUTPUT`. */
+function actionOutputs(result: object): Record<string, string> {
+  const script = /\n {8}node -e '\n([\s\S]*?)\n {8}' "\$\{\{ steps\.capture\.outputs\.result-json \}\}"/.exec(actionYml)?.[1];
+  assert.ok(script, "action.yml no longer holds the output script");
+  const dir = mkdtempSync(join(tmpdir(), "a11ign-outputs-"));
+  try {
+    writeFileSync(join(dir, "result.json"), JSON.stringify(result));
+    execFileSync(process.execPath, ["-e", script, join(dir, "result.json")], { env: { GITHUB_OUTPUT: join(dir, "out") } });
+    return Object.fromEntries(readFileSync(join(dir, "out"), "utf8").trim().split("\n").map((line) => line.split("=")));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const judged = (captureVerified: boolean) => ({ captureVerified, verdict: { taskCompletable: true, findings: [{}, {}] } });
+
+test("the Action's outputs count nothing from a page it could not read", () => {
+  assert.deepEqual(actionOutputs(judged(false)), { findings: "0", "task-completable": "false" });
+  assert.deepEqual(actionOutputs(judged(true)), { findings: "2", "task-completable": "true" });
+  const list = { multiPage: true, pages: [{ status: "captured", results: [judged(true)] }, { status: "captured", results: [judged(false)] }] };
+  assert.deepEqual(actionOutputs(list), { findings: "2", "task-completable": "false" });
+});
+
+test("the Action removes an earlier run's evidence pack before it captures", () => {
+  const removed = actionYml.indexOf('rm -f "$pack"');
+  assert.ok(removed >= 0 && removed < actionYml.indexOf('node --import tsx packages/cli/src/cli.ts "${args[@]}"'));
 });

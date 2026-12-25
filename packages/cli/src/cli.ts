@@ -26,7 +26,7 @@ import { scanWithAxe, axeAvailable, launchBrowser, type AxeFinding, type AxeBrow
 import { fetchPageTitle } from "./scan/page-title.js";
 import { loadAxeResults, warnOnUrlMismatch } from "./scan/axe-results.js";
 import { layerOf } from "@a11ign/judge/layers";
-import { reportLines, type Report } from "./report.js";
+import { reportLines, unverifiedBecause, type Report } from "./report.js";
 import {
   formatFaultMessage, formatAuthFaultMessage, formatDoubtMessage, formatEarlyContainmentNotice,
 } from "./fault-remediation.js";
@@ -65,7 +65,7 @@ import { annotateCapture, leftSite, withinTheSite, type LeftSite } from "@a11ign
 import type { CaptureStructure, CaptureInteraction, CaptureRequest as WireCaptureRequest,
   CaptureFormState } from "@a11ign/evidence";
 import type { RuleLayerCoverage } from "@a11ign/judge/outcomes";
-import { captureDoubt, captureMentionsTitle, oracleCounts, earlyContainmentVerdict, type CaptureDoubt }
+import { captureDoubt, sealingModalRead, oracleCounts, earlyContainmentVerdict, type CaptureDoubt }
   from "@a11ign/evidence/verify";
 import { scorerPaths as scorerArtefact } from "@a11ign/scorer";
 import { conformanceScope, sweepOutcomes, truncatedSweeps, censusFromDiagnostics, censusElementCounts, activationBudgetFromDiagnostics,
@@ -481,18 +481,26 @@ const printAsJson: JsonSink = (json) => console.log(JSON.stringify(json, null, 2
  * #4252: the lone page's sink, which prints the result JSON and, under `--evidence-pack`, writes `renderEvidencePack` of that
  * same object beside it, so the pack and the JSON cannot describe two runs. A result with no `outcomes` (a PDF's tag-tree
  * scan has no screen-reader layer) gets NO pack and a line on stderr: a pack of zero criteria would read as a clean one.
+ * Nor does a result whose capture is doubted: its outcomes and announcements may be a dialog's, not the page's.
  */
 export function resultSink(evidencePack: string | null): JsonSink {
   return (json) => {
     printAsJson(json);
     if (!evidencePack) return;
-    if (!("outcomes" in json)) {
-      process.stderr.write(`No evidence pack written to ${evidencePack}: this result has no per-criterion outcomes.\n`);
+    const refusal = whyNoEvidencePack(json);
+    if (refusal) {
+      process.stderr.write(`No evidence pack written to ${evidencePack}: ${refusal}.\n`);
       return;
     }
     writeFileSync(evidencePack, `${renderEvidencePack(json as EvidencePackInput)}\n`);
     process.stderr.write(`Evidence pack written to ${evidencePack}\n`);
   };
+}
+
+function whyNoEvidencePack(json: object): string | null {
+  if (!("outcomes" in json)) return "this result has no per-criterion outcomes";
+  if ("captureVerified" in json && json.captureVerified === false) return "the capture could not be confirmed to have read the page";
+  return null;
 }
 
 /**
@@ -570,7 +578,9 @@ async function capturePageStates(
     await runPdfLayer({ ...args, url }, sink);
     return results;
   }
-  const pageRun = { ...args, url, worker: worker ?? "", sink };
+  // Under `--json` the result itself says it was not read, and a second entry would corrupt the page's list.
+  const onUnread = args.json ? undefined : () => { results.push({ captureVerified: false }); };
+  const pageRun = { ...args, url, worker: worker ?? "", sink, onUnread };
   if (states.length === 0) await runWitness(pageRun);
   for (const [index, formState] of states.entries()) {
     process.stderr.write(`--- form state ${index + 1}/${states.length}: "${formState.state}" via "${formState.submit}" ---\n`);
@@ -679,9 +689,14 @@ function axeReading(findings: AxeFinding[] | null, axeResults: string | null): L
 
 async function compareWithTheCapture(args: Args, worker: string): Promise<AxeComparison> {
   const { cap, axe } = await captureAndScan({ ...args, worker, wantAxe: true, formState: undefined });
+  const axeLayer = axeReading(axe.findings, args.axeResults);
+  const { unverifiedReason, sealingModal } = reportDoubt(cap, axe.title);
+  if (unverifiedReason) {
+    return compareWithAxe({ axe: axeLayer, a11ign: { ran: false, why: unverifiedBecause(unverifiedReason, sealingModal) } });
+  }
   const { examined } = examineWithinTheSite(cap);
   const verdict = await judgeExamined(examined, args.task);
-  return compareWithAxe({ axe: axeReading(axe.findings, args.axeResults), a11ign: { ran: true, reported: verdict.findings } });
+  return compareWithAxe({ axe: axeLayer, a11ign: { ran: true, reported: verdict.findings } });
 }
 
 async function compareWithoutTheCapture(args: Args, why: string): Promise<AxeComparison> {
@@ -704,7 +719,11 @@ function recordUnmeasured(args: Args): (page: PageEntry, logins?: LoginReport) =
   };
 }
 
-type RunOptions = Omit<Args, "worker"> & { worker: string; formState?: FormStateRequest; sink?: JsonSink };
+type RunOptions = Omit<Args, "worker"> & {
+  worker: string; formState?: FormStateRequest; sink?: JsonSink;
+  /** Told when the capture is doubted, by a caller whose own summary must say the page was not read. */
+  onUnread?: () => void;
+};
 
 /**
  * The containment (ADR 0038, Constraint 4) at the one place bytes are about to leave: the capture and the rule layer's
@@ -782,11 +801,11 @@ async function shadowScreenReaderCapture(capture: CaptureResponse): Promise<void
  * someone their page "read browser chrome" when a consent dialog held the screen reader inside their page
  * sends them looking in the wrong place entirely; leaving it at that sends them nowhere at all.
  */
-export function warnUnverified(reason: CaptureDoubt, title: string | undefined): void {
+export function warnUnverified(reason: CaptureDoubt, title: string | undefined, modal: string | null = null): void {
   const detail = reason === "wrong-content"
     ? `after ${MAX_CAPTURE_ATTEMPTS} attempts the capture still doesn't match the page title `
       + `"${title ?? ""}"`
-    : "the screen reader reached almost none of this page";
+    : unverifiedBecause(reason, modal);
   process.stderr.write(`WARNING: ${formatDoubtMessage(reason, detail)}\n`);
 }
 
@@ -797,8 +816,8 @@ export function warnUnverified(reason: CaptureDoubt, title: string | undefined):
  * magnifier overlay did exactly this on gov.uk, three attempts running. A retry is worth it because that fault
  * is usually transient (a window that had not taken focus yet).
  *
- * Reachability is deliberately NOT checked here: a consent wall is present on every attempt, so retrying buys
- * three captures and the same answer. `captureDoubt` handles that afterwards, once, and carries it in the
+ * Only `wrong-content` is retried. A consent wall or a sealing modal is present on every attempt, so retrying buys
+ * three captures and the same answer: `captureDoubt` handles those afterwards, once, and carries the doubt in the
  * result rather than only warning.
  */
 async function recaptureUntilItReadsThePage(
@@ -810,7 +829,7 @@ async function recaptureUntilItReadsThePage(
 ): Promise<CaptureResponse> {
   let cap = first;
   const { url, ...captureOptions } = options;
-  for (let attempt = 2; attempt <= MAX_CAPTURE_ATTEMPTS && !captureMentionsTitle(cap, title); attempt++) {
+  for (let attempt = 2; attempt <= MAX_CAPTURE_ATTEMPTS && captureDoubt(cap, title) === "wrong-content"; attempt++) {
     process.stderr.write(`Capture did not appear to read "${title}" (wrong content?); re-capturing (attempt ${attempt}/${MAX_CAPTURE_ATTEMPTS}) ...\n`);
     cap = await captureViaWorker(url, captureOptions);
   }
@@ -1010,15 +1029,46 @@ function judgeExamined(examined: CaptureResponse, task: string): Promise<Judgmen
   }).catch(rejectedScorer);
 }
 
+/**
+ * Carry the verdict, do not just warn about it.
+ *
+ * This wrote a WARNING and carried on. On gov.uk the capture read Edge's image-magnifier overlay
+ * ("Image Magnify, document"), the retry fired all three times and said so — and the run then judged
+ * that chrome and reported a 4.1.2 finding about the browser's own Zoom In / Rotate buttons as though
+ * it were the site's fault. The check knew it had failed and the pipeline downstream could not tell.
+ *
+ * A stderr line is not a signal. Anything consuming the result has to be able to see this.
+ *
+ * Two independent ways a capture can fail to be about the page, and they need different words. Reading
+ * the WRONG thing (browser chrome, an interstitial) is caught by the title; reading only PART of the
+ * right thing is not caught by anything the title can see — on theregister.com the consent modal traps
+ * focus, so the URL, the title and a title word all check out while the sweep reached 1 of 463 headings.
+ *
+ * Reachability is deliberately NOT in the retry loop. A consent wall is on every attempt, so
+ * retrying buys three captures and the same answer.
+ *
+ * Before the form-config draft too: one drafted inside a sealing modal is the dialog's form, and the author must hear that.
+ */
+function reportDoubt(cap: CaptureResponse, title: string): { unverifiedReason?: CaptureDoubt; sealingModal: string | null } {
+  const unverifiedReason = captureDoubt(cap, title) ?? undefined;
+  const sealingModal = sealingModalRead(cap);
+  if (unverifiedReason) warnUnverified(unverifiedReason, title, sealingModal);
+  return { unverifiedReason, sealingModal };
+}
+
 async function runWitness(
   { url, task, worker, json, debug, probeForms, probeFocus, probeNavigation, probeFocusContext,
-    probeFocusReveal, emitFormConfig, formState, axe: wantAxe, axeResults, keep, sink, auth, scrubSet, logins }: RunOptions,
+    probeFocusReveal, emitFormConfig, formState, axe: wantAxe, axeResults, keep, sink, auth, scrubSet, logins, onUnread }: RunOptions,
 ): Promise<void> {
   const { cap, axe } = keepCredentialsOut(await captureAndScan(
     { url, task, worker, probeForms, probeFocus, probeNavigation, probeFocusContext, probeFocusReveal,
       wantAxe, axeResults, formState, auth, logins }), scrubSet);
   const artifactPath = keep ? writeWitnessArtifact(cap, task) : null;
   const ruleFindings = axe.findings;
+  // Carried in the result, not only warned about: see `reportDoubt`.
+  const { unverifiedReason, sealingModal } = reportDoubt(cap, axe.title);
+  const captureVerified = unverifiedReason === undefined;
+  if (!captureVerified) onUnread?.();
   // A draft needs the ANNOUNCEMENTS and nothing downstream of them, so it returns before the judge runs.
   // Scoring a page in order to print a config skeleton would spend a model pass on an answer nobody asked
   // for, and would make `--emit-form-config` fail on a page the scorer abstains from. The capture is
@@ -1029,26 +1079,6 @@ async function runWitness(
     reportWitnessArtifact(artifactPath);
     return;
   }
-  // Carry the verdict, do not just warn about it.
-  //
-  // This wrote a WARNING and carried on. On gov.uk the capture read Edge's image-magnifier overlay
-  // ("Image Magnify, document"), the retry fired all three times and said so — and the run then judged
-  // that chrome and reported a 4.1.2 finding about the browser's own Zoom In / Rotate buttons as though
-  // it were the site's fault. The check knew it had failed and the pipeline downstream could not tell.
-  //
-  // A stderr line is not a signal. Anything consuming the result has to be able to see this.
-  //
-  // Two independent ways a capture can fail to be about the page, and they need different words. Reading
-  // the WRONG thing (browser chrome, an interstitial) is caught by the title; reading only PART of the
-  // right thing is not caught by anything the title can see — on theregister.com the consent modal traps
-  // focus, so the URL, the title and a title word all check out while the sweep reached 1 of 463 headings.
-  //
-  // Reachability is deliberately NOT in the retry loop above. A consent wall is on every attempt, so
-  // retrying buys three captures and the same answer.
-  const unverifiedReason = captureDoubt(cap, axe.title) ?? undefined;
-  const captureVerified = unverifiedReason === undefined;
-  if (unverifiedReason) warnUnverified(unverifiedReason, axe.title);
-
   reportOnTheCapture(cap, debug);
 
   const { left, notExamined, examined } = examineWithinTheSite(cap);
@@ -1093,6 +1123,7 @@ async function runWitness(
     printReport({
       url, task, screenReader: cap.screenReader, announcements: cap.transcript.length,
       verdict, axe: ruleFindings, conformance, outcomes, environment: cap.environment, ...(auth ? { pressed: pressedByThisRun(auth, formState) } : {}),
+      captureUnverifiedReason: unverifiedReason, sealingModal,
     });
     // THE LAST LINE, per #431's acceptance -- printed after the report, never folded into `--json`'s one
     // JSON blob, which carries `artifactPath` as a field instead so a machine consumer still gets one
@@ -1305,6 +1336,8 @@ export function printJson(
     // aggregating axe or Lighthouse can merge these without writing a parser for our shape. Emitted
     // always rather than behind a flag, because an export nobody can reach is the defect this session
     // already found twice: `probeFocus` and `focusOrder` were both exactly that.
+    // A doubted capture asserts NOTHING here: EARL cannot carry `captureVerified`, so a tool merging only this block
+    // would take a dialog's verdicts as the page's.
     earl: earlReport({
       url,
       date: new Date().toISOString(),
@@ -1313,7 +1346,7 @@ export function printJson(
         cap.environment?.browser, cap.environment?.browserVersion,
       ].filter(Boolean).join(" "),
       toolVersion: ownVersion(),
-      outcomes,
+      outcomes: captureVerified ? outcomes : [],
     }),
   });
 }

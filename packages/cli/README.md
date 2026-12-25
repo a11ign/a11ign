@@ -132,12 +132,16 @@ default.
 
 ## A page behind a consent wall is REFUSED, not reported
 
-The screen reader gets held inside the modal, so the capture describes the dialog rather than the page.
+The screen reader gets held inside the modal, so the capture describes the dialog rather than the page. A page
+that a modal dialog seals, of any size, is read from inside the dialog and refused the same way.
 
 **What the CLI actually does — this paragraph used to say "the run exits 2", and it does not.** It writes a
-warning to stderr naming which kind of doubt it was, marks the result `captureVerified: false` with an
-`unverifiedReason`, and **reports no findings rather than describing the dialog**. The report says so in
-words. The run's exit code is decided by `--fail-on` as usual; the only thing here that exits 2 is a bad
+warning to stderr naming which kind of doubt it was (and the dialog, when one seals the page), and **the text
+report gives no findings, outcomes or conformance statements rather than describing the dialog**: it says in
+words why it could not read the page. axe-core's results stay, since axe loads the page itself. `--compare-axe`
+says a11ign did not run, and `--evidence-pack` writes no pack. `--json` marks the result `captureVerified: false`
+with a `captureUnverifiedReason` and still carries what was judged, so a consumer must refuse it (its `earl` block,
+which cannot carry that mark, asserts nothing). The run's exit code is decided by `--fail-on` as usual; the only thing here that exits 2 is a bad
 `--forms` config. (Exit 2 on an unverified capture is `capture-check.mjs`, a lab harness, and this README
 had inherited its behaviour.)
 

@@ -1,0 +1,932 @@
+{
+ "source": "Fleet job fj-20261222T231231Z-2d27cd (A11-819's box check), screenreader-worker 0.28.0, NVDA 2026.3.2. Trimmed to what the doubt reads.",
+ "sealed": {
+  "url": "http://fixture.invalid:18953/field-aria.html",
+  "screenReader": "NVDA",
+  "transcript": [
+   "heading, level 2, Newsletter sign-up",
+   "Email address, edit,",
+   "link, Read the privacy notice",
+   "button, Subscribe"
+  ],
+  "structure": {
+   "headings": [
+    "Newsletter sign-up, heading, level 2"
+   ],
+   "landmarks": [],
+   "formFields": [
+    "Email address, edit",
+    "Subscribe, button"
+   ],
+   "graphics": [],
+   "links": [
+    "Read the privacy notice, link"
+   ],
+   "lists": [],
+   "tableCells": [],
+   "frames": []
+  },
+  "interaction": {
+   "controls": [
+    "Email address, edit",
+    "Subscribe, button"
+   ],
+   "stateChanges": [],
+   "formChanges": [],
+   "postSubmitFields": [],
+   "focusOrder": [
+    "Email address, edit, focused, blank",
+    "Read the privacy notice, link, focused, linked",
+    "Subscribe, button, focused"
+   ],
+   "focusContext": {
+    "focused": true,
+    "control": "Read the privacy notice, link, focused, linked",
+    "titleBefore": "Modal check page",
+    "titleAfter": "Modal check page"
+   },
+   "focusEvents": {
+    "asked": true,
+    "checked": true,
+    "events": 24,
+    "log": [
+     {
+      "type": "focusin",
+      "id": 0,
+      "name": "A",
+      "atMs": 0,
+      "initial": true
+     },
+     {
+      "type": "focusout",
+      "id": 0,
+      "name": "A",
+      "atMs": 35760
+     },
+     {
+      "type": "focusin",
+      "id": 1,
+      "name": "Email address",
+      "atMs": 41485
+     },
+     {
+      "type": "focusout",
+      "id": 1,
+      "name": "Email address",
+      "atMs": 46590
+     },
+     {
+      "type": "focusin",
+      "id": 0,
+      "name": "A",
+      "atMs": 46590
+     },
+     {
+      "type": "focusout",
+      "id": 0,
+      "name": "A",
+      "atMs": 48020
+     },
+     {
+      "type": "focusin",
+      "id": 2,
+      "name": "BUTTON",
+      "atMs": 48020
+     },
+     {
+      "type": "focusout",
+      "id": 2,
+      "name": "BUTTON",
+      "atMs": 50234
+     },
+     {
+      "type": "focusin",
+      "id": 1,
+      "name": "Email address",
+      "atMs": 50236
+     },
+     {
+      "type": "focusout",
+      "id": 1,
+      "name": "Email address",
+      "atMs": 54054
+     },
+     {
+      "type": "focusin",
+      "id": 0,
+      "name": "A",
+      "atMs": 54054
+     },
+     {
+      "type": "focusout",
+      "id": 0,
+      "name": "A",
+      "atMs": 55811
+     },
+     {
+      "type": "focusin",
+      "id": 2,
+      "name": "BUTTON",
+      "atMs": 55811
+     },
+     {
+      "type": "focusout",
+      "id": 2,
+      "name": "BUTTON",
+      "atMs": 57032
+     },
+     {
+      "type": "focusin",
+      "id": 1,
+      "name": "Email address",
+      "atMs": 57033
+     },
+     {
+      "type": "focusout",
+      "id": 1,
+      "name": "Email address",
+      "atMs": 62097
+     },
+     {
+      "type": "focusin",
+      "id": 0,
+      "name": "A",
+      "atMs": 62097
+     },
+     {
+      "type": "focusin",
+      "id": 1,
+      "name": "Email address",
+      "atMs": 67175
+     },
+     {
+      "type": "focusout",
+      "id": 1,
+      "name": "Email address",
+      "atMs": 71487
+     },
+     {
+      "type": "focusin",
+      "id": 0,
+      "name": "A",
+      "atMs": 71487
+     },
+     {
+      "type": "focusout",
+      "id": 0,
+      "name": "A",
+      "atMs": 72276
+     },
+     {
+      "type": "focusin",
+      "id": 2,
+      "name": "BUTTON",
+      "atMs": 72276
+     },
+     {
+      "type": "focusout",
+      "id": 2,
+      "name": "BUTTON",
+      "atMs": 72998
+     },
+     {
+      "type": "focusin",
+      "id": 1,
+      "name": "Email address",
+      "atMs": 73002
+     }
+    ],
+    "truncated": false
+   }
+  },
+  "observed": {
+   "headings": {
+    "asked": true,
+    "complete": false,
+    "stop": {
+     "prev": "exhausted",
+     "next": "exhausted"
+    },
+    "focusInFrame": null,
+    "insideModal": "t",
+    "heldBy": "t"
+   },
+   "landmarks": {
+    "asked": true,
+    "complete": false,
+    "stop": {
+     "prev": "exhausted",
+     "next": "exhausted"
+    },
+    "focusInFrame": null,
+    "insideModal": "t",
+    "heldBy": "t"
+   },
+   "links": {
+    "asked": true,
+    "complete": false,
+    "stop": {
+     "prev": "exhausted",
+     "next": "exhausted"
+    },
+    "focusInFrame": null,
+    "insideModal": "t",
+    "heldBy": "t"
+   },
+   "formFields": {
+    "asked": true,
+    "complete": false,
+    "stop": {
+     "prev": "exhausted",
+     "next": "exhausted"
+    },
+    "focusInFrame": null,
+    "insideModal": "t",
+    "heldBy": "t"
+   },
+   "lists": {
+    "asked": true,
+    "complete": false,
+    "stop": {
+     "prev": "exhausted",
+     "next": "exhausted"
+    },
+    "focusInFrame": null,
+    "insideModal": "t",
+    "heldBy": "t"
+   },
+   "frames": {
+    "asked": true,
+    "complete": false,
+    "stop": {
+     "prev": "exhausted",
+     "next": "exhausted"
+    },
+    "focusInFrame": null,
+    "insideModal": "t",
+    "heldBy": "t"
+   },
+   "graphics": {
+    "asked": true,
+    "complete": false,
+    "stop": {
+     "prev": "exhausted",
+     "next": "exhausted"
+    },
+    "focusInFrame": null,
+    "insideModal": "t",
+    "heldBy": "t"
+   },
+   "tableCells": {
+    "asked": false,
+    "why": "probeTables is opt-in and this capture did not request it"
+   },
+   "formChanges": {
+    "asked": false,
+    "why": "probeForms is off and no formState was configured, so no control was activated"
+   },
+   "postSubmitFields": {
+    "asked": false,
+    "why": "probeForms is off and no formState was configured"
+   },
+   "focusOrder": {
+    "asked": true,
+    "leftOpen": [],
+    "insideModal": "t"
+   },
+   "dialogEscape": {
+    "asked": false,
+    "why": "not run: the modal \"t\" seals the page, and no key or control in it is pressed"
+   },
+   "arrowNavigation": {
+    "asked": false,
+    "why": "probeArrows is opt-in: it presses keys inside whatever widget focus last landed on"
+   },
+   "typedFeedback": {
+    "asked": false,
+    "why": "not run: the modal \"t\" seals the page, and no key or control in it is pressed"
+   },
+   "focusContext": {
+    "asked": true
+   },
+   "routeChange": {
+    "asked": false,
+    "why": "not run: the modal \"t\" seals the page, and no key or control in it is pressed"
+   },
+   "transcript": {
+    "asked": true,
+    "insideModal": "t",
+    "complete": false,
+    "heldBy": "t"
+   },
+   "stateChanges": {
+    "asked": false,
+    "why": "not run: the modal \"t\" seals the page, and no key or control in it is pressed"
+   }
+  },
+  "diagnostics": [
+   {
+    "event": "dialogAtStart",
+    "atMs": 2409,
+    "open": true,
+    "name": "t"
+   },
+   {
+    "event": "sealedModal",
+    "atMs": 5819,
+    "sealed": true,
+    "entered": true,
+    "moved": true,
+    "name": "t",
+    "focused": "a Read the privacy notice",
+    "why": "focus was moved inside"
+   },
+   {
+    "event": "sealedModalReentry",
+    "atMs": 15472,
+    "where": "sweep:heading",
+    "sealed": true,
+    "entered": true,
+    "moved": false,
+    "name": "t",
+    "focused": "a Read the privacy notice",
+    "why": "focus was already inside"
+   },
+   {
+    "event": "sealedModalReentry",
+    "atMs": 18125,
+    "where": "sweep:landmark",
+    "sealed": true,
+    "entered": true,
+    "moved": false,
+    "name": "t",
+    "focused": "a Read the privacy notice",
+    "why": "focus was already inside"
+   },
+   {
+    "event": "sealedModalReentry",
+    "atMs": 18706,
+    "where": "sweep:link",
+    "sealed": true,
+    "entered": true,
+    "moved": false,
+    "name": "t",
+    "focused": "a Read the privacy notice",
+    "why": "focus was already inside"
+   },
+   {
+    "event": "sealedModalReentry",
+    "atMs": 27212,
+    "where": "sweep:formField",
+    "sealed": true,
+    "entered": true,
+    "moved": false,
+    "name": "t",
+    "focused": "a Read the privacy notice",
+    "why": "focus was already inside"
+   },
+   {
+    "event": "sealedModalReentry",
+    "atMs": 35549,
+    "where": "sweep:list",
+    "sealed": true,
+    "entered": true,
+    "moved": false,
+    "name": "t",
+    "focused": "a Read the privacy notice",
+    "why": "focus was already inside"
+   },
+   {
+    "event": "sealedModalReentry",
+    "atMs": 36745,
+    "where": "sweep:frame",
+    "sealed": true,
+    "entered": true,
+    "moved": false,
+    "name": "t",
+    "focused": "a Read the privacy notice",
+    "why": "focus was already inside"
+   },
+   {
+    "event": "sealedModalReentry",
+    "atMs": 37335,
+    "where": "sweep:graphic",
+    "sealed": true,
+    "entered": true,
+    "moved": false,
+    "name": "t",
+    "focused": "a Read the privacy notice",
+    "why": "focus was already inside"
+   },
+   {
+    "event": "structureCensus",
+    "atMs": 79931,
+    "landmark": 0,
+    "heading": 1,
+    "link": 1,
+    "graphic": 0,
+    "formControl": 2,
+    "graphicUnnamed": 0,
+    "graphicUnnamedDetail": [],
+    "graphicExempted": 0,
+    "graphicExemptedDetail": [],
+    "names": [
+     "Modal check page",
+     "Newsletter sign-up",
+     "Newsletter sign-up",
+     "Subscribe",
+     "Newsletter sign-up",
+     "Email address",
+     "Read the privacy notice",
+     "Subscribe",
+     "Newsletter sign-up",
+     "Email address",
+     "Read the privacy notice",
+     "Subscribe",
+     "Email address",
+     "Read the privacy notice"
+    ],
+    "distinct": {
+     "landmark": 0,
+     "heading": 1,
+     "link": 1,
+     "graphic": 0,
+     "formControl": 2
+    },
+    "targetMatch": "matched",
+    "candidates": 1,
+    "targetUrl": "http://fixture.invalid:18953/field-aria.html",
+    "expectedUrl": "http://fixture.invalid:18953/field-aria.html",
+    "readAt": {
+     "startedAtMs": 14686,
+     "tookMs": 13
+    }
+   }
+  ]
+ },
+ "unsealed": {
+  "url": "http://fixture.invalid:18953/link-end.html",
+  "screenReader": "NVDA",
+  "transcript": [
+   "heading, level 1, Library opening hours",
+   "The library is open every weekday.",
+   "button, Accept all, button, Reject all",
+   "same page, link, Cookie settings"
+  ],
+  "structure": {
+   "headings": [
+    "Library opening hours, heading, level 1"
+   ],
+   "landmarks": [],
+   "formFields": [
+    "Reject all, button",
+    "Accept all, button"
+   ],
+   "graphics": [],
+   "links": [
+    "Cookie settings, same page, link"
+   ],
+   "lists": [],
+   "tableCells": [],
+   "frames": []
+  },
+  "interaction": {
+   "controls": [
+    "Reject all, button",
+    "Accept all, button"
+   ],
+   "stateChanges": [],
+   "formChanges": [],
+   "postSubmitFields": [],
+   "focusOrder": [
+    "Accept all, button, focused",
+    "Reject all, button, focused",
+    "Cookie settings, link, focused, linked, same page"
+   ],
+   "routeChange": {
+    "control": null,
+    "titleBefore": "Last link check page",
+    "titleAfter": "Last link check page",
+    "headingBefore": "",
+    "headingAfter": "",
+    "nextFocusAfter": null,
+    "announced": "",
+    "navigated": false
+   },
+   "dialogEscape": {
+    "focusBefore": "A, c, c, e, p, t, space, a, l, l",
+    "announced": "",
+    "focusAfter": "Accept all, button, focused"
+   },
+   "typedFeedback": {
+    "typed": false,
+    "focusBefore": "Accept all, button, focused",
+    "echoed": "",
+    "announced": "",
+    "titleBefore": null,
+    "titleAfter": null
+   },
+   "focusContext": {
+    "focused": true,
+    "control": "Reject all, button, focused",
+    "titleBefore": "Last link check page",
+    "titleAfter": "Last link check page"
+   },
+   "focusReveal": {
+    "asked": true,
+    "revealed": null,
+    "why": "a control held focus from an earlier probe, so the baseline was not the untouched document -- content already revealed before this probe began cannot appear in its delta"
+   },
+   "focusEvents": {
+    "asked": true,
+    "checked": true,
+    "events": 37,
+    "log": [
+     {
+      "type": "focusin",
+      "id": 0,
+      "name": "BUTTON",
+      "atMs": 50799
+     },
+     {
+      "type": "focusout",
+      "id": 0,
+      "name": "BUTTON",
+      "atMs": 52703
+     },
+     {
+      "type": "focusin",
+      "id": 1,
+      "name": "BUTTON",
+      "atMs": 52703
+     },
+     {
+      "type": "focusout",
+      "id": 1,
+      "name": "BUTTON",
+      "atMs": 56054
+     },
+     {
+      "type": "focusin",
+      "id": 2,
+      "name": "A",
+      "atMs": 56055
+     },
+     {
+      "type": "focusout",
+      "id": 2,
+      "name": "A",
+      "atMs": 57908
+     },
+     {
+      "type": "focusin",
+      "id": 0,
+      "name": "BUTTON",
+      "atMs": 57910
+     },
+     {
+      "type": "focusout",
+      "id": 0,
+      "name": "BUTTON",
+      "atMs": 59152
+     },
+     {
+      "type": "focusin",
+      "id": 1,
+      "name": "BUTTON",
+      "atMs": 59152
+     },
+     {
+      "type": "focusout",
+      "id": 1,
+      "name": "BUTTON",
+      "atMs": 61359
+     },
+     {
+      "type": "focusin",
+      "id": 2,
+      "name": "A",
+      "atMs": 61359
+     },
+     {
+      "type": "focusout",
+      "id": 2,
+      "name": "A",
+      "atMs": 64530
+     },
+     {
+      "type": "focusin",
+      "id": 0,
+      "name": "BUTTON",
+      "atMs": 64533
+     },
+     {
+      "type": "focusout",
+      "id": 0,
+      "name": "BUTTON",
+      "atMs": 66544
+     },
+     {
+      "type": "focusin",
+      "id": 1,
+      "name": "BUTTON",
+      "atMs": 66544
+     },
+     {
+      "type": "focusin",
+      "id": 0,
+      "name": "BUTTON",
+      "atMs": 74936
+     },
+     {
+      "type": "focusout",
+      "id": 0,
+      "name": "BUTTON",
+      "atMs": 76549
+     },
+     {
+      "type": "focusin",
+      "id": 1,
+      "name": "BUTTON",
+      "atMs": 76549
+     },
+     {
+      "type": "focusout",
+      "id": 1,
+      "name": "BUTTON",
+      "atMs": 77185
+     },
+     {
+      "type": "focusin",
+      "id": 2,
+      "name": "A",
+      "atMs": 77185
+     },
+     {
+      "type": "focusout",
+      "id": 2,
+      "name": "A",
+      "atMs": 77870
+     },
+     {
+      "type": "focusin",
+      "id": 0,
+      "name": "BUTTON",
+      "atMs": 77873
+     },
+     {
+      "type": "focusout",
+      "id": 0,
+      "name": "BUTTON",
+      "atMs": 79365
+     },
+     {
+      "type": "focusin",
+      "id": 1,
+      "name": "BUTTON",
+      "atMs": 79365
+     },
+     {
+      "type": "focusout",
+      "id": 1,
+      "name": "BUTTON",
+      "atMs": 80019
+     },
+     {
+      "type": "focusin",
+      "id": 2,
+      "name": "A",
+      "atMs": 80019
+     },
+     {
+      "type": "focusout",
+      "id": 2,
+      "name": "A",
+      "atMs": 80673
+     },
+     {
+      "type": "focusin",
+      "id": 0,
+      "name": "BUTTON",
+      "atMs": 80675
+     },
+     {
+      "type": "focusout",
+      "id": 0,
+      "name": "BUTTON",
+      "atMs": 81344
+     },
+     {
+      "type": "focusin",
+      "id": 1,
+      "name": "BUTTON",
+      "atMs": 81344
+     },
+     {
+      "type": "focusin",
+      "id": 0,
+      "name": "BUTTON",
+      "atMs": 91164
+     },
+     {
+      "type": "focusout",
+      "id": 0,
+      "name": "BUTTON",
+      "atMs": 92005
+     },
+     {
+      "type": "focusin",
+      "id": 1,
+      "name": "BUTTON",
+      "atMs": 92005
+     },
+     {
+      "type": "focusout",
+      "id": 1,
+      "name": "BUTTON",
+      "atMs": 93507
+     },
+     {
+      "type": "focusin",
+      "id": 2,
+      "name": "A",
+      "atMs": 93507
+     },
+     {
+      "type": "focusout",
+      "id": 2,
+      "name": "A",
+      "atMs": 94252
+     },
+     {
+      "type": "focusin",
+      "id": 0,
+      "name": "BUTTON",
+      "atMs": 94253
+     }
+    ],
+    "truncated": false
+   }
+  },
+  "observed": {
+   "headings": {
+    "asked": true,
+    "complete": true,
+    "stop": {
+     "prev": "exhausted",
+     "next": "exhausted"
+    },
+    "focusInFrame": null
+   },
+   "landmarks": {
+    "asked": true,
+    "complete": true,
+    "stop": {
+     "prev": "exhausted",
+     "next": "exhausted"
+    },
+    "focusInFrame": null
+   },
+   "links": {
+    "asked": true,
+    "complete": true,
+    "stop": {
+     "prev": "exhausted",
+     "next": "exhausted"
+    },
+    "focusInFrame": null
+   },
+   "formFields": {
+    "asked": true,
+    "complete": true,
+    "stop": {
+     "prev": "exhausted",
+     "next": "exhausted"
+    },
+    "focusInFrame": null
+   },
+   "lists": {
+    "asked": true,
+    "complete": true,
+    "stop": {
+     "prev": "exhausted",
+     "next": "exhausted"
+    },
+    "focusInFrame": null
+   },
+   "frames": {
+    "asked": true,
+    "complete": true,
+    "stop": {
+     "prev": "exhausted",
+     "next": "exhausted"
+    },
+    "focusInFrame": null
+   },
+   "graphics": {
+    "asked": true,
+    "complete": true,
+    "stop": {
+     "prev": "exhausted",
+     "next": "exhausted"
+    },
+    "focusInFrame": null
+   },
+   "tableCells": {
+    "asked": false,
+    "why": "probeTables is opt-in and this capture did not request it"
+   },
+   "formChanges": {
+    "asked": false,
+    "why": "probeForms is off and no formState was configured, so no control was activated"
+   },
+   "postSubmitFields": {
+    "asked": false,
+    "why": "probeForms is off and no formState was configured"
+   },
+   "focusOrder": {
+    "asked": true,
+    "leftOpen": []
+   },
+   "dialogEscape": {
+    "asked": true
+   },
+   "arrowNavigation": {
+    "asked": false,
+    "why": "probeArrows is opt-in: it presses keys inside whatever widget focus last landed on"
+   },
+   "typedFeedback": {
+    "asked": true
+   },
+   "focusContext": {
+    "asked": true
+   },
+   "routeChange": {
+    "asked": true
+   }
+  },
+  "diagnostics": [
+   {
+    "event": "dialogAtStart",
+    "atMs": 2814,
+    "open": false,
+    "name": null
+   },
+   {
+    "event": "sealedModal",
+    "atMs": 5728,
+    "entered": false,
+    "moved": false,
+    "name": null,
+    "focused": "body",
+    "sealed": false,
+    "why": "no modal seals the page"
+   },
+   {
+    "event": "structureCensus",
+    "atMs": 129452,
+    "landmark": 0,
+    "heading": 1,
+    "link": 1,
+    "graphic": 0,
+    "formControl": 2,
+    "graphicUnnamed": 0,
+    "graphicUnnamedDetail": [],
+    "graphicExempted": 0,
+    "graphicExemptedDetail": [],
+    "names": [
+     "Last link check page",
+     "Library opening hours",
+     "Accept all",
+     "Reject all",
+     "Library opening hours",
+     "The library is open every weekday.",
+     "Accept all",
+     "Reject all",
+     "Cookie settings",
+     "Library opening hours",
+     "The library is open every weekday.",
+     "Accept all",
+     "Reject all",
+     "Cookie settings",
+     "Cookie settings"
+    ],
+    "distinct": {
+     "landmark": 0,
+     "heading": 1,
+     "link": 1,
+     "graphic": 0,
+     "formControl": 2
+    },
+    "targetMatch": "matched",
+    "candidates": 1,
+    "targetUrl": "http://fixture.invalid:18953/link-end.html",
+    "expectedUrl": "http://fixture.invalid:18953/link-end.html",
+    "readAt": {
+     "startedAtMs": 13740,
+     "tookMs": 8
+    }
+   }
+  ]
+ }
+}

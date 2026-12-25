@@ -1,0 +1,10 @@
+A capture read inside a modal that seals the page is `contained`, whatever the census counts. A doubted capture is reported as not read by the text report, `--compare-axe` and `--evidence-pack`; `--json` marks it. A sealed capture is taken once.
+
+The fixture is trimmed from the real captures of fleet job `fj-20261222T231231Z-2d27cd`. The CLI tests run the real CLI against a loopback worker with a stub in place of the Python scorer. Remove both `sealingModalRead(capture) !== null` lines from `packages/evidence/src/verify.ts` and seven tests fail.
+
+Acceptance:
+
+```bash
+bash -c 'set -euo pipefail; pnpm run build'
+bash -c 'set -euo pipefail; pnpm exec rstest run --config scripts/rstest/rstest.config.ts packages/evidence/src/verify.test.ts packages/cli/src/report.test.ts packages/cli/src/cli.test.ts packages/cli/src/action/summary.test.ts packages/cli/src/fault-remediation.test.ts packages/cli/src/multi-page.test.ts packages/cli/src/evidence-pack-wiring.test.ts packages/cli/src/forms/open-check.test.ts'
+```

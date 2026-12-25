@@ -725,6 +725,9 @@ runs:
         # config (one pack cannot be several captures), so it is not passed there, and the `evidence-pack` output is then empty.
         pack="$RUNNER_TEMP/a11ign-evidence-pack.md"
         [ -z "$URLS" ] && [ -z "$FORMS" ] && args+=(--evidence-pack "$pack")
+        # An earlier use of this action in the same job leaves its pack here. A run that writes none (a page it could not
+        # read, A11-955) must not publish that one as its own.
+        rm -f "$pack"
         # stdout is the JSON result; the CLI's diagnostics go to stderr and stay in the log.
         #
         # `|| status=$?`, for the reason the Report step gives: this step runs under `-eo pipefail`, and a list
@@ -779,13 +782,18 @@ runs:
         # A result may carry NO verdict: a PDF page emits `{ url, task, pdf }` (a tag-tree scan, no screen reader),
         # and the summary reports such a page as not measured. So the reducer counts a verdict-less result as no
         # findings and never as completable, rather than throwing before the outputs are written.
+        #
+        # A page the run could not read (`captureVerified: false`) counts the same way, as in the summary: its findings may
+        # describe a dialog or the browser, not the page (A11-955).
         node -e '
           const r = require(process.argv[1]);
           const fs = require("fs");
-          const runs = r.multiPage ? r.pages.flatMap((p) => p.results) : [r];
+          const pages = r.multiPage ? r.pages.map((p) => p.results) : [[r]];
+          const runs = pages.filter((results) => results.every((run) => run.captureVerified !== false)).flat();
+          const everyPageRead = pages.every((results) => results.every((run) => run.captureVerified !== false));
           const everyPageCaptured = !r.multiPage || r.pages.every((p) => p.status === "captured" && p.results.length > 0);
           const findings = runs.reduce((sum, run) => sum + (run.verdict?.findings?.length ?? 0), 0);
-          const completable = everyPageCaptured && runs.every((run) => run.verdict?.taskCompletable === true);
+          const completable = everyPageCaptured && everyPageRead && runs.every((run) => run.verdict?.taskCompletable === true);
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `findings=${findings}\n`);
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `task-completable=${completable}\n`);
         ' "${{ steps.capture.outputs.result-json }}"
