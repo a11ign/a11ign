@@ -23,9 +23,14 @@ export const LAYER_LABEL: Record<ExperienceLayer, string> = {
   interact: "Interact — can the user operate the controls?",
 };
 
-/** The experience layer for a WCAG criterion, keyed on its principle digit. */
+/**
+ * The experience layer for a WCAG criterion, keyed on its principle digit.
+ *
+ * The digits are bounded because `wcag` comes from the caller: unbounded, the unanchored search backtracks from every digit of a
+ * long run, which takes quadratic time.
+ */
 export function layerOf(wcag: string): ExperienceLayer {
-  const principle = wcag.match(/(\d+)\.\d+\.\d+/)?.[1];
+  const principle = wcag.match(/(\d{1,3})\.\d{1,3}\.\d{1,3}/)?.[1];
   if (principle === "1") return "perceive";
   if (principle === "2") return "navigate";
   return "interact"; // principle 3 (Understandable) and 4 (Robust)

@@ -36,3 +36,14 @@ test("is stable within a layer (preserves input order)", () => {
   ];
   assert.deepEqual(orderByLayer(findings).map((f) => f.id), ["a", "b"]);
 });
+
+test("answers each of the four principles from a bare criterion number", () => {
+  assert.deepEqual(["1.4.13", "2.5.8", "3.3.8", "4.1.3"].map(layerOf), ["perceive", "navigate", "interact", "interact"]);
+});
+
+test("reads a very long digit string in linear time", () => {
+  const digits = "9".repeat(100_000);
+  const started = performance.now();
+  assert.equal(layerOf(digits), "interact");
+  assert.ok(performance.now() - started < 1_000, "the search backtracks from every digit");
+});
