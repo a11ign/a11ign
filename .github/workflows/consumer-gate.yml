@@ -27,8 +27,8 @@ jobs:
           fetch-depth: 0
       - name: Refuse a pin that is not an ancestor of the commit this run is executing at
         run: |
-          if ! git merge-base --is-ancestor 8fc04e42e3637b5a7643bb22b9c5f4e1509bcedc "${{ github.sha }}"; then
-            echo "::error::consumer-gate.yml's uses: step is pinned to 8fc04e42e3637b5a7643bb22b9c5f4e1509bcedc, which is not an"
+          if ! git merge-base --is-ancestor e990a325fc29ba17f594f0e1d45ad319afeda9e9 "${{ github.sha }}"; then
+            echo "::error::consumer-gate.yml's uses: step is pinned to e990a325fc29ba17f594f0e1d45ad319afeda9e9, which is not an"
             echo "::error::ancestor of the commit this run is executing at, ${{ github.sha }} (ref"
             echo "::error::${{ github.ref_name }}, ${{ github.event_name }}) -- regenerate (node"
             echo "::error::scripts/generate-consumer-gate.ts) against a commit in this history"
@@ -36,11 +36,11 @@ jobs:
           fi
       - name: Refuse a pin that predates a change to the Action's own definition
         run: |
-          if ! git diff --quiet 8fc04e42e3637b5a7643bb22b9c5f4e1509bcedc "${{ github.sha }}" -- action.yml; then
-            echo "::error::action.yml changed between the pin, 8fc04e42e3637b5a7643bb22b9c5f4e1509bcedc, and the commit"
+          if ! git diff --quiet e990a325fc29ba17f594f0e1d45ad319afeda9e9 "${{ github.sha }}" -- action.yml; then
+            echo "::error::action.yml changed between the pin, e990a325fc29ba17f594f0e1d45ad319afeda9e9, and the commit"
             echo "::error::this run is executing at, ${{ github.sha }}: the a11y job would run the OLD Action --"
             echo "::error::regenerate (node scripts/generate-consumer-gate.ts) at a commit containing the change"
-            git diff --stat 8fc04e42e3637b5a7643bb22b9c5f4e1509bcedc "${{ github.sha }}" -- action.yml
+            git diff --stat e990a325fc29ba17f594f0e1d45ad319afeda9e9 "${{ github.sha }}" -- action.yml
             exit 1
           fi
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -61,7 +61,7 @@ jobs:
       pull-requests: write         # for the PR comment below; omit it and the report still runs, only quieter
     steps:
       - uses: actions/checkout@v7
-      - uses: a11ign/a11ign@8fc04e42e3637b5a7643bb22b9c5f4e1509bcedc   # the commit this file was regenerated at, not a release tag (node scripts/generate-consumer-gate.ts)
+      - uses: a11ign/a11ign@e990a325fc29ba17f594f0e1d45ad319afeda9e9   # the commit this file was regenerated at, not a release tag (node scripts/generate-consumer-gate.ts)
         # Pinned to the full 40-character commit this file was regenerated at (README's is the commit of release 0.11.2), so your CI does not move when a newer
         # one is published. `v0.1.0` predates the `summary-md` output used below.
         id: a11ign
