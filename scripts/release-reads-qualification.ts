@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: read the fleet part's `qualification` commit status for the release's sha, and say proceed, wait, rerun or regression
-//
 // #3136 (child of #928, ADR 0041 decision 3). The release job proves what a RUNNER can prove; the stability gate
 // and the NVDA layer need a Windows worker and cannot run on one (nine of release:gate's fourteen stages,
 // `release-gate-scope.ts`). This reads the lab's verdict on the commit instead of ignoring it, in the way

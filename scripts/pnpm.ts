@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: run pnpm with the arguments given, for a package script's chain on a box with no `pnpm` on PATH
 /**
  * `node scripts/pnpm.ts run X --silent -- --flag` IS `pnpm run X --silent -- --flag`, REACHED WITHOUT A `pnpm` ON PATH (#3141).
  *

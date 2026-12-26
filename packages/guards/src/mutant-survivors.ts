@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: choose mutants on a diff's changed lines by machine, run the named tests against each, and list the survivors
 // MACHINE-CHOSEN MUTANTS -- ADVISORY, BOUNDED, AND NEVER A REFUSAL (#2415, `ceo`'s ruling 1 on #928).
 //
 // RUN BY HAND, AND WIRED INTO NOTHING. The replay over the three refusals did not clear the ruling's bar

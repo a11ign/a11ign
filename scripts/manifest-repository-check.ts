@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: refuse a publish whose manifests name a different repository than the run publishing them
 /**
  * EVERY PUBLISHED MANIFEST NAMES THE REPOSITORY THE PUBLISH RUNS FROM -- #1536.
  *

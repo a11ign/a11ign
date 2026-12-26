@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: swap a workflow's identity for an Octo STS token, or say "not checked" (refusal or outage) when none comes; --revoke revokes it
 // NO TOKEN IS A STATE OF ITS OWN, NOT A FAILURE (A11-877). `octo-sts/action` retried for about 17 seconds, could not hand its error to a later
 // step, and left the job red when no token came, which read as a failed product check. This makes the same exchange, waits longer, and ends in
 // `token` or `not-checked`; the latter carries the cause and the service's whole answer. A broken job (no `id-token` permission, bad arguments)

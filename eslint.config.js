@@ -132,6 +132,8 @@ export default tseslint.config(
     },
     plugins: { local },
     rules: {
+      // What a program does is said in `PROGRAMS` (scripts/commands.ts), which a test holds to the tree and docs/commands.md is built from.
+      "no-warning-comments": ["error", { terms: ["command:"], location: "start" }],
       // --- Clean Code: Functions (block CI; these are what caught the
       // 160-line capture god-function and the trailing flag argument). ---
       "max-lines-per-function": ["error", { max: 70, skipBlankLines: true, skipComments: true }],

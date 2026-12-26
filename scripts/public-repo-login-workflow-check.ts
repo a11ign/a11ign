@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// command: refuse a workflow in THIS public repository that passes login secrets to an authenticated capture (#5274, from #5114)
-//
 //   node scripts/public-repo-login-workflow-check.ts [root]     scan <root>/.github/workflows/*.yml (default: this checkout); exit 1 and name each refusal
 //
 // WHY AT REVIEW. The product refuses a run that logs in on a repository that is not private (`auth-refused-public-repository`, ADR 0038

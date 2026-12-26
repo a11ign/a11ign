@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: prove no credential is in what a REAL run produced -- scans every text file under a path (markdown, comment, log, JSON, whatever the extension) for the values of two environment variables. Exit 0 clean, 1 a leak, 2 could not examine.
-//
 //   export FAKE_USER=... FAKE_SECRET=...     # the values the run used, or a stand-in you know it echoed
 //   npm run auth:artifact-scan -- --path "$RUNNER_TEMP/a11ign-summary.md" --user-env FAKE_USER --secret-env FAKE_SECRET
 //   npm run auth:artifact-scan -- --path ./artifacts-dir --user-env FAKE_USER --secret-env FAKE_SECRET

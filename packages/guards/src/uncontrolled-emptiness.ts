@@ -1,5 +1,4 @@
 // @ts-check
-// command: (not a command) the ESLint rule for #1155, imported by eslint.config.js
 // AN EMPTINESS ASSERTION ON A LOCALLY DERIVED COLLECTION, WITH NOTHING PINNING WHAT IT WAS DERIVED FROM.
 //
 // `assert.deepEqual(offenders, [])` where `const offenders = files.filter(...)` is satisfied by an EMPTY

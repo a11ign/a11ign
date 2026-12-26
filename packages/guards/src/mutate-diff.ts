@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: mutate the lines a pull request ADDED, run the tests it CHANGED, and report the survivors (#3282, decided on #3213)
 // NON-BLOCKING, BY THE RULE `ceo` WROTE BEFORE THE RESULT. Nothing here has an exit code that depends on a survivor:
 // `MUTATION: MISSING` used to fail a pull request on paperwork, and what replaces it is a comment saying which changes
 // no changed test pinned. The reading (numbers, why Stryker was not chosen) is the `## Mutation-in-CI reading` comment

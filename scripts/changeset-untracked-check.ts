@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// command: refuse with the RIGHT message when the tree carries an untracked changeset
-//
 // #1127: `npx changeset status --since=<base>` reads the changeset directory through git, so a
 // changeset file that has not been `git add`ed does not exist to it -- and it prints the message for
 // having written NONE at all ("Some packages have been changed but no changesets were found. Run

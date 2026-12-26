@@ -1,8 +1,8 @@
 # npm Scripts
 
 Every `pnpm run <name>` script not already covered elsewhere in CLAUDE.md's Mac/fleet cheat-sheet, moved
-from CLAUDE.md during #458. **Disjoint** from `docs/commands.md`, which documents `scripts/*.mjs` files
-with no `package.json` entry — a different population of commands.
+from CLAUDE.md during #458. **Disjoint** from `docs/commands.md`, which lists the programs
+started by their path — a different population of commands.
 
 ## Every other command, and when you would reach for it
 
@@ -10,7 +10,7 @@ The sections above document a command where the problem it solves is described, 
 an index. These are the rest — real commands with no natural home above, listed so that none is
 discoverable only by reading its own source.
 
-`commands-documented.test.ts` enforces the coverage: every npm script must appear somewhere a human
+`packages/guards/src/program-descriptions.test.ts` enforces the coverage: every npm script must appear somewhere a human
 looks, or be declared INTERNAL with a reason. It was added because three commands and two flags landed in
 one day and only one reached this file. **A command nobody can find is a command nobody runs** — the same
 failure as `capture-check` being mandatory and never running once.
@@ -36,6 +36,7 @@ failure as `capture-check` being mandatory and never running once.
 | `capture:explain` | **what actually happened on a page, in sentences, from marks the capture already recorded** — did it reach the page, did the screen reader reach the CONTENT, was a consent banner in the way, did the page move under its own probes. A capture carries ~30 diagnostic marks and NOTHING read them: every question was answered by ssh, hand-written Python and a guess at the JSON shape, which produced four wrong answers in one session — the worst being the wrapper read instead of `capture`, reporting 0 of 20 tab stops. Absent prints as NOT RECORDED, never as OK |
 | `rules:score` | `rules:gate` without the gate — the per-criterion detail rather than a pass/fail |
 | `scorer:verify` | **is the SHIPPED model directory free of unsafe artefact types?** `.pt`, `.pkl`, `.ckpt` and friends are executable-on-load weight formats; safetensors is not. The script existed and NOTHING invoked it — not an npm script, not a playbook, not another module — so a security check on the one artefact this project publishes had never run. First stage of `release:gate` now |
+| `gate:registry` | **can a consumer run what is PUBLISHED?** Installs `a11ign` from the registry into an empty directory and refuses what would not work there. `--spec=<version>` picks the release; the default is `latest`. `registry-consumer-gate.yml` runs the same program |
 | `release:provenance` | **do the weights about to ship have a changelog entry saying where they came from?** ADR 0007 makes the weights the API and `promote:model` writes their provenance into a changeset, which is the only record of it — and nothing checked that the entry described the weights actually present. Found the shipped model at 2,485 records while both pending changesets said 2,403 and were BYTE-IDENTICAL to each other, so a first release would have published weights nothing accounts for beside one note printed twice. Both are invisible elsewhere: a changeset is prose, and `changeset-provenance.test.ts` asserts how a row RENDERS, never that it describes what ships. Second stage of `release:gate` |
 | `scorer:migration` | is a schema migration open? `release:gate` runs it first and refuses while one is. `lab:inventory` also reports it, with which candidate could close it |
 | `release:rehearsal-check` | **a READING, not a gate (#3184, ADR 0042 decision 6): how far behind the commit about to be released is the last hand rehearsal?** Prints `RELEASE.md`'s `<!-- REHEARSAL:COMMIT <sha> -->` marker (the record of the last hand rehearsal, 2026-09-20), its age in days, and how many of the paths the rehearsal exercised have changed since (190 at the swap). It exits 0 however stale the marker is and is in no publish chain: the outsider job's verdict (`outsider:verdict`) took its place, because a marker nobody refreshes is a gate that only ever fails. It exits 2 (could not tell) only when it could not read (no marker, no git), which is a defect in the reading and is never printed as staleness |

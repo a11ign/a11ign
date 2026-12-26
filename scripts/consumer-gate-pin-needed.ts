@@ -1,6 +1,4 @@
 #!/usr/bin/env tsx
-// command: decide whether `consumer-gate.yml`'s pin must be regenerated at a commit, and whether a release run is owed after the repair (#4331)
-//
 // THE QUESTION `.github/workflows/consumer-gate-pin.yml` ASKS ON EVERY PUSH TO `main` THAT TOUCHES `action.yml` OR `consumer-gate.yml`.
 //
 // A pull request that changes `action.yml` can never carry a pin containing its own change, because that commit does not exist until it

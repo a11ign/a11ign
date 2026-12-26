@@ -1,5 +1,4 @@
 // @ts-check
-// command: check that every file a sweep pull request lists under `## Swept` is gone from the checkout (acceptance-sweep.yml, A11-518)
 /**
  * THE ACCEPTANCE COMMAND OF EVERY SWEEP PULL REQUEST (ADR 0044 decision 4, #4570; A11-518).
  *

@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: print the nightly doc cross-reference report -- every doc-to-doc and doc-to-tree check, as markdown
-//
 // #905: FOURTEEN checks (sixteen today) that ask whether one document still agrees with another, or with the tree, used to run
 // only as pull-request tests -- so a doc could drift out from under them between PRs and nobody heard until the
 // next unrelated PR went red for it. Each check now lives ONCE, in `scripts/doc-checks/<name>.mjs`: the test
@@ -61,7 +59,7 @@ export const CHECKS: DocCheck[] = [
   { name: "adr-status", test: null, check: adrStatus.check },
   { name: "check-transfer-urls", test: `${TESTS}/check-transfer-urls.test.ts`, check: (root) => checkTransferUrls.check(root) },
   { name: "claude-md-links", test: `${TESTS}/claude-md-links.test.ts`, check: claudeMdLinks.check },
-  { name: "commands-documented", test: `${TESTS}/commands-documented.test.ts`, check: commandsDocumented.check },
+  { name: "commands-documented", test: "packages/guards/src/program-descriptions.test.ts", check: commandsDocumented.check },
   { name: "doc-citation-integrity", test: null, check: docCitationIntegrity.check },
   { name: "doc-references", test: null, check: docReferences.check },
   { name: "env-doc-coverage", test: null, check: envDocCoverage.check },

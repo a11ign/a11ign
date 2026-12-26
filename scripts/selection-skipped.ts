@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: for a CI run id, whether `rstest --changed` skipped the test that failed it; for a merge time, the first-run pass rate 14 days either side
-//
 // THE REGRESSION GUARD FOR #3215 (#3576, chairman via ceo, 2026-10-04). #3215's fix was a verify that runs what CI runs,
 // because one that skipped tests left 41 of 63 pull requests red on their first completed run (#928). Local `verify` now
 // runs the module-graph-affected set (#3572), which skips tests again BY DESIGN. It is not safe by construction; this is

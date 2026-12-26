@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: `node packages/guards/src/layer-edges.ts --check` -- every reach across a LAYER package's boundary, by path, and refuses ALL of them (#2612, ADR 0045 Decision 1 rule 5)
-//
 // THE BOUNDARY OF A LAYER WAS NOT A THING A MACHINE COULD READ (#69, child 1). The workspace resolves
 // `../../<pkg>/src/x.mjs` without any declaration, so `nvda-worker`'s package.json says "no in-repo runtime
 // dependency" and is TRUE of the manifest and misleading about the code: nine files inside it reached out by

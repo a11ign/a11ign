@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: decide which versions published to `next` become `latest`, and print the plan release.yml's `promote` job carries out
-//
 // #3947 (outcome 3 of #3911: release channels and promotion by evidence; #3946 is the publish side). A push publishes to the dist-tag
 // `next` with the fleet's verdict off the path; THIS reads that verdict afterwards, through the decider that already exists
 // (`qualificationDecision`, #3136), and says which versions may move to `latest`. It MOVES NOTHING ITSELF: the plan goes to

@@ -1,5 +1,4 @@
 // @ts-check
-// command: prove a published package installs and works standalone, by actually installing and running it
 // Can a consumer install this package and use it? Answered by doing it.
 //
 //   node packages/guards/src/isolation-gate.ts packages/evidence [more...]

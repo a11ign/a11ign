@@ -1,4 +1,3 @@
-// command: (not a command) the ESLint rule for #1185, imported by eslint.config.js
 /**
  * #1185: A `git` SPAWN MUST GO THROUGH A GIT_* SCRUBBING HELPER, REPORTED AT THE SPAWN.
  *

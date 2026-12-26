@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: warn which release:gate stages release:gate:ci does not run, and how many
-//
 // #1397: the warning this replaces said "release:gate:ci ran 4 of release:gate's 12 stages" as literal
 // text typed into the workflow step -- true the day it was written, wrong once release:gate grew a
 // stage (the chain is 13 long; `release:gate:ci` runs 5 of them), and nothing would have caught the

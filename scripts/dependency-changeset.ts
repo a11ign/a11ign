@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: read what a dependency pull request owes the changelog from its manifests' diff, and compile it at version time
 /**
  * #3159 (sibling of #3137, ADR 0041 decision 4): A DEPENDENCY PULL REQUEST STOPS AT THE `changeset` JOB, WHICH READS FILES.
  * #3155 (`yaml` 2.9.0 -> 2.9.1) failed it; #3137's body fragment cannot clear it, because the job runs

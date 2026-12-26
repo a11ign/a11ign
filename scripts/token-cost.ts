@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: read calls and dollars per merged pull request from the host's session transcripts and, with --post, hand the week to the agent-org board as a reading
-//
 // THE CHAIRMAN'S OTHER TWO TARGETS (calls per merged pull request at most 70, dollars under $2.50; row #3217). His
 // reading lived in his own session, so this puts the method in the repository. `docs/token-cost.md` states every
 // definition; the ones a reader needs to trust a number are repeated at the top of what this prints.

@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: print the version each published package's manifest now holds
-//
 // #1466: the release dry run's log named no version anywhere -- `npx changeset status` prints bump
 // LEVELS ("minor"), `npm run release:version` prints "All files have been updated", the diff-stat that
 // followed it prints file names, and `npm run gate:isolation` prints package names. Every reading of the

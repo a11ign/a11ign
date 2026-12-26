@@ -1,5 +1,4 @@
 // @ts-check
-// command: the root `preinstall`: refuses any installer that is not pnpm (#2897, row 10 of 10 of "Finish the move to pnpm")
 // Refuses `npm install`, `yarn`, `bun` and anything else that is not pnpm: the install exits non-zero and says why.
 //
 // ## Why it exists

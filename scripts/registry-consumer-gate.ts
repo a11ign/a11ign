@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: install what is PUBLISHED (a11ign from the registry) into an empty directory and refuse what a consumer could not run
 /**
  * THE REGISTRY GATE -- #2519, the child of #69 that `ceo` ruled comes first (2026-09-25).
  *
