@@ -1,4 +1,3 @@
-// no-token: none -- reads three files of this repository and matches each policy's patterns against the OIDC claims of the runs it is for.
 /**
  * THE OUTSIDE POLICIES MINT FOR ATOMAUT'S `main`, AND FOR NOTHING ELSE. `a11ign/agent-org` was transferred to `hey-proxie/atomaut` (the
  * repository id 1388747923 is unchanged; the owner's id in the `sub` is hey-proxie's, 365637711). Three of its workflows mint a11ign tokens

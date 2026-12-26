@@ -1,4 +1,3 @@
-// no-token: gh -- puts a FAKE `gh` first on PATH that records its arguments and answers from the environment; the real `gh` is never run and nothing leaves this machine
 /**
  * ADR 0045 cut (b) (#5459): `release-reads-qualification.ts` AND `npm-token-liveness.ts` CALL `gh` THEMSELVES.
  *

@@ -1,4 +1,3 @@
-// no-token: none -- runs the unit's own refresh line against a stub `ssh` in a temp HOME; never reaches `gh`, the fleet or the network
 /**
  * #5518: THE NIGHTLY CORPUS RELEASE'S `lab:fetch` MUST FIND THE LAB, AND THE LINE THAT GIVES IT ITS INVENTORY MUST BEHAVE.
  *

@@ -1,4 +1,3 @@
-// no-token: gh -- reads this repository's own `nightly.yml` and calls nothing.
 /**
  * A11-539: `nightly.yml`'s `coverage` job runs the whole suite, and three of its test files read git history and the `a11ign@<x.y.z>` tags by
  * design (`consumer-gate-pin-needed.test.ts`, `generate-consumer-gate.test.ts`, `docs-release-pin-currency.real-tree.test.ts`). On the default

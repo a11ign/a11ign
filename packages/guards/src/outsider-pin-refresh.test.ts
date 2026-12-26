@@ -1,4 +1,3 @@
-// no-token: gh -- every test below reads files in this checkout and calls a pure decider; nothing reaches GitHub.
 /**
  * THE OUTSIDE REPOSITORY'S PIN REFRESHES ITSELF ON EACH RELEASE (#4359, found by #4349).
  *

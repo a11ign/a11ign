@@ -1,4 +1,3 @@
-// no-token: gh -- runs the workflow's own step script against a fake `gh` and a stand-in tool in a temp directory; no `gh` or network is reached
 /**
  * #4809 (a11ign#4676): A PULL REQUEST THAT ADDS AN ACCEPTANCE FILE AND CLOSES A `defect` ROW KEEPS ITS `Class:` LINE through the `live-body` step's narrowing.
  *

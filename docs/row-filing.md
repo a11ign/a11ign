@@ -250,10 +250,9 @@ Measured 2026-09-24 over 70 open and 80 recently closed rows, at `edf5ec07a`: cl
   the files the Region NAMES, never the Acceptance command**, because at filing time the command names a
   test that is not written yet and the walk on a path that does not exist returns `[]` — indistinguishable
   from "needs nothing". **A Region file absent from your checkout is reported as UNREAD**, not skipped, so
-  silence keeps one meaning. Only a test Acceptance is charged. **`token` is left out on purpose:** a test
-  declares `// no-token: <fn>` in its own header, which a walk of the entry script cannot see, and charging
-  it made the warning speak on 79 of 150 rows (every filing of `work-gate.mjs` or `wake.mjs`). `corpus` and
-  `history` have no such exit. *It cannot see a test that will import something the Region does not name.*
+  silence keeps one meaning. Only a test Acceptance is charged. **`token` is never charged:** what an
+  import can reach is not what a test uses, so a test that calls `gh` is caught when it runs. *It cannot see
+  a test that will import something the Region does not name.*
 - **`quotedTestCountWarning`** — the count rule above.
 - **`malformedAcceptanceCommandWarning` — a "command" that is prose.** `extractAcceptanceSection` returns
   whatever follows the closing fence with no blank line as part of the block (#2094, #1865), and a section

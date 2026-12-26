@@ -1,4 +1,3 @@
-// no-token: Target -- every test passes injected runs, failed runs and targets; the files it reads are the committed docs/ci-targets.json and .github/workflows/ci-health.yml, and the one it writes is a reading in a temp folder. The `gh` and `ghGet` callers are never reached: `main` is only defined, not run, by these imports. Nothing reaches GitHub.
 /**
  * `scripts/ci-health.ts` reads CI health per repository against `docs/ci-targets.json`. Its definitions are pure functions over a run list, so
  * this pins them without a network or a clock (every date is passed in).

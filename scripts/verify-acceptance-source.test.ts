@@ -1,4 +1,3 @@
-// no-token: gh -- pure function over arrays and a stand-in `exists`; no `gh`, no network, no filesystem
 /**
  * #4600: `acceptanceDiffOf` is what lets `verify` read the `.acceptance/` file a branch adds, as `pr:open` and CI do.
  *

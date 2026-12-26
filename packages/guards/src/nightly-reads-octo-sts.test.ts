@@ -1,4 +1,3 @@
-// no-token: gh -- reads this repository's own `nightly.yml` and `.github/chainguard/`, and calls nothing.
 /**
  * A11-877: the exchange is `scripts/octo-sts-exchange.ts`, and a night with no token is "not checked" rather than red.
  *

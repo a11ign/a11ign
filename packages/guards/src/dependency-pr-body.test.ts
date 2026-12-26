@@ -1,4 +1,3 @@
-// no-token: none -- the step runs behind a fake `gh` put first on PATH, with a made-up token; nothing reaches GitHub.
 /**
  * `.github/workflows/dependency-pr-body.yml` writes the body `acceptance` and the `Closes` check read onto a Dependabot pull request.
  * This runs THE STEP'S SHELL, taken out of the parsed workflow and never retyped here, against a stub `gh` that serves a made-up file

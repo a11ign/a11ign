@@ -1,4 +1,3 @@
-// no-token: gh -- parses the workflow files in the tree and fixtures of its own; no `gh` or network is reached
 /**
  * #3885: NO WORKFLOW CHECKS OUT ANOTHER REPOSITORY'S TREE AND RUNS TESTS IN IT.
  *

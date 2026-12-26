@@ -1,4 +1,3 @@
-// no-token: gh -- this reads the committed `.agent-org/host.json` and inline fixtures, and nothing else.
 /**
  * A11-922: A HOST DECLARATION THAT ASKS FOR THE FUNNEL TUNNEL NAMES THE EXPOSURE THAT SERVES IT.
  *

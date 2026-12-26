@@ -1,4 +1,3 @@
-// no-token: gh -- builds throwaway directories; no `gh` or network is reached
 /**
  * #4404: `verify` finds the tool's suite-slot module whichever spelling the checkout holds (`.mjs` or `.ts`), after agent-org renamed it.
  * POSITIVE CONTROLS: the two holding cases each find the file; the empty directory is the refusal, so "found nothing" is not the only outcome.

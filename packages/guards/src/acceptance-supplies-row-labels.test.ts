@@ -1,4 +1,3 @@
-// no-token: gh -- runs the workflow's own step script against a fake `gh` and a stand-in tool in a temp directory; no `gh` or network is reached
 /**
  * #4138: CI'S ACCEPTANCE JOB IS GIVEN THE LABELS OF THE ROWS A PR CLOSES, so the `Class:` check of #4123 refuses in CI and not only in `pr:open`.
  *

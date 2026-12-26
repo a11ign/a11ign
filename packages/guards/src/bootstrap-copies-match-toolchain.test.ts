@@ -1,4 +1,3 @@
-// no-token: none -- reads two package manifests and runs three pairs of pure helpers; no network, no GitHub.
 /**
  * #4707: THE CORE KEEPS THREE OF THE TOOLCHAIN'S HELPERS AS COPIES, AND THIS IS THE CHECK THAT SAYS WHEN A COPY DRIFTED.
  *

@@ -1,4 +1,3 @@
-// no-token: none -- runs `git init`/`git remote add` in a temp directory and `node` on repo-identity.ts; no network, no `gh`
 /**
  * ADR 0045 cut (b) (#5459): `REPO` IS WHAT `gh` RESOLVES, NOT A DECLARATION READ FROM THE ORG TOOL.
  *

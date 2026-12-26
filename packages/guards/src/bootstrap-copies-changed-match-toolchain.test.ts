@@ -1,4 +1,3 @@
-// no-token: none -- builds throwaway local git repositories and runs two pairs of helpers in them; no network, no GitHub.
 /**
  * #4719: THE CORE KEEPS TWO MORE OF THE TOOLCHAIN'S HELPERS AS COPIES, `changed-files` AND `changed-packages`, AND THIS IS THE CHECK THAT SAYS WHEN ONE DRIFTED.
  *

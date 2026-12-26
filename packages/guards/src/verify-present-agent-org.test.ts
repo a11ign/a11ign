@@ -1,4 +1,3 @@
-// no-token: gh -- builds throwaway directories in a temp directory and reads which checkout of the tool `verify` would use; no `gh`, no network, no git command is run against a real worktree
 /**
  * ADR 0045 cut (b) (#5459): `presentAgentOrg` ANSWERS WITH A CHECKOUT THAT IS ON DISK, OR NULL, AND MAKES NOTHING.
  *

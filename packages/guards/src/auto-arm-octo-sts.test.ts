@@ -1,4 +1,3 @@
-// no-token: none -- reads two files of this repository and matches the policy's patterns against claim values measured on #4191.
 /**
  * #4198: `auto-arm.yml` ARMS WITH AN OCTO STS TOKEN, AND THE POLICY BEHIND IT HOLDS ONLY WHAT ARMING NEEDS. A11-536: AND ONLY `main`'s COPY MINTS.
  *

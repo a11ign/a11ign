@@ -1,4 +1,3 @@
-// no-token: gh -- parses `release.yml` and walks the import graph of the scripts it runs, both as files in this tree; no `gh` or network is reached
 /**
  * #4861: A JOB THAT RUNS A SCRIPT REACHING `repo-identity.ts` CLONES THE TOOL FIRST.
  *

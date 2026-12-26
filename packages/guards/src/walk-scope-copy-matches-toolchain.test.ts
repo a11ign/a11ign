@@ -1,4 +1,3 @@
-// no-token: none -- imports two modules and runs their pure helpers over a table; no network, no GitHub.
 /**
  * #4726: THE CORE KEEPS `walk-scope.ts` AS A COPY OF THE TOOLCHAIN'S ON PURPOSE, AND THIS IS THE CHECK THAT SAYS WHEN IT DRIFTED.
  *

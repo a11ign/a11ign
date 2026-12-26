@@ -1,4 +1,3 @@
-// no-token: Call -- every test passes injected transcript lines, pulls, targets or argv; the `gh` and `ghGet` callers in token-cost.ts (the pull, run and review reads) are never reached, the import only defines them, and `agent-org reading:put` is an injected runner. Nothing reaches GitHub and nothing is queued for a board.
 /**
  * `scripts/token-cost.ts` reads calls and dollars per merged pull request from the host's session transcripts. Every definition is a pure
  * function over injected transcript lines and a merged-pull-request list, so this pins them with no network, no real transcript and no clock.
