@@ -1,4 +1,3 @@
-// no-token: none -- reads one tracked file (the unit) and never reaches `gh`, the fleet or the network
 /**
  * #4693: A `fleet-watch` THAT CRASHES BEFORE IT RUNS MUST NOT READ AS `Result=success`.
  *

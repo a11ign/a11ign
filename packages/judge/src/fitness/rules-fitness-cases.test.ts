@@ -1,4 +1,3 @@
-// no-token: none -- reads tracked files; no network, no GitHub.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";

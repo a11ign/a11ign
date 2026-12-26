@@ -1,4 +1,3 @@
-// no-token: none -- reads .github/workflows/ci.yml; no network, no `gh`
 // A11-370: a pull request stacked on another branch has that branch as its base, and `pull_request: branches: [main]` gave it no checks at all, so its reviewer (which starts on green checks) never started
 // (agent-org#1984 on #1982, 2026-10-28). ci.yml's `pull_request` trigger has no base filter; `main` stays behind the merge queue's `merge_group` run, which keeps its filter.
 //

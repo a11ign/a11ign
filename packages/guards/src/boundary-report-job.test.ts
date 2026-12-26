@@ -1,4 +1,3 @@
-// no-token: gh -- parses `ci.yml` and the committed baseline in the tree, and fixtures of its own; no `gh` or network is reached
 /**
  * #4434 (epic #4425, phase 2): CI REPORTS THE CROSS-REPOSITORY REACHES ON EVERY PULL REQUEST, AND THE REPORT CAN NEVER HOLD A MERGE.
  *

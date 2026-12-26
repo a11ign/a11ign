@@ -1,4 +1,3 @@
-// no-token: none -- the step runs behind a fake `gh` put first on PATH, with a made-up token, and pushes to a local bare repository; nothing reaches GitHub.
 /**
  * A11-518: `.github/workflows/acceptance-sweep.yml` writes the acceptance file of every sweep pull request, and that file must declare a
  * command the acceptance job RUNS. It used to write one `test ! -e <path>` line per swept file; the job refuses a line whose first token is

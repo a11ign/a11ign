@@ -55,10 +55,7 @@ if (!maxLinesPerFunction) throw new Error("eslint no longer exports max-lines-pe
  *
  * A NAME ON THIS LIST IS A CLAIM ABOUT BEHAVIOUR, so each one is proved where it can be. `newestPerName`
  * and `newestConclusionOf` are driven in `bounded-window-reads.test.ts`; `newestRun` and
- * `newestRunCompletedAt` (#1152) in `update-branch-decision.test.ts`, which is where they can be driven
- * at all -- importing `update-branch-sweep.mjs` into the guard file would give it a `token` requirement
- * through its closure (`deriveClosureRequirements` -> token via update-branch-sweep.mjs -> gh) and
- * disqualify it from the job that runs acceptance commands. Without a proof SOMEWHERE, extending this list
+ * `newestRunCompletedAt` (#1152) in `update-branch-decision.test.ts`. Without a proof SOMEWHERE, extending this list
  * is how a reader that does NOT narrow gets admitted by being called the right thing.
  */
 const NARROWS_THE_WINDOW = new Set(["newestPerName", "newestConclusion", "newestConclusionOf",
@@ -132,8 +129,9 @@ export default tseslint.config(
     },
     plugins: { local },
     rules: {
-      // What a program does is said in `PROGRAMS` (scripts/commands.ts), which a test holds to the tree and docs/commands.md is built from.
-      "no-warning-comments": ["error", { terms: ["command:"], location: "start" }],
+      // `command:`: what a program does is said in `PROGRAMS` (scripts/commands.ts), which a test holds to the tree and docs/commands.md is built from.
+      // `no-token:`: a comment is not a way past a check. The acceptance job runs a test, and one that calls `gh` fails there.
+      "no-warning-comments": ["error", { terms: ["command:", "no-token:"], location: "start", decoration: ["*"] }],
       // --- Clean Code: Functions (block CI; these are what caught the
       // 160-line capture god-function and the trailing flag argument). ---
       "max-lines-per-function": ["error", { max: 70, skipBlankLines: true, skipComments: true }],

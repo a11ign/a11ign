@@ -1,4 +1,3 @@
-// no-token: fetch -- the exchange, the revoke and the run read are all made through an injected fake; nothing reaches GitHub or Octo STS.
 /**
  * A11-877: `scripts/octo-sts-exchange.ts` ends in `token` or `not-checked`, and `scripts/ruleset-not-checked-reading.ts` turns the latter into the
  * reading whose miss the board raises on the second night. The three cases the ticket names (a refusal, an outage, a success) run through `main`.

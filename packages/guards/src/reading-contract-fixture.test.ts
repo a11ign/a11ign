@@ -1,4 +1,3 @@
-// no-token: Call -- a pure validator over objects; it reads no file, makes no call and holds no credential.
 /**
  * `reading-contract-fixture.ts` restates version 1 of agent-org's reading contract, and the two scripts' tests check their readings against it.
  * A validator that is only ever shown good readings can lose any of its checks unseen, so this pins each one with the single field that breaks it,

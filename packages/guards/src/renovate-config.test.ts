@@ -1,4 +1,3 @@
-// no-token: gh -- reads renovate.json and the tracked YAML and Markdown files as text and runs `git ls-files` in this checkout; nothing reaches GitHub.
 /**
  * #5222 (epic #5153, item 1): every `uses: a11ign/...@<sha>` pin in the tree is READ BY A RENOVATE MANAGER OR EXCLUDED BY NAME, with a reason.
  * A pin that neither covers is bumped by hand, which is the work the epic removes, and nothing else would notice it being missed.

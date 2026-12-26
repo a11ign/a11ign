@@ -1,4 +1,3 @@
-// no-token: none -- reads this repository's committed `.github/workflows/` and parses inline fixtures; it calls nothing and needs no token.
 /**
  * A11-536: NO WORKFLOW HERE MAY TRIGGER ON `pull_request_target`, AND A NEW ONE IS RED IN THE PULL REQUEST THAT ADDS IT.
  *

@@ -1,4 +1,3 @@
-// no-token: gh -- runs `scripts/verify.ts`'s own steps in a child against throwaway repositories in a temp directory; no `gh`, no network, no real worktree of this repository is touched
 /**
  * #3847 (incident #3846, 1a): `verify` REMOVES THE SCRATCH TREES IT MAKES ON EVERY EXIT A PROCESS CAN CHOOSE, A KILL BY SIGTERM OR SIGINT INCLUDED.
  *

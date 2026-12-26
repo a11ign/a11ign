@@ -1,4 +1,3 @@
-// no-token: gh -- runs the workflow's own step scripts against a fake `gh`, a fake `git` and a stand-in tool in a temp directory; no `gh` or network is reached
 /**
  * #4857 (found on a11ign#4854): THE CORE'S ACCEPTANCE STEPS HAND THE READER THE PULL REQUEST'S AUTHOR, so ADR 0044's Dependabot exemption can be taken.
  *

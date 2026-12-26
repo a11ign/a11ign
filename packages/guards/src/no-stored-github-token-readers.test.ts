@@ -1,5 +1,3 @@
-// no-token: gh -- every test below reads this repository's committed workflows and a fixture; the one `gh api` read (`ghApiRead`, in `gh-api-read.ts`)
-// is reached only from the live test, which returns before it unless `A11Y_CHECK_STORED_TOKEN_READERS=1`, and the acceptance job sets neither that nor a token.
 /**
  * #4203: NO WORKFLOW IN ANY a11ign CODE REPOSITORY READS A STORED ORGANISATION TOKEN, AND A READER ADDED LATER IS RED.
  *

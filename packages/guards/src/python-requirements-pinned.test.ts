@@ -1,4 +1,3 @@
-// no-token: none -- reads this repository's two Python requirement files; no network, no GitHub.
 /**
  * A11-541: THE TWO PYTHON REQUIREMENT FILES ARE EXACT PINS, AND THEY AGREE.
  *

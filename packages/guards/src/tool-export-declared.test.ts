@@ -1,4 +1,3 @@
-// no-token: gh -- builds throwaway tool directories; no `gh` or network is reached
 /**
  * #4408: the tool is reached through what its `package.json` DECLARES (`exports`, `bin`), never through a path under its `src/`.
  * POSITIVE CONTROLS: a declared name resolves to the file the map names (so a rename inside the tool that keeps the name breaks nobody), and
