@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@a11ign/screenreader-worker': 0.30.7
+  '@a11ign/screenreader-worker': 0.30.20
 
 importers:
 
@@ -24,8 +24,8 @@ importers:
         specifier: ^0.11.0
         version: 0.11.0(@a11ign/scorer@packages+scorer)(@anthropic-ai/sdk@1.17.0)(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)
       '@a11ign/screenreader-worker':
-        specifier: 0.30.7
-        version: 0.30.7
+        specifier: 0.30.20
+        version: 0.30.20
       '@a11ign/toolchain':
         specifier: 0.17.4
         version: 0.17.4(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)
@@ -185,8 +185,8 @@ packages:
     peerDependencies:
       '@a11ign/judge': ^0.5.12
 
-  '@a11ign/screenreader-worker@0.30.7':
-    resolution: {integrity: sha512-aHpZkgGJdmzcgXxV4EfJrfOuXXkv/48ANIFBskbLUHOrq2UXbVwIGY9UmQ2FmdHNF7LSDx83nU+DDLAlHB5Rgg==}
+  '@a11ign/screenreader-worker@0.30.20':
+    resolution: {integrity: sha512-XQrrrM5nHPUBoKwaSRBbrvkhXokNzq3WlzzAKjjurW9kc2TIMNEFXG56FczRBIEBDOxe1FowZ+wV7v5OgSEEcw==}
     engines: {node: '>=24'}
     hasBin: true
 
@@ -1997,7 +1997,7 @@ snapshots:
   '@a11ign/screenreader-fleet@0.11.0(@a11ign/scorer@packages+scorer)(@anthropic-ai/sdk@1.17.0)(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)':
     dependencies:
       '@a11ign/judge': 0.5.1(@a11ign/scorer@packages+scorer)(@anthropic-ai/sdk@1.17.0)
-      '@a11ign/screenreader-worker': 0.30.7
+      '@a11ign/screenreader-worker': 0.30.20
       '@a11ign/toolchain': 0.5.0(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)
     transitivePeerDependencies:
       - '@a11ign/scorer'
@@ -2012,7 +2012,7 @@ snapshots:
   '@a11ign/screenreader-fleet@0.14.0(@a11ign/judge@packages+judge)(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)':
     dependencies:
       '@a11ign/judge': link:packages/judge
-      '@a11ign/screenreader-worker': 0.30.7
+      '@a11ign/screenreader-worker': 0.30.20
       '@a11ign/toolchain': 0.15.0(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)
     transitivePeerDependencies:
       - '@rslib/core'
@@ -2021,7 +2021,7 @@ snapshots:
       - supports-color
       - typescript
 
-  '@a11ign/screenreader-worker@0.30.7':
+  '@a11ign/screenreader-worker@0.30.20':
     dependencies:
       '@guidepup/guidepup': 0.41.1
     transitivePeerDependencies:
