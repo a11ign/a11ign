@@ -1,6 +1,4 @@
 // @ts-check
-// command: (not a command) the ONE description of a failed spawn: its argv, and its stderr only when piped.
-
 /**
  * #1293: A FAILED SPAWN, DESCRIBED IN ONE LINE THAT CARRIES BOTH HALVES.
  *

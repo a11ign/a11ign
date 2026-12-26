@@ -1,6 +1,4 @@
 // @ts-check
-// command: a Claude Code PreToolUse hook for Bash (wired in `.claude/settings.json`), the guard of failure class `safety-check-denied` (#5285)
-//
 // ## Why it exists
 //
 // Claude Code's built-in safety check refuses commands it cannot read, and the refusal STOPS THE TURN until a person answers it. Six

@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: resolve the newest stable release tag of agent-org and put that checkout where the CI steps below can run it
 // THE ONE PLACE THAT KNOWS WHERE `agent-org` IS (#3534, chairman via `ceo`, 2026-10-04).
 //
 // a11ign does not DEPEND on the tool any more: no `package.json` entry, no lockfile line, no alias. The host runs the newest release tag

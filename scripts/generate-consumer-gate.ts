@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: regenerate .github/workflows/consumer-gate.yml from README.md's own documented workflow
 // #494: `action-smoke` IS GREEN AND COULD NEVER HAVE CAUGHT #491/#492/#493 -- IT HAS REPO KNOWLEDGE.
 //
 // `action-smoke.yml` runs `uses: ./` inside this repo's own checkout: it needs no `actions/checkout`

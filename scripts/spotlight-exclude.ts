@@ -1,6 +1,4 @@
 // @ts-check
-// command: stop Spotlight indexing every git worktree on this machine
-//
 // `mds_stores` was the top CPU consumer on this host for most of 2026-09-09 -- 70-94%, for hours, with
 // zero git processes running -- and `syspolicyd`, `trustd` and `diagnosticd` filled the rest of the top
 // five. That is Spotlight indexing and Gatekeeper scanning 119 worktrees, each one a full copy of the

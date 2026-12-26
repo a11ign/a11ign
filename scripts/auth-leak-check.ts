@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: prove a login's credential never reaches what a run writes (ADR 0038) -- drives a real capture on THIS machine's worker with a fake credential, then searches for it. Exit 0 clean, 1 a leak, 2 could not examine.
-//
 // THE ADR'S THREE COMMANDS, and what each must exit (ADR 0038, Constraint 4; `docs/adr/0038-authenticated-capture.md`):
 //
 //   export FAKE_USER=canaryuser6d3f2a FAKE_SECRET=canarysecretb81c94     # letters and digits only

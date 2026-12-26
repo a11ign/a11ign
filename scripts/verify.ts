@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: `pnpm run verify` -- the ONE local command that equals CI, and a stamp that says so for this head (#3210)
-//
 // WHY THIS EXISTS. The chairman measured the first-run pass rate at 35% (41 of 63 pull requests red on their first
 // completed run, #928) and read the cause: authors ran "the affected files", CI runs the changed files
 // transitively, and every tree-wide guard. A partial local run is not "passing", and

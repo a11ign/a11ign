@@ -1,6 +1,4 @@
 #!/usr/bin/env tsx
-// command: print every published version of `a11ign` that has no `a11ign@<version>` release tag, and exit 1 if there is one (#4526)
-//
 // THE CONTRACT IS `a11ign@<version>` (#4526, #4084 outcome 19): `release.yml` cuts it for every release and the GitHub Release hangs off it.
 // `v<version>` is NOT the contract. `promote-action-tag` writes it too, but only since #4058 and only so Dependabot can see the Action, so
 // a version without it is not a version without a release tag; the evaluator's `v0.5.2` finding was a probe of the wrong form.

@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: file this ISO week's "Weekly outsider review" row, built from RELEASE.md and docs/try-it.md and naming the sessions that are ineligible to do it
-//
 // THE JUDGEMENT HALF OF THE V1 REHEARSAL, AS A SCHEDULE AND NEVER A GATE (chairman's direction, #928, #3183).
 // Four of the five defects the first rehearsal found were judgements about what the report SAYS, which no
 // automated job reads; one weekly row is how a stranger gets to read it. `docs/weekly-review.md` is how the

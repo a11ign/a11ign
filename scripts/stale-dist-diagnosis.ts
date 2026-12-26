@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: augment a resolution failure naming a missing export or module with a stale-dist diagnosis
-//
 // TWO REAL INCIDENTS, ONE AFTERNOON, BOTH MISDIAGNOSED. `SyntaxError: The requested module
 // '@a11ign/evidence/conformance' does not provide an export named 'activationBudgetFromDiagnostics'`
 // reads as "somebody removed the export". `error TS2307: Cannot find module

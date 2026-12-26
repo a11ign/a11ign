@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: rehearse the release's pnpm-to-npm publish hand-off for every published package, publishing nothing
 /**
  * #2301: `release.yml`'s dry run used to stop at "packed", which said nothing about the one step this row
  * moved: the publish is now `pnpm publish`, which packs and then SHELLS OUT to `npm publish <tarball>`. Two

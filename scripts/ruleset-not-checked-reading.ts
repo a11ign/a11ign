@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: write the board's reading of a night whose ruleset check got no token (--reading=<path>)
 // TWO NIGHTS IN A ROW IS THE BOARD'S RULE, NOT OURS (A11-877). The board already raises a needs-attention item when a reading misses the same
 // target in two consecutive periods, so this writes one miss for a night that was not checked and keeps no state. A night that WAS checked
 // writes nothing: an "all good" would be announced every day, and the board drops the old item by itself.

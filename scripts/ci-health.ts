@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: read CI health per repository against docs/ci-targets.json and, with --reading=<path>, write the board's weekly reading of it
-//
 // A TARGET NOBODY RE-READS IS DECORATION (chairman, 2026-10-03, #928, row #3212). The first reading was taken once, by
 // hand; this makes the reading a schedule's work and puts the target beside the number. `.github/workflows/ci-health.yml`
 // runs it weekly with the Actions job's own token, so the org's API pool is untouched.

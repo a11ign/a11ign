@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// command: check the Auth0 tenant file by name, mode and seed shape, and set its five values as repository Actions secrets from stdin
 // THE TENANT'S FIVE VALUES ARRIVE AS ONE FILE ON THE HOST — #4974, part of #4084 (v3: sign-in through a hosted provider WITH MFA).
 //
 //   node scripts/auth0-e2e-env.ts                                        --check (the default): report by NAME, never by value

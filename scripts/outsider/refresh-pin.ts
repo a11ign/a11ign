@@ -1,6 +1,4 @@
 #!/usr/bin/env tsx
-// command: decide whether the outside repository's `outsider-job.yml` must be rewritten for a promoted release (#4359)
-//
 // THE QUESTION `release.yml`'s `refresh-outsider-pin` JOB ASKS after `latest` moves. Three releases in a row (0.3.2, 0.4.0, 0.5.0) left the
 // outsider run red until somebody ran `generate.ts --sha=<tag sha> --version=<v>` by hand (#4041, #4349), and #4349 measured that Dependabot
 // had never opened a pin pull request on the outside repository: its log said `No update needed for a11ign/a11ign 0.1.0`.

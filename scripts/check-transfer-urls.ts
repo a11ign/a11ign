@@ -1,9 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: check-transfer-urls -- walk the tree for every URL naming PRODUCT_REPO (a11ign/a11ign) and
-//   fetch each one, printing the count and every non-200 by file:line. Run on transfer day (2026-09-15,
-//   #63) and paste the output on #524.
-//
 // #524: every public doc URL naming a11ign/a11ign is a 404 today, and nothing tracked that interval.
 // `repo-identity-consolidated.test.ts` and the `action-reference` check correctly pin PRODUCT_REPO into
 // badges/security/provisioning URLs and REPO into `uses:` lines as two DELIBERATELY different values

@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: regenerate scripts/outsider/outsider-job.yml from README.md's own Quickstart fence
 // #3181 (part of #928, chairman 2026-10-03): the V1 rehearsal's mechanical half, run on EVERY release.
 //
 // WHAT THE OUTSIDE JOB IS FOR. `consumer-gate.yml` runs README's fence from inside `a11ign`, so it has an

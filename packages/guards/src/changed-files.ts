@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 // @ts-check
-// command: list the paths a range changed, BOTH SIDES OF A RENAME
-//
 // THE ONE PLACE THIS REPOSITORY ASKS GIT "WHICH PATHS DID THIS CHANGE TOUCH" -- #939.
 //
 // `git diff --name-only` detects renames by default and prints only where a file WENT: a change moving
