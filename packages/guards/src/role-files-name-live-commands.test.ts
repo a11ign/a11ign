@@ -4,8 +4,6 @@
  * The role files said that `work:tick` wakes a session and that `queue:table` prints the hourly table after atomaut had deleted both, so a session that
  * obeyed its own brief would have run a command that does not exist. No program reads these notes, so their text is all there is to test. The commands live in another repository that this one does not install, so the list below is
  * written by hand: a pull request there that deletes a command adds it here with the change to the notes.
- *
- * `org-retro` is not in the list: `ceo.md` still describes the daily retrospective, and whether that duty stays is the owner's decision.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -14,7 +12,8 @@ import { resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const NOTE_FOLDERS = [".agent-org/roles", ".claude/rules"];
-const DELETED_COMMANDS = ["work:tick", "work:gate", "queue:table", "wakes:per-row", "board:settle", "headless-pilot", "hand-fix-ledger"];
+const DELETED_COMMANDS = ["work:tick", "work:gate", "queue:table", "wakes:per-row", "board:settle", "headless-pilot", "hand-fix-ledger",
+  "org-retro", "work:wake", "spawn:cycles"];
 
 /** The deleted commands `text` names, each as a whole name: `queue:tables` and `my-work:tick` are other names. */
 function deletedCommandsIn(text: string): string[] {
@@ -32,7 +31,14 @@ function notes(): string[] {
 test("detector: the notes as they stood are refused, by the command each named", () => {
   assert.deepEqual(deletedCommandsIn("was answered by `work:tick`, which runs the gate with no model and wakes you"), ["work:tick"]);
   assert.deepEqual(deletedCommandsIn("**The hourly table is a script, not a habit.** `queue:table` prints trunk, open PRs"), ["queue:table"]);
+  assert.deepEqual(deletedCommandsIn("WITH the last 24 hours' numbers already computed by `org-retro.mjs`"), ["org-retro"]);
   assert.deepEqual(deletedCommandsIn("and `node src/hand-fix-ledger.mjs`, run in the checkout, prints the count"), ["hand-fix-ledger"]);
+});
+
+test("detector: each deleted command is refused where a note tells a session to run it", () => {
+  const note = `Run \`work:tick\`, \`work:gate\`, \`queue:table\`, \`wakes:per-row\`, \`board:settle\`, \`headless-pilot\` and \`hand-fix-ledger\`,
+    then \`node src/org-retro.mjs\`, \`atomaut work:wake --row 12\` and \`atomaut spawn:cycles\`.`;
+  assert.deepEqual(deletedCommandsIn(note), ["work:tick", "work:gate", "queue:table", "wakes:per-row", "board:settle", "headless-pilot", "hand-fix-ledger", "org-retro", "work:wake", "spawn:cycles"]);
 });
 
 test("detector: a command that still exists, or a longer name, is accepted", () => {
