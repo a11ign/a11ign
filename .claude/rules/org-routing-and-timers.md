@@ -41,8 +41,8 @@
   **`prompt:session` CLEARS A STANDING SEAT, never a `reviewer-<n>` or spawned `worker-<n>` (#2483)**, so
   it re-prompts a reviewer; no raw `herdr … agent prompt`. No verdict in 30 min goes to `product-manager`,
   who re-prompts once, then `ceo`.
-- **ONE CALL IS ENOUGH, AND RETRYING IS THE WRONG THING (#1966).** `prompt:session` **queues** the order
-  (**exit `2` is `QUEUED`, not a failure**) and the next `work:tick` delivers it. **Do not retry
+- **ONE CALL IS ENOUGH, AND RETRYING IS THE WRONG THING (#1966).** When `prompt:session` prints
+  `QUEUED` (**exit `2`, not a failure**), its message says what delivers the order. **Do not retry it
   and do not poll:** a retry is a second copy, and wipes a standing seat's work. A refusal naming a
   session the org does not know is a typo — NOT queued, and it says so.
 - **A REPORT THAT NEEDS NO DECISION IS A ROW WRITE, NOT AN ORDER (#2167).** The comment plus the label
