@@ -1,8 +1,8 @@
 /**
  * NO NOTE TELLS ITS READER TO RUN A COMMAND ATOMAUT HAS DELETED.
  *
- * The role files said that `work:tick` wakes a session and that `queue:table` prints the hourly table for weeks after both were gone, so a session that
- * obeyed its own brief ran a command that does not exist. The commands live in another repository that this one does not install, so the list below is
+ * The role files said that `work:tick` wakes a session and that `queue:table` prints the hourly table after atomaut had deleted both, so a session that
+ * obeyed its own brief would have run a command that does not exist. No program reads these notes, so their text is all there is to test. The commands live in another repository that this one does not install, so the list below is
  * written by hand: a pull request there that deletes a command adds it here with the change to the notes.
  *
  * `org-retro` is not in the list: `ceo.md` still describes the daily retrospective, and whether that duty stays is the owner's decision.
