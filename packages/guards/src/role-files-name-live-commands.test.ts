@@ -35,6 +35,12 @@ test("detector: the notes as they stood are refused, by the command each named",
   assert.deepEqual(deletedCommandsIn("and `node src/hand-fix-ledger.mjs`, run in the checkout, prints the count"), ["hand-fix-ledger"]);
 });
 
+test("detector: each deleted command is refused where a note tells a session to run it", () => {
+  const note = `Run \`work:tick\`, \`work:gate\`, \`queue:table\`, \`wakes:per-row\`, \`board:settle\`, \`headless-pilot\` and \`hand-fix-ledger\`,
+    then \`node src/org-retro.mjs\`, \`atomaut work:wake --row 12\` and \`atomaut spawn:cycles\`.`;
+  assert.deepEqual(deletedCommandsIn(note), ["work:tick", "work:gate", "queue:table", "wakes:per-row", "board:settle", "headless-pilot", "hand-fix-ledger", "org-retro", "work:wake", "spawn:cycles"]);
+});
+
 test("detector: a command that still exists, or a longer name, is accepted", () => {
   assert.deepEqual(deletedCommandsIn("`agent-org prompt:session ceo`, `agent-org row-claim`, `queue:tables`, `my-work:tick`"), []);
 });
