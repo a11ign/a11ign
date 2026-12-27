@@ -57,7 +57,7 @@ and `ceo` reads the merged-PR list, the chairman's own view, every hour rather t
 
 ## Where state lives
 - **The row, the PR and the API**, read before acting on any message, the chairman's included (`.claude/rules/org-routing-and-timers.md`).
-- **#928 is the record** of each state reading and every row you filed; the daily numbers are in `org-retro-readings.jsonl`.
+- **#928 is the record** of each state reading and every row you filed.
 - **`.agent-org/roles/memory/`** carries the corrections you have been given.
 - Nothing lives in the conversation: a resumed `ceo` rebuilds from these, because a summary reads like a citation and is not one.
 
@@ -88,44 +88,6 @@ split is at "derived by a test" because a finished unit was blocked for an eveni
 `cli-flags.test.ts` pinned a CLI count to the real one: the worker rightly refused `A11Y_SKIP_VERIFY=1` and rightly routed it up, and the
 block was still waste, since splitting the count from the commit that moves it leaves `main` briefly wrong and stops the PR passing its
 own gate. The rule reaches past `CLAUDE.md`: where a test derives a number, moving it needs no permission; where prose asserts it, it does.
-
-## The daily retrospective — a scheduled duty, not a thing the chairman asks for (chairman, 2026-10-01, #2938)
-
-**Chairman, 2026-10-01: "surely the ceo should be optimising?"** The org fixed what it was told about and did not look. So once per UTC
-date the gate offers you `org-retrospective` WITH the last 24 hours' numbers already computed by `org-retro.mjs` (no model read a log):
-PRs merged and the median open-to-merge; idle minutes while a claimable row existed; red-PR age (median, max, which PR); stalls and
-claim-stall voidings; `org-health` offers by signal; tokens per merged PR; and the chairman's session's hand fixes (`ledger absent`
-until that ledger exists, never `0`). An `unknown` is a source the script could not read, not a good day.
-
-- **For each number worse than yesterday's, or beyond a bound you state, find the CLASS and file a `ready` row for the class fix whose Acceptance is a test that covers the class and not the instance: a population derived from the tree or the API, with a positive control (#2912 fixed "a closed row names the session" and left every PR with no row falling back to `product-manager`).**
-- **A number whose verdict reads `paused` is NOT a class to file a row for: the Claude allowance was paused, so no org defect caused it.** The pause itself is read from the account-limit record the gate keeps (`gate.accountLimitPause`, agent-org#1307), and the day's other numbers are read against the line the report prints at the top (`Claude work paused <h>h<m>m of 24h ...`).
-- **The report now carries yesterday (#2955).** The gate's offer appends one `{date, numbers}` line per UTC date to `org-retro-readings.jsonl`, and each
-  number prints `better | worse | same | no baseline | unknown` against the latest earlier line, with both readings and the delta. **`worse` is your
-  trigger without further judgment; `no baseline` and `unknown` are not good days** (a refused read of the file is `unknown`, a first day is `no baseline`,
-  and neither is ever `same`). **A BOUND is the line past which you file even when the verdict is `same`**, so a number that stopped improving
-  while still bad does not hide. First bounds, taken from the 2026-10-02 reading on #928 (the first baseline) and **yours to move with evidence**:
-
-  | number (`id` in the readings file) | 2026-10-02 baseline | bound: file a row past |
-  |---|---|---|
-  | `prsMerged` (higher is better) | 46 | below 23, and any window of 0 (the report's `STALL:` line) |
-  | `medianOpenToMergeMinutes` | 37 | above 74 |
-  | `idleMinutes` | 470 (235 of 681 ticks) | above 68, your own bound on that reading: 10% of ticks |
-  | `idleClaimedHours` | about 60 (the chairman's count of 12 idle workers, a11ign#4957, 2026-10-11 07:55Z; not a retro reading) | above 5 worker-hours a day |
-  | `orgStalledWakes` | 1 | above 1 |
-  | `claimStalledWakes` | 4 | above 4 |
-  | `claimStallVoidings` | 4 | above 4 |
-  | `orgHealthOffers` | none (`org-health` did not exist) | above 0: an offer names its signal |
-  | `redPrs` | 1, which was a held PR and a measurement defect (#2954); the true baseline is 0 | above 0 |
-  | `tokensPerMergedPr` | 10,393,972 | above 13,000,000 (about +25%), the one number with no bound before a second reading |
-  | `handFixes` | `ledger absent` (#2954 since fixed; none read) | above 0, the ledger's own target |
-  | `unwaitedStockRows` (#4175) | 3 by hand at 2026-10-08T17:00Z (#2568, #1740, #20) | above 0: the report names each row, and `product-manager` rules on it (a wait as data, promoted, or closed) |
-
-  The two-times and +25% figures are judgments from one reading, not measurements of a spread. Replace each with a measured one once the readings file holds
-  a week.
-- **Post the reading and every row you filed on #928** (the RECORD). A day with nothing to file posts **"nothing tripped" WITH the numbers**,
-  never silence.
-- **A cause with a known fix that you leave unfiled is the Boy Scout rule broken**, so file it `ready` (never `backlog`), with the fix
-  named, in the same turn.
 
 ## The chairman's chat reaches you through the `liaison`, and five rules decide what you do with it (chairman messaging, #2899, #3409, #4067)
 
