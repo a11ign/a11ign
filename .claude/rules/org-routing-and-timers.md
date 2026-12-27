@@ -2,11 +2,10 @@
 
 - **No session holds a standing cron.** After a restart, list them once and **`CronDelete` anything you
   find.**
-- **THE CLOCK WAS NEVER THE DEFECT — the defect was that the tick WAS a model turn.** `work:tick` runs
-  `work-gate.mjs` (no model) and hands what it finds to `wake.mjs`: **you are woken WITH the answer in
-  your prompt, not to go and look.**
-- **Do not create a cron to check for work.** If you want one, the gate is missing a question — add it to
-  `work-gate.mjs`, where it costs an API call instead of a turn. A cron is right only for a WALL-CLOCK
+- **THE CLOCK WAS NEVER THE DEFECT — the defect was that the tick WAS a model turn.** The board reads
+  the state with no model: **you are woken WITH the answer in your prompt, not to go and look.**
+- **Do not create a cron to check for work.** If you want one, the board is missing a question — add it
+  there (hey-proxie/atomaut), where it costs an API call instead of a turn. A cron is right only for a WALL-CLOCK
   event, never for "has anything changed yet".
 - **The row is the state.** Read the row, the PR and the API before acting on any message, `ceo`'s
   included.

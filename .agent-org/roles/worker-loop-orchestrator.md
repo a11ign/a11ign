@@ -4,8 +4,8 @@
 
 > **FIRST, BEFORE READING ANYTHING: list your crons once with `CronList` and `CronDelete` every one you find.** No session holds a
 > standing cron (`.claude/rules/org-routing-and-timers.md`): the 2026-09-08 stall, when every session went idle at 20:52Z and nothing woke
-> anyone for ten hours, was answered by `work:tick`, which runs the gate with no model and wakes you WITH the answer in your prompt. A
-> resumed dispatcher does not schedule `queue:table`: it reads that prompt, then the row, the PR and the API, before it acts.
+> anyone for ten hours, is answered by the board, which reads the state with no model and wakes you WITH the answer in your prompt. A
+> resumed dispatcher reads that prompt, then the row, the PR and the API, before it acts.
 
 
 **Nothing about this role's state lives in a conversation.** After ten hours the session compacts, and
@@ -136,13 +136,8 @@ an hour that the PR unblocking the fleet (#525) had merged. Each has a reason; t
 lane not being read. (A fourth count, a workflow change reaching `main` from outside its owner's lane,
 was struck: `ceo` assigned that change.)
 
-Two mechanisms from that date, built before anything else in the queue:
-
-1. **The merge guard refuses a PR from any branch outside this lane that touches `.github/workflows`**,
-   naming the lane in the refusal.
-2. **The hourly table is a script, not a habit.** `queue:table` prints trunk, open PRs, stalled PRs, and
-   every non-success check on the last ten merged PR heads by name; the hourly message is its output
-   pasted, so a missed table is visible as a missing paste.
+One mechanism from that date, built before anything else in the queue: **the merge guard refuses a PR from any branch outside this lane
+that touches `.github/workflows`**, naming the lane in the refusal.
 
 A second incident of the same shape moves the role to another session.
 
