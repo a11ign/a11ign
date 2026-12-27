@@ -1,5 +1,5 @@
 /**
- * NO NOTE TELLS ITS READER TO RUN A COMMAND ATOMAUT HAS DELETED.
+ * NO NOTE NAMES A COMMAND ATOMAUT HAS DELETED, of those in `DELETED_COMMANDS`.
  *
  * The role files said that `work:tick` wakes a session and that `queue:table` prints the hourly table after atomaut had deleted both, so a session that
  * obeyed its own brief would have run a command that does not exist. No program reads these notes, so their text is all there is to test. The commands live in another repository that this one does not install, so the list below is
@@ -46,7 +46,7 @@ test("the sweep reaches the role files, the rules and CONTRIBUTING.md", () => {
   }
 });
 
-test("no note names a command atomaut has deleted", () => {
+test("no note names a command of the deleted list", () => {
   const offenders = notes().flatMap((note) => deletedCommandsIn(readFileSync(resolve(ROOT, note), "utf8")).map((command) => `${note}: ${command}`));
   assert.deepEqual(offenders, []);
 });

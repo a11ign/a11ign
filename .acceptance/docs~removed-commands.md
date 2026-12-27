@@ -1,4 +1,4 @@
-The role notes, the rules and `CONTRIBUTING.md` name no command atomaut has deleted. `role-files-name-live-commands.test.ts` refuses one, and fails on the notes as they were.
+The role notes, the rules and `CONTRIBUTING.md` name none of the deleted commands listed in `role-files-name-live-commands.test.ts`, which fails on the notes as they were. One deleted program is not in that list: `ceo.md` still names `org-retro`, because whether the daily retrospective stays is the owner's decision.
 
 Acceptance:
 
