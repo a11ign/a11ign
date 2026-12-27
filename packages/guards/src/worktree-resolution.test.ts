@@ -1,7 +1,7 @@
 /**
- * The CALLERS of the worktree-resolution floor: `assert-glob-not-empty.ts` asks it before any runner starts, and `agent-org worktree:whose`
+ * The CALLERS of the worktree-resolution floor: `assert-glob-not-empty.ts` asks it before any runner starts, and the tool's `worktree:whose`
  * prints its line. The leaf itself, its classifier and its own tests live in `@a11ign/toolchain` (`lib/worktree-resolution`, #4425): four of its
- * tests stayed here because they exercise a CALLER (`memberScopeLister`, a copy of `assert-glob-not-empty.ts`, the `agent-org` CLI), not the leaf.
+ * tests stayed here because they exercise a CALLER (`memberScopeLister`, a copy of `assert-glob-not-empty.ts`, the tool's CLI), not the leaf.
  *
  * CONSTRUCTED TREES, real symlinks: the classifier's whole content is what `realpath` returns, so a fake filesystem would test the string
  * handling and leave the resolution untouched.
@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { OVERRIDE_ENV, suiteStartVerdict } from "@a11ign/toolchain/lib/worktree-resolution";
 import { memberScopeLister } from "./assert-glob-not-empty.ts";
+import { toolBin } from "../../../scripts/agent-org-newest-tag.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const PACKAGE = "agent-org";
@@ -45,7 +46,8 @@ test("#2181 THE CALLER: `worktree:whose` prints the resolution line for the tree
     const primary = checkout(base, "primary");
     const tree = checkout(base, "wt-cli");
     linkScope(tree, join(primary, "packages", PACKAGE));
-    const ran = spawnSync("agent-org", ["worktree:whose", tree],
+    // The declared bin, not a name on PATH: CI puts `agent-org` there and the agents host has only `atomaut` (A11-1025).
+    const ran = spawnSync(process.execPath, [toolBin(), "worktree:whose", tree],
       { encoding: "utf8", env: { ...process.env, A11Y_SESSION: "worker-capture" } });
     assert.equal(ran.status, 0, ran.stderr);
     assert.match(ran.stdout, /UNSTAMPED/, "control: the ownership answer is still there");
