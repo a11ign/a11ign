@@ -1,4 +1,3 @@
-// requires: history
 /**
  * #4331: THE MERGE THAT STALES `consumer-gate.yml`'S PIN STARTS ITS REPAIR. Eleven rows were filed by hand for one fault, so these tests pin
  * the decision (`scripts/consumer-gate-pin-needed.ts`) and the two files that act on it (`consumer-gate-pin.yml` and its Octo STS policy).
