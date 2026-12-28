@@ -9,6 +9,7 @@
 # the pull request is authored by dependabot[bot]. It checks out nothing: no byte of the pull request is on the runner.
 # `withdraw` takes the approval back when someone else pushes to the branch. `red` reruns an infrastructure failure of `ci` once and comments any other.
 # Both write under `.github/chainguard/dependabot-guard.sts.yaml`. Neither policy can be minted by a branch's copy of this file.
+# LOCAL OVERRIDE (A11-1089): the `repeat` job below, and `red` waiting for it, are not generated; `dependabot-config.test.ts` reads them back, and `--write` drops them.
 name: dependabot-auto
 
 on:
@@ -289,8 +290,138 @@ jobs:
           done
           echo "::notice::dependabot-auto: a commit on #$PR_NUMBER is not Dependabot's: took back $withdrawn approval(s)"
 
-  red:
+  # A11-1089 LOCAL OVERRIDE BEGIN: `repeat` is not in the generator's output.
+  # A `ci` run that judged a description `dependency-pr-body` had not written yet stays red, and so does the `gate` of the other kind of run that copied it (#3211). Every completed
+  # `ci` run of a Dependabot branch reads the head's runs and repeats the failed jobs of at most ONE whose failure is out of date; that run's completion starts this again. A repeated
+  # run goes green only by doing its checks again. Every repeat needs a description edit or a green result NEWER than the failure, so a repeat that fails again is not repeated.
+  repeat:
     if: >-
+      github.event_name == 'workflow_run' && github.event.action == 'completed' && github.event.workflow_run.event == 'pull_request'
+      && startsWith(github.event.workflow_run.head_branch, 'dependabot/') && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      pull-requests: read
+      id-token: write
+    outputs:
+      repeated: ${{ steps.rerun.outputs.repeated }}
+    steps:
+      - name: "Read the head's ci runs and the description: which one failure, if any, is out of date"
+        id: read
+        env:
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          PR_FROM_EVENT: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          set -euo pipefail
+          none() {
+            echo "::notice::dependabot-auto: $1"
+            exit 0
+          }
+          pr="$PR_FROM_EVENT"
+          case "$pr" in ''|*[!0-9]*) none "ci run $RUN_ID names no pull request of this repository";; esac
+          pull=$(gh api "repos/$REPOSITORY/pulls/$pr")
+          reason=$(jq -r --arg repo "$REPOSITORY" --arg sha "$HEAD_SHA" '
+            if .user.login != "dependabot[bot]" then "its author is not dependabot[bot]"
+            elif .state != "open" then "it is not open"
+            elif .base.ref != "main" then "its base is not main"
+            elif .head.repo.full_name != $repo then "its head is not in this repository"
+            elif .head.sha != $sha then "the run is for a commit it has moved on from"
+            else "" end' <<<"$pull")
+          [ -z "$reason" ] || none "not handling #$pr: $reason"
+          description=$(gh api graphql -f owner="${REPOSITORY%/*}" -f name="${REPOSITORY#*/}" -F number="$pr" -f query='query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { body lastEditedAt } } }')
+          edited=$(jq -r '.data.repository.pullRequest.lastEditedAt // ""' <<<"$description")
+          body=$(jq -r '.data.repository.pullRequest.body // ""' <<<"$description")
+          finished_description=no
+          if grep -qE '^[[:space:]]*Acceptance:' <<<"$body"; then finished_description=yes; fi
+          # The filters below read a run's jobs on stdin. `gate` only sums up the others, so it is never one of the failed jobs.
+          failed_jobs='[.jobs[] | select(.name != "gate" and .conclusion != "success" and .conclusion != "skipped") | .name]'
+          # Acceptance alone failed, and it had read the description before the last edit of a description that now has an `Acceptance:` line.
+          judged_unfinished() {
+            [ "$finished_description" = yes ] && [ -n "$edited" ] && jq -e --arg edited "$edited" "$failed_jobs"' == ["acceptance / run"]
+              and any(.jobs[] | select(.name == "acceptance / run") | .steps[];
+                (.name | startswith("Read the PR\u0027s LIVE body")) and .conclusion != "skipped" and .completed_at != null and .completed_at <= $edited)' > /dev/null
+          }
+          # When `gate` failed and nothing else did, the time it completed; else nothing.
+          copied_at() {
+            jq -r "if $failed_jobs == [] then first(.jobs[] | select(.name == \"gate\" and .conclusion == \"failure\") | .completed_at) // \"\" else \"\" end"
+          }
+          jobs_of() { gh api "repos/$REPOSITORY/actions/runs/$1/jobs?per_page=100"; }
+          if [ "$CONCLUSION" = failure ]; then
+            own=$(gh api "repos/$REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100")
+            if jq -e "$failed_jobs != []" <<<"$own" > /dev/null && ! judged_unfinished <<<"$own"; then
+              none "run $RUN_ID failed on its own, not on an unfinished description and not on the other kind of run: nothing is repeated, and red reports it"
+            fi
+          fi
+          runs=$(gh api "repos/$REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100" | jq -c '
+            [.workflow_runs[] | select(.conclusion != "cancelled")
+              | {id, status, conclusion, created_at, meta: ((.display_title // "") | test(" \\[meta event, [a-z]+\\]$"))}]
+            | sort_by(.created_at) | reverse')
+          code=$(jq -r 'first(.[] | select(.meta | not) | .id) // ""' <<<"$runs")
+          meta=$(jq -r 'first(.[] | select(.meta) | .id) // ""' <<<"$runs")
+          has_failed() { jq -e --argjson id "$1" 'any(.[]; .id == $id and .status == "completed" and .conclusion == "failure")' <<<"$runs" > /dev/null; }
+          repeat() {
+            echo "dependabot-auto: repeating the failed jobs of run $1: $2"
+            echo "run=$1" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          # The newest code run first, even while a meta run is still going: that meta run's `gate` is polling and then reads this one.
+          if [ -n "$code" ] && has_failed "$code"; then
+            jobs=$(jobs_of "$code")
+            if judged_unfinished <<<"$jobs"; then repeat "$code" "its acceptance read the description before it was finished"; fi
+            gate_at=$(copied_at <<<"$jobs")
+            if [ -n "$gate_at" ] && [ -n "$meta" ]; then
+              other=$(jobs_of "$meta")
+              if jq -e --arg after "$gate_at" '[.jobs[] | select(.name != "gate")] | length > 0
+                and all(.[]; .status == "completed" and (.conclusion == "success" or .conclusion == "skipped")) and ([.[].completed_at] | max) > $after' <<<"$other" > /dev/null; then
+                repeat "$code" "its gate copied a body or label run that has passed since"
+              fi
+            fi
+          fi
+          # Body and label runs share a concurrency group that cancels the run in progress, so one at a time, and only when none is going.
+          jq -e 'all(.[]; .status == "completed")' <<<"$runs" > /dev/null || none "a ci run of $HEAD_SHA is unfinished: its completion reads the head again"
+          code_passed_at=""
+          if [ -n "$code" ] && jq -e --argjson id "$code" 'any(.[]; .id == $id and .conclusion == "success")' <<<"$runs" > /dev/null; then
+            jobs=$(jobs_of "$code")
+            code_passed_at=$(jq -r 'first(.jobs[] | select(.name == "gate") | .completed_at) // ""' <<<"$jobs")
+          fi
+          stale=$(jq -r '.[] | select(.meta and .conclusion == "failure") | .id' <<<"$runs")
+          for id in $stale; do
+            jobs=$(jobs_of "$id")
+            if judged_unfinished <<<"$jobs"; then repeat "$id" "its acceptance read the description before it was finished"; fi
+            gate_at=$(copied_at <<<"$jobs")
+            if [ -n "$gate_at" ] && [[ "$code_passed_at" > "$gate_at" ]]; then repeat "$id" "its gate copied a code run that has passed since"; fi
+          done
+          none "no failed ci run of $HEAD_SHA is out of date"
+      - name: "Mint the repeating token (Octo STS, `dependabot-guard.sts.yaml`)"
+        id: guard-token
+        if: steps.read.outputs.run
+        uses: octo-sts/action@f603d3be9d8dd9871a265776e625a27b00effe05 # v1.1.1
+        with:
+          scope: ${{ github.repository }}
+          identity: dependabot-guard
+      # NEVER `github.token`: a run repeated with it may start no `workflow_run`, and the next repeat would never come.
+      - name: "Repeat the failed jobs of that one run"
+        id: rerun
+        if: steps.read.outputs.run
+        env:
+          REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ steps.guard-token.outputs.token }}
+          STALE_RUN: ${{ steps.read.outputs.run }}
+        run: |
+          set -euo pipefail
+          gh run rerun "$STALE_RUN" --repo "$REPOSITORY" --failed
+          echo "repeated=$STALE_RUN" >> "$GITHUB_OUTPUT"
+  # A11-1089 LOCAL OVERRIDE END
+
+  red:
+    needs: repeat
+    if: >-
+      !cancelled() && needs.repeat.outputs.repeated == '' &&
       github.event_name == 'workflow_run' && github.event.action == 'completed' && github.event.workflow_run.conclusion == 'failure'
       && github.event.workflow_run.head_repository.full_name == github.repository
       && ((github.event.workflow_run.event == 'pull_request' && startsWith(github.event.workflow_run.head_branch, 'dependabot/'))

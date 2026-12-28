@@ -40,6 +40,27 @@ function withGeneratedConcurrency(text: string): string {
   return text.replace(block, GENERATED_CONCURRENCY);
 }
 
+/**
+ * A11-1089: the other departure is the `repeat` job, between its two markers, and `red` waiting for it. `dependabot-repeat.test.ts` runs them. Each piece is taken out
+ * exactly once, so a change elsewhere, `red` included, is still compared with the generator's output.
+ */
+const REPEAT_JOB = /^ {2}# A11-1089 LOCAL OVERRIDE BEGIN[^\n]*\n[\s\S]*?^ {2}# A11-1089 LOCAL OVERRIDE END\n\n/m;
+const REPEAT_LINES = [
+  /^# LOCAL OVERRIDE \(A11-1089\):[^\n]*\n/m,
+  /^ {4}needs: repeat\n/m,
+  /^ {6}!cancelled\(\) && needs\.repeat\.outputs\.repeated == '' &&\n/m,
+];
+
+function withoutRepeat(text: string): string {
+  return [REPEAT_JOB, ...REPEAT_LINES].reduce((rest, piece) => {
+    assert.match(rest, piece, "dependabot-auto.yml carries the A11-1089 override");
+    return rest.replace(piece, "");
+  }, text);
+}
+
+/** The committed workflow with both overrides put back to what the generator writes. */
+const asGenerated = (text: string): string => withoutRepeat(withGeneratedConcurrency(text));
+
 /** What the generator reads of a file's CONTENT; every other tracked file counts by its path alone. */
 const READ_AS_TEXT = new Set(["package.json", "pnpm-workspace.yaml", "lerna.json", "dependabot-extra.json"]);
 
@@ -55,10 +76,10 @@ function scratchTree(): string {
   return scratch;
 }
 
-test(".github/dependabot.yml and the policies are exactly what `dependabot-config --write` produces, and dependabot-auto.yml too bar its concurrency override (A11-795)", () => {
+test(".github/dependabot.yml and the policies are exactly what `dependabot-config --write` produces, and dependabot-auto.yml too bar its concurrency override (A11-795) and its `repeat` job (A11-1089)", () => {
   const scratch = scratchTree();
   try {
-    writeFileSync(join(scratch, AUTO), withGeneratedConcurrency(readFileSync(join(REPO_ROOT, AUTO), "utf8")));
+    writeFileSync(join(scratch, AUTO), asGenerated(readFileSync(join(REPO_ROOT, AUTO), "utf8")));
     const result = checkDependabotConfig({ root: scratch });
     assert.ok(result.ok, result.message);
   } finally {
@@ -76,4 +97,11 @@ test("A11-795 POSITIVE CONTROL: the comparison sees a change outside the concurr
   const text = readFileSync(join(REPO_ROOT, AUTO), "utf8");
   assert.notEqual(withGeneratedConcurrency(text), text, "swapping the block changes the committed file");
   assert.notEqual(withGeneratedConcurrency(text.replace("name: dependabot-auto", "name: edited")), withGeneratedConcurrency(text));
+});
+
+test("A11-1089 POSITIVE CONTROL: the comparison sees a change to `red` outside the two lines that wait for `repeat`", () => {
+  const text = readFileSync(join(REPO_ROOT, AUTO), "utf8");
+  const edited = text.replace("github.event.workflow_run.event == 'merge_group'", "false");
+  assert.notEqual(edited, text, "the edit lands in `red`");
+  assert.notEqual(asGenerated(edited), asGenerated(text));
 });

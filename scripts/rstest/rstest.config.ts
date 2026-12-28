@@ -95,6 +95,7 @@ const READ_FILE_TRIGGERS = [
   ".github/workflows/ci-health.yml",
   ".github/workflows/ci.yml",
   ".github/workflows/consumer-gate.yml",
+  ".github/workflows/dependabot-auto.yml",
   ".github/workflows/dependency-pr-body.yml",
   ".github/workflows/nightly.yml",
   ".github/workflows/registry-consumer-gate.yml",
