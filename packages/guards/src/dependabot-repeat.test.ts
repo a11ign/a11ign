@@ -301,6 +301,10 @@ test("no repeat for a pull request that is not an open Dependabot one of this re
     head: (s) => { s.pull.head.sha = "moved"; },
   };
   for (const [what, spoil] of Object.entries(spoiled)) assert.equal(staleCode((head) => head.change(spoil)), null, what);
+  // The rerun step reads the head again, so the read step's own refusal is asserted by its reason.
+  const moved = order5839();
+  moved.change(spoiled.head);
+  assert.match(moved.deliver(CODE).out, /the run is for a commit it has moved on from/);
 });
 
 test("a meta run waits while any ci run of the head is unfinished", () => {
