@@ -195,7 +195,7 @@ standing resource ban applies to this job by construction rather than by policy.
 | you want to prove | name this |
 |---|---|
 | a unit test | the specific test file, or `--test-name-pattern` for your cases |
-| something needing history | put `History: full` in the PR body (below) — or run it in `ts` and say so in the body instead |
+| something needing history | put `History: full` in the acceptance file (below) — or run it in `ts` and say so in the body instead |
 | something needing the API | run it locally, paste the output, and name a non-live command here |
 | a guard bites | `pnpm run mutate --file=… --mutate=… --test=…` on a file the job has |
 
@@ -204,12 +204,14 @@ different claims, and only the second survives being read a week later.
 
 ### A test that needs history, and the line that supplies it (#497, #621)
 
-The `acceptance` job checks out one commit. A test that reads older ones cannot pass there, unless the PR body asks for them.
+The `acceptance` job checks out one commit. A test that reads older ones cannot pass there, unless the PR asks for them.
 
-**A bare `History: full` line in the PR body** (its own line, nothing else) deepens the checkout before the
-Acceptance and Refutation commands run. `reusable-acceptance.yml` asks atomaut's own `hasFullHistoryDeclaration`
-whether the line is there, never a second copy of the pattern in YAML, and then runs
-`git fetch --unshallow origin main`.
+**A bare `History: full` line** (its own line, nothing else) deepens the checkout before the Acceptance and
+Refutation commands run. It goes where those commands are: in the PR's `.acceptance/` file, or in the PR body
+when there is no such file. With a file, the same line in the body does nothing.
+
+`reusable-acceptance.yml` asks atomaut's own `hasFullHistoryDeclaration` whether the line is there, never a
+second copy of the pattern in YAML, and then runs `git fetch --unshallow origin main`.
 
 With no command that uses it, the line is not an error: the job prints a `WARNING:` and stays green, because
 the only cost is the time of the fetch. It changes how deep the checkout is, and never an exit code.
@@ -227,8 +229,8 @@ Both are refused because such a test skips itself, and a skipped test is green f
 the module and the line, not only the test, so it sends a reader to the cause.
 
 **What is not refused runs, and fails with its own reason.** A test that reads old commits without asking
-whether the checkout is shallow is one: `consumer-gate-pin-needed.test.ts` needs `History: full` in the body of
-a PR that names it. A test that calls `gh` is another, because this job has no token.
+whether the checkout is shallow is one: `consumer-gate-pin-needed.test.ts` needs `History: full` beside
+the command that names it. A test that calls `gh` is another, because this job has no token.
 
 ### Two traps inside the job itself
 

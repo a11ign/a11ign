@@ -1,5 +1,7 @@
 No test says in a comment what it needs, and `docs/pipeline.md` describes how the acceptance check finds that out from the code.
 
+History: full
+
 Acceptance:
 
 ```bash
