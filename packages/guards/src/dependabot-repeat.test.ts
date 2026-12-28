@@ -173,15 +173,18 @@ class Head {
   }
 
   /** `dependabot-auto`'s `repeat` job for the completion of run `id`: the read step, and the rerun step when it chose a run. */
-  deliver(id: number): { code: number | null; out: string; repeated: number | null } {
+  deliver(id: number, meanwhile: (head: Head) => void = () => {}): { code: number | null; out: string; repeated: number | null } {
     const run = this.state.runs.find((r) => r.id === id) ?? assert.fail(`no run ${id}`);
     const read = this.bash(READ, {
       REPOSITORY: "a11ign/a11ign", RUN_ID: String(id), ATTEMPT: String(run.attempts.length), CONCLUSION: run.conclusion ?? "", HEAD_SHA: HEAD, PR_FROM_EVENT: "5839",
     });
     const chosen = /^run=(\d+)$/m.exec(read.output)?.[1];
     if (read.code !== 0 || chosen === undefined) return { code: read.code, out: read.out, repeated: null };
-    const rerun = this.bash(RERUN, { REPOSITORY: "a11ign/a11ign", STALE_RUN: chosen });
+    const newest = /^newest=(\d*)$/m.exec(read.output)?.[1] ?? assert.fail("the read step names no newest run");
+    meanwhile(this);
+    const rerun = this.bash(RERUN, { REPOSITORY: "a11ign/a11ign", STALE_RUN: chosen, NEWEST_RUN: newest, HEAD_SHA: HEAD, PR_NUMBER: "5839" });
     assert.equal(rerun.code, 0, rerun.out);
+    if (!rerun.output.includes("repeated=")) return { code: read.code, out: rerun.out, repeated: null };
     assert.match(rerun.output, new RegExp(`^repeated=${chosen}$`, "m"), "the job tells `red` which run it repeated");
     return { code: read.code, out: read.out, repeated: Number(chosen) };
   }
@@ -379,6 +382,58 @@ test("a failed read exits non-zero and repeats nothing", () => {
     assert.notEqual(step.code, 0, `${broken}: ${step.out}`);
     assert.deepEqual(head.state.reruns, [], broken);
   }
+});
+
+test("an older meta run is not repeated over a newer one that failed on its own: its gate would report green over the hold", () => {
+  const held = (others: Record<string, string>) => {
+    const head = new Head();
+    const judge = head.acceptance;
+    head.acceptance = () => "success";
+    head.start(CODE);
+    head.finish(CODE);
+    head.acceptance = judge;
+    head.start(META, { meta: true });
+    head.finish(META);
+    head.describe(FINISHED);
+    head.start(META_2, { meta: true, others });
+    head.finish(META_2);
+    return head.deliver(CODE).repeated;
+  };
+  assert.equal(held({}), META, "the control: the newer meta run passed");
+  assert.equal(held({ deliberateRefusals: "failure" }), null);
+});
+
+test("a `gate` that failed although the other kind had already passed failed on its own: nothing is repeated, so `red` handles it", () => {
+  const delivered = (gateCompletedAt: (codeGreenAt: string) => string) => {
+    const head = new Head();
+    head.describe(FINISHED);
+    head.start(CODE);
+    head.finish(CODE);
+    head.start(META, { meta: true, others: { deliberateRefusals: "failure" } });
+    head.finish(META);
+    head.start(META_2, { meta: true });
+    head.finish(META_2);
+    head.change((s) => {
+      const gate = s.runs[2].attempts[0].find((j) => j.name === "gate") ?? assert.fail("no gate");
+      Object.assign(gate, { conclusion: "failure", completed_at: gateCompletedAt(s.runs[0].attempts[0].at(-1)?.completed_at ?? "") });
+      s.runs[2].conclusion = "failure";
+    });
+    return head.deliver(META_2).out;
+  };
+  assert.match(delivered(() => stamp(100_000)), /run 201 failed on its own/);
+  assert.match(delivered((greenAt) => greenAt), /run 201 failed on its own/, "the same second is not `since`");
+  assert.doesNotMatch(delivered(() => stamp(0)), /run 201 failed on its own/, "the control: the code run passed only after this gate");
+});
+
+test("nothing is repeated when a newer ci run or a new head arrives between the read and the rerun", () => {
+  const raced = (meanwhile: (head: Head) => void) => {
+    const head = order5839();
+    const step = head.deliver(CODE, meanwhile);
+    return { repeated: step.repeated, reruns: head.state.reruns };
+  };
+  assert.deepEqual(raced(() => {}), { repeated: CODE, reruns: [CODE] }, "the control");
+  assert.deepEqual(raced((head) => head.start(202, { meta: true })), { repeated: null, reruns: [] });
+  assert.deepEqual(raced((head) => head.change((s) => { s.pull.head.sha = "moved"; })), { repeated: null, reruns: [] });
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------------------

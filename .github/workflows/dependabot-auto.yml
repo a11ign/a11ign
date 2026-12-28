@@ -338,64 +338,81 @@ jobs:
           body=$(jq -r '.data.repository.pullRequest.body // ""' <<<"$description")
           finished_description=no
           if grep -qE '^[[:space:]]*Acceptance:' <<<"$body"; then finished_description=yes; fi
-          # The filters below read a run's jobs on stdin. `gate` only sums up the others, so it is never one of the failed jobs.
-          failed_jobs='[.jobs[] | select(.name != "gate" and .conclusion != "success" and .conclusion != "skipped") | .name]'
-          # Acceptance alone failed, and it had read the description before the last edit of a description that now has an `Acceptance:` line.
-          judged_unfinished() {
-            [ "$finished_description" = yes ] && [ -n "$edited" ] && jq -e --arg edited "$edited" "$failed_jobs"' == ["acceptance / run"]
-              and any(.jobs[] | select(.name == "acceptance / run") | .steps[];
-                (.name | startswith("Read the PR\u0027s LIVE body")) and .conclusion != "skipped" and .completed_at != null and .completed_at <= $edited)' > /dev/null
-          }
-          # When `gate` failed and nothing else did, the time it completed; else nothing.
-          copied_at() {
-            jq -r "if $failed_jobs == [] then first(.jobs[] | select(.name == \"gate\" and .conclusion == \"failure\") | .completed_at) // \"\" else \"\" end"
-          }
-          jobs_of() { gh api "repos/$REPOSITORY/actions/runs/$1/jobs?per_page=100"; }
-          if [ "$CONCLUSION" = failure ]; then
-            own=$(gh api "repos/$REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100")
-            if jq -e "$failed_jobs != []" <<<"$own" > /dev/null && ! judged_unfinished <<<"$own"; then
-              none "run $RUN_ID failed on its own, not on an unfinished description and not on the other kind of run: nothing is repeated, and red reports it"
-            fi
-          fi
-          runs=$(gh api "repos/$REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100" | jq -c '
+          all=$(gh api "repos/$REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100")
+          echo "newest=$(jq -r '[.workflow_runs[].id] | max // ""' <<<"$all")" >> "$GITHUB_OUTPUT"
+          runs=$(jq -c '
             [.workflow_runs[] | select(.conclusion != "cancelled")
               | {id, status, conclusion, created_at, meta: ((.display_title // "") | test(" \\[meta event, [a-z]+\\]$"))}]
-            | sort_by(.created_at) | reverse')
+            | sort_by(.created_at) | reverse' <<<"$all")
           code=$(jq -r 'first(.[] | select(.meta | not) | .id) // ""' <<<"$runs")
           meta=$(jq -r 'first(.[] | select(.meta) | .id) // ""' <<<"$runs")
+          is_meta() { jq -e --argjson id "$1" 'any(.[]; .id == $id and .meta)' <<<"$runs" > /dev/null; }
           has_failed() { jq -e --argjson id "$1" 'any(.[]; .id == $id and .status == "completed" and .conclusion == "failure")' <<<"$runs" > /dev/null; }
-          repeat() {
-            echo "dependabot-auto: repeating the failed jobs of run $1: $2"
-            echo "run=$1" >> "$GITHUB_OUTPUT"
-            exit 0
-          }
-          # The newest code run first, even while a meta run is still going: that meta run's `gate` is polling and then reads this one.
-          if [ -n "$code" ] && has_failed "$code"; then
-            jobs=$(jobs_of "$code")
-            if judged_unfinished <<<"$jobs"; then repeat "$code" "its acceptance read the description before it was finished"; fi
-            gate_at=$(copied_at <<<"$jobs")
-            if [ -n "$gate_at" ] && [ -n "$meta" ]; then
-              other=$(jobs_of "$meta")
-              if jq -e --arg after "$gate_at" '[.jobs[] | select(.name != "gate")] | length > 0
-                and all(.[]; .status == "completed" and (.conclusion == "success" or .conclusion == "skipped")) and ([.[].completed_at] | max) > $after' <<<"$other" > /dev/null; then
-                repeat "$code" "its gate copied a body or label run that has passed since"
-              fi
-            fi
-          fi
-          # Body and label runs share a concurrency group that cancels the run in progress, so one at a time, and only when none is going.
-          jq -e 'all(.[]; .status == "completed")' <<<"$runs" > /dev/null || none "a ci run of $HEAD_SHA is unfinished: its completion reads the head again"
+          jobs_of() { gh api "repos/$REPOSITORY/actions/runs/$1/jobs?per_page=100"; }
+          # When each kind turned clean, as the OTHER kind's `gate` reads it (empty while it has not): the newest code run by its conclusion, the newest meta run by its jobs but `gate`.
           code_passed_at=""
           if [ -n "$code" ] && jq -e --argjson id "$code" 'any(.[]; .id == $id and .conclusion == "success")' <<<"$runs" > /dev/null; then
             jobs=$(jobs_of "$code")
             code_passed_at=$(jq -r 'first(.jobs[] | select(.name == "gate") | .completed_at) // ""' <<<"$jobs")
           fi
+          meta_passed_at=""
+          if [ -n "$meta" ]; then
+            jobs=$(jobs_of "$meta")
+            meta_passed_at=$(jq -r '[.jobs[] | select(.name != "gate")] | if length > 0 and all(.[]; .status == "completed" and (.conclusion == "success" or .conclusion == "skipped"))
+              then map(.completed_at) | max else "" end' <<<"$jobs")
+          fi
+          # Why the failed run `$1`, whose jobs are on stdin, is red. `gate` only sums up the others, so it is never one of the failed jobs.
+          #   description: acceptance alone failed, and it had read the description before the last edit of a description that now has an `Acceptance:` line
+          #   copy:        `gate` alone failed, and the other kind of run has turned clean since
+          #   waiting:     `gate` alone failed, and the other kind of run is not clean
+          #   own:         anything else, `red`'s to report
+          failed_jobs='[.jobs[] | select(.name != "gate" and .conclusion != "success" and .conclusion != "skipped") | .name]'
+          why_red() {
+            local jobs gate_at passed_at
+            jobs=$(cat)
+            if jq -e "$failed_jobs != []" <<<"$jobs" > /dev/null; then
+              if [ "$finished_description" = yes ] && [ -n "$edited" ] && jq -e --arg edited "$edited" "$failed_jobs"' == ["acceptance / run"]
+                and any(.jobs[] | select(.name == "acceptance / run") | .steps[];
+                  (.name | startswith("Read the PR\u0027s LIVE body")) and .conclusion != "skipped" and .completed_at != null and .completed_at <= $edited)' <<<"$jobs" > /dev/null
+              then echo description; else echo own; fi
+              return
+            fi
+            gate_at=$(jq -r 'first(.jobs[] | select(.name == "gate" and .conclusion == "failure") | .completed_at) // ""' <<<"$jobs")
+            if is_meta "$1"; then passed_at="$code_passed_at"; else passed_at="$meta_passed_at"; fi
+            if [ -z "$gate_at" ]; then echo own
+            elif [ -z "$passed_at" ]; then echo waiting
+            elif [[ "$passed_at" > "$gate_at" ]]; then echo copy
+            else echo own; fi
+          }
+          if [ "$CONCLUSION" = failure ]; then
+            jobs=$(gh api "repos/$REPOSITORY/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs?per_page=100")
+            why=$(why_red "$RUN_ID" <<<"$jobs")
+            [ "$why" != own ] || none "run $RUN_ID failed on its own, not on an unfinished description and not on the other kind of run: nothing is repeated, and red reports it"
+          fi
+          repeat_if_out_of_date() {
+            local jobs why
+            jobs=$(jobs_of "$1")
+            why=$(why_red "$1" <<<"$jobs")
+            case "$why" in
+              description) echo "dependabot-auto: repeating the failed jobs of run $1: its acceptance read the description before it was finished" ;;
+              copy) echo "dependabot-auto: repeating the failed jobs of run $1: its gate copied the other kind of run, which has passed since" ;;
+              *) return 0 ;;
+            esac
+            echo "run=$1" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          # The newest code run first, even while a meta run is still going: that meta run's `gate` is polling and then reads this one.
+          if [ -n "$code" ] && has_failed "$code"; then repeat_if_out_of_date "$code"; fi
+          # Body and label runs share a concurrency group that cancels the run in progress, so one at a time, and only when none is going.
+          jq -e 'all(.[]; .status == "completed")' <<<"$runs" > /dev/null || none "a ci run of $HEAD_SHA is unfinished: its completion reads the head again"
+          # A meta `gate` reads the code run and no other meta run, so an older one repeated now would report green over the newest one's own failure (a `hold:` label, say).
+          if [ -n "$meta" ] && has_failed "$meta"; then
+            jobs=$(jobs_of "$meta")
+            why=$(why_red "$meta" <<<"$jobs")
+            [ "$why" != own ] || none "the newest body or label run $meta failed on its own: no older one is repeated over it"
+          fi
           stale=$(jq -r '.[] | select(.meta and .conclusion == "failure") | .id' <<<"$runs")
-          for id in $stale; do
-            jobs=$(jobs_of "$id")
-            if judged_unfinished <<<"$jobs"; then repeat "$id" "its acceptance read the description before it was finished"; fi
-            gate_at=$(copied_at <<<"$jobs")
-            if [ -n "$gate_at" ] && [[ "$code_passed_at" > "$gate_at" ]]; then repeat "$id" "its gate copied a code run that has passed since"; fi
-          done
+          for id in $stale; do repeat_if_out_of_date "$id"; done
           none "no failed ci run of $HEAD_SHA is out of date"
       - name: "Mint the repeating token (Octo STS, `dependabot-guard.sts.yaml`)"
         id: guard-token
@@ -412,8 +429,18 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           GH_TOKEN: ${{ steps.guard-token.outputs.token }}
           STALE_RUN: ${{ steps.read.outputs.run }}
+          NEWEST_RUN: ${{ steps.read.outputs.newest }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
         run: |
           set -euo pipefail
+          # A rerun CANCELS a newer run of its kind (`ci.yml`'s concurrency), a label's or a new head's included, so read again right before it.
+          head=$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER" | jq -r .head.sha)
+          newest=$(gh api "repos/$REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100" | jq -r '[.workflow_runs[].id] | max // ""')
+          if [ "$head" != "$HEAD_SHA" ] || [ "$newest" != "$NEWEST_RUN" ]; then
+            echo "::notice::dependabot-auto: not repeating run $STALE_RUN: the pull request or its ci runs moved on since they were read, and the newer run's completion reads them again"
+            exit 0
+          fi
           gh run rerun "$STALE_RUN" --repo "$REPOSITORY" --failed
           echo "repeated=$STALE_RUN" >> "$GITHUB_OUTPUT"
   # A11-1089 LOCAL OVERRIDE END
