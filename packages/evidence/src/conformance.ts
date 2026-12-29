@@ -147,7 +147,7 @@ export interface ConformanceScopeInput {
    * reason that has nothing to do with the page. `null`/absent means no budget was consulted — a page
    * with no form controls, or a configured form, which activates exactly what the author named.
    */
-  activationBudget?: { fields: number, allowed: number, skipped: number, exhausted: boolean } | null;
+  activationBudget?: ActivationBudget | null;
   /**
    * WHICH DOCUMENT THIS RUN WAS SERVED — #687.
    *
@@ -175,6 +175,18 @@ export interface ConformanceScopeInput {
    * FIRST, because it is the cause and every other shortfall after that point is its symptom.
    */
   leftSite?: { control: string; notExamined: readonly string[] } | null;
+}
+
+export interface ActivationBudget {
+  fields: number;
+  allowed: number;
+  /** Fields the budget refused. */
+  skipped: number;
+  exhausted: boolean;
+  /** Fields never offered, so no budget refused them: the walk that offers them failed or never ran (A11-1122). */
+  notReached?: number;
+  /** The worker's own reason for `notReached`. */
+  notReachedWhy?: string;
 }
 
 /** One element type's reach: how many the screen reader got to, against how many exist. */
@@ -432,6 +444,8 @@ export function activationBudgetFromDiagnostics(
     allowed: typeof mark.allowed === "number" ? mark.allowed : 0,
     skipped: typeof mark.skipped === "number" ? mark.skipped : 0,
     exhausted: mark.exhausted === true,
+    ...(typeof mark.notReached === "number" && mark.notReached > 0 ? { notReached: mark.notReached } : {}),
+    ...(typeof mark.notReachedWhy === "string" ? { notReachedWhy: mark.notReachedWhy } : {}),
   };
 }
 
@@ -463,22 +477,37 @@ function formFieldAlphabetNote(input: ConformanceScopeInput): string {
  * A control the budget refused produces no `formChanges` entry and no `stateChanges` entry, which is
  * byte-for-byte what a control that announces nothing produces. Those need opposite responses: the first
  * is a truncated capture, the second is a finding about the page. Silent about the first is exactly the
- * conflation this row exists to end.
+ * conflation this row exists to end. A control never offered at all (A11-1122) leaves the same silence,
+ * and no budget is to blame for it, so it gets its own sentence with the worker's reason.
  *
- * Says NOTHING when nothing was skipped — including when no budget was consulted at all. A sentence
- * appearing only when something happened cannot tell "nothing happened" from "nobody looked", so the
- * counts are stated whenever a budget ran, and only the refusal is conditional.
+ * Says NOTHING when no budget was consulted at all. A sentence appearing only when something happened
+ * cannot tell "nothing happened" from "nobody looked", so the counts are stated whenever a budget ran,
+ * and only the refusal is conditional.
  */
 function activationSentence(input: ConformanceScopeInput): string {
   const budget = input.activationBudget;
   if (!budget || budget.fields === 0) return "";
-  const note = formFieldAlphabetNote(input);
-  if (!budget.exhausted) {
-    return ` Every one of the ${budget.fields} form control(s) found was offered to the activation probe.${note}`;
-  }
+  const shortfalls = refusedSentence(budget) + notReachedSentence(budget);
+  const said = shortfalls
+    || ` Every one of the ${budget.fields} form control(s) found was offered to the activation probe.`;
+  return said + formFieldAlphabetNote(input);
+}
+
+const ABSENCE_IS_THE_CAPTURES = "so any absence of interaction evidence among them is a statement about "
+  + "this capture and not about the page.";
+
+function refusedSentence(budget: ActivationBudget): string {
+  if (!budget.exhausted) return "";
   return ` ${budget.skipped} of ${budget.fields} form control(s) were NOT ACTIVATED — the per-field`
-    + " activation probe's budget ran out, so any absence of interaction evidence among them is a"
-    + ` statement about this capture and not about the page.${note}`;
+    + ` activation probe's budget ran out, ${ABSENCE_IS_THE_CAPTURES}`;
+}
+
+/** The reason is an error's own text, so it is put on one line. */
+function notReachedSentence(budget: ActivationBudget): string {
+  if (!budget.notReached) return "";
+  const why = budget.notReachedWhy?.replace(/\s+/g, " ").trim() || "the capture recorded no reason";
+  return ` ${budget.notReached} of ${budget.fields} form control(s) were NEVER OFFERED to the activation`
+    + ` probe (${why}), ${ABSENCE_IS_THE_CAPTURES}`;
 }
 
 /** The coverage sentence, or "" when there is no ground truth to state it against. */
