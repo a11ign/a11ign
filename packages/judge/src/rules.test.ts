@@ -1348,3 +1348,17 @@ test("#812: two UNNAMED controls do not establish identity by both being unnamed
   assert.deepEqual(ruleFindings(stateChange("button, collapsed", "button, focused, collapsed")), [],
     "an empty name is not an identity");
 });
+
+// A11-1105: the titles, headings and next stop are kept on a press that timed out, so the `error` is all that stops a
+// finding. The Enter may never have reached the page.
+const PRESSED = { control: "Skip to content, link", titleBefore: "Shop", titleAfter: "Shop", headingBefore: "Shop",
+  headingAfter: "Basket", nextFocusAfter: "Home, link" };
+const routeFindings = (routeChange: Record<string, unknown>) => criteria(ruleFindings({ transcript: [],
+  interaction: { focusOrder: ["Home, link", "Deals, link"], routeChange } } as never));
+
+test("A11-1105: a link press that timed out gives no 2.4.1 and no 2.4.2 finding, where a silent one gives both", () => {
+  const silent = routeFindings({ ...PRESSED, announced: "" });
+  assert.ok(silent.includes("2.4.1") && silent.includes("2.4.2"), `the positive control: ${silent.join()}`);
+  const timedOut = routeFindings({ ...PRESSED, announced: null, error: "not measured: route timed out after 5000ms" });
+  assert.equal(timedOut.includes("2.4.1") || timedOut.includes("2.4.2"), false, timedOut.join());
+});

@@ -529,3 +529,57 @@ test("#1606 a violated entry with no rule ids still states the violation, naming
   assert.equal(outcome.outcome, "failed");
   assert.match(outcome.reason, /^axe-core reported a violation of 2\.4\.4; the screen-reader layer could not decide it because /);
 });
+
+// A11-1105: the link press behind 2.4.1 and 2.4.2 timed out. `""` with no `error` is what a silent page records.
+const PRESS = { control: "Skip to content, link", titleBefore: "Shop", titleAfter: "Shop", headingBefore: "Shop",
+  headingAfter: "Basket", nextFocusAfter: "Home, link" };
+const TIMED_OUT = "not measured: route timed out after 5000ms";
+const routeOutcomes = (routeChange: unknown, findings: Parameters<typeof criterionOutcomes>[0]["findings"] = []) => {
+  const outcomes = criterionOutcomes({ capture: probeCapture("routeChange", routeChange), findings });
+  return [find(outcomes, "2.4.1"), find(outcomes, "2.4.2")];
+};
+
+test("A11-1105: a link press that was not measured leaves 2.4.1 and 2.4.2 undetermined, never inapplicable", () => {
+  const unmeasured = [
+    { ...PRESS, announced: null, error: TIMED_OUT },
+    { ...PRESS, announced: null },
+    { control: null, announced: null, error: TIMED_OUT },
+    { ...PRESS, announced: "", error: TIMED_OUT },
+  ];
+  for (const record of unmeasured) {
+    for (const outcome of routeOutcomes(record)) {
+      assert.equal(outcome.outcome, "cantTell", `${outcome.criterion}, ${JSON.stringify(record)}`);
+      assert.match(outcome.reason, NOT_COLLECTED, outcome.criterion);
+    }
+  }
+});
+
+test("A11-1105: a silent press, a page with no link and an unprobed page answer as they did", () => {
+  const measured = [{ ...PRESS, announced: "" }, { control: null, announced: "" }, undefined];
+  for (const record of measured) {
+    for (const outcome of routeOutcomes(record)) {
+      assert.equal(outcome.outcome, "inapplicable", `${outcome.criterion}, ${JSON.stringify(record)}`);
+      assert.match(outcome.reason, NOTHING_OF_THE_KIND, outcome.criterion);
+    }
+  }
+});
+
+test("A11-1105: a finding still outranks a press that was not measured", () => {
+  const found = [{ wcag: "2.4.1 Bypass Blocks" }, { wcag: "2.4.2 Page Titled" }];
+  for (const outcome of routeOutcomes({ ...PRESS, announced: null, error: TIMED_OUT }, found)) {
+    assert.match(outcome.reason, /1 finding/, outcome.criterion);
+  }
+});
+
+test("A11-1105: only the two criteria read from the press change -- 1.4.2 answers from its own probe", () => {
+  const capture = { ...probeCapture("routeChange", { ...PRESS, announced: null, error: TIMED_OUT }), media: [] };
+  assert.equal(find(criterionOutcomes({ capture, findings: [] }), "1.4.2").outcome, "inapplicable");
+});
+
+test("A11-1105: an axe violation stands on a press that was not measured, asserted by axe-core", () => {
+  const capture = probeCapture("routeChange", { ...PRESS, announced: null, error: TIMED_OUT });
+  const ruleLayer = { "2.4.1": { verdict: "violated", rules: ["bypass"] } } as const;
+  const outcome = find(criterionOutcomes({ capture, findings: [], ruleLayer }), "2.4.1");
+  assert.equal(outcome.outcome, "failed", outcome.reason);
+  assert.match(outcome.reason, NOT_COLLECTED);
+});

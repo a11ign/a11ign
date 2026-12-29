@@ -355,3 +355,10 @@ test("#1616 every formChanges field the producer writes is declared, and none of
   assert.deepEqual(written, Object.keys(declared).sort(), "the declared formChanges element and the fields the producer writes differ");
   assert.deepEqual(nulls, [], "the producer writes a literal null into a formChanges entry, which the type does not declare");
 });
+
+test("A11-1105: a link press that was not measured is declared -- announced null, and the failed step on observed", () => {
+  // Compile-time, as above: `tsc` refuses either literal if the type stops declaring it.
+  const route: NonNullable<CaptureInteraction["routeChange"]> = { announced: null, error: "not measured" };
+  const entry: NonNullable<CaptureResult["observed"]>[string] = { asked: true, failed: { step: "routeChange", message: "timed out" } };
+  assert.deepEqual([route.announced, entry.failed?.step], [null, "routeChange"]);
+});
