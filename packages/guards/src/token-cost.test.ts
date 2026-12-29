@@ -966,6 +966,22 @@ test("token-cost.ts --post fails before it reads GitHub when the tool declares n
   }
 });
 
+test("token-cost.ts --post fails before it reads GitHub when the declared `atomaut` is not a file", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "token-cost-main-"));
+  try {
+    fakeTools(dir);
+    for (const declared of ["gone.cjs", "."]) {
+      fakeTool(dir, "", { atomaut: declared });
+      const out = runScript(dir, ["--post", "--week=2026-10-05"]);
+      assert.notEqual(out.status, 0, declared);
+      assert.match(out.stderr, /there is no such file[^\n]*nothing was read/, declared);
+      assert.equal(existsSync(join(dir, "tool.log.gh")), false, declared);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("the weekly unit updates the checkout with the launcher the host has, and a failed update does not stop the reading", () => {
   const lines = readFileSync(UNIT_FILE, "utf8").split("\n");
   assert.deepEqual(lines.filter((line) => line.startsWith("ExecStartPre=")), ["ExecStartPre=-%h/.local/bin/atomaut primary:update"]);

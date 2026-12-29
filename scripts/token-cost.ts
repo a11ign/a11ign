@@ -730,8 +730,14 @@ export function refusalToPost(window: Window): string | null {
 /** What runs `atomaut reading:put --file=<path>`: it throws when the command fails, with the command's own words. */
 export type PutRunner = (file: string) => string;
 
-/** Through the installed tool's own `bin`, never a launcher on PATH: a worktree and CI have none, and the host's has been renamed once. */
-const readingPut = (bin: string): PutRunner => (file) => execFileSync(process.execPath, [bin, "reading:put", `--file=${file}`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+/**
+ * Through the installed tool's own `bin`, never a launcher on PATH: a worktree and CI have none, and the host's has been renamed once.
+ * It refuses a `bin` that is not a file when the runner is built, so that a broken install is found before the read and not after it.
+ */
+function readingPut(bin: string): PutRunner {
+  if (!statSync(bin, { throwIfNoEntry: false })?.isFile()) throw new Error(`token-cost: the tool declares ${bin} as its \`atomaut\`, and there is no such file, so the week could not be handed to the board; nothing was read.`);
+  return (file) => execFileSync(process.execPath, [bin, "reading:put", `--file=${file}`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+}
 
 /**
  * Hand `reading` to the board through `atomaut reading:put`, after the leak check (`readingJson`). The reading goes to a temp file the command reads and is removed after.
