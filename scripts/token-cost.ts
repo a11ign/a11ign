@@ -18,7 +18,7 @@
 // network and no real transcript. `main` only reads files and GitHub, hands them on, and hands what comes back to the board.
 //
 // `--post` NO LONGER EDITS A GITHUB ISSUE (A11-548). The week is handed to the agent-org board as a READING (the contract is version 1 of
-// agent-org's `src/ticket-mode/readings/reading.ts`) through `agent-org reading:put`, and the board announces it to the chairman's
+// agent-org's `src/ticket-mode/readings/reading.ts`) through `atomaut reading:put`, and the board announces it to the chairman's
 // announcements channel beside the CI-health reading of the same week (which `scripts/ci-health.ts` publishes from Actions), once, and
 // turns a target missed two weeks running into a needs-attention item. This script holds no chat token and does not wait for the table.
 import { execFileSync } from "node:child_process";
@@ -33,7 +33,7 @@ import {
   TARGETS_FILE, daySlices, inWindow, parseInclude, readingJson, readingOf, targetText, targetsFrom, verdictOf, weeklyWindow,
 } from "./ci-health.ts";
 import type { Run } from "./ci-health.ts";
-import { toolExport } from "./agent-org-newest-tag.ts";
+import { toolBin, toolExport } from "./agent-org-newest-tag.ts";
 
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const MS_PER_HOUR = 3_600_000;
@@ -727,16 +727,23 @@ export function refusalToPost(window: Window): string | null {
   return wholeWeek ? null : `token-cost: --post hands the board the week's reading, and ${window.since} to ${window.until} is not a whole week from a Monday (name one with --week=<Monday>); nothing was read.`;
 }
 
-/** What runs `agent-org reading:put --file=<path>`: it throws when the command fails, with the command's own words. */
+/** What runs `atomaut reading:put --file=<path>`: it throws when the command fails, with the command's own words. */
 export type PutRunner = (file: string) => string;
 
-const runReadingPut: PutRunner = (file) => execFileSync("agent-org", ["reading:put", `--file=${file}`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+/**
+ * Through the installed tool's own `bin`, never a launcher on PATH: a worktree and CI have none, and the host's has been renamed once.
+ * It refuses a `bin` that is not a file when the runner is built, so that a broken install is found before the read and not after it.
+ */
+function readingPut(bin: string): PutRunner {
+  if (!statSync(bin, { throwIfNoEntry: false })?.isFile()) throw new Error(`token-cost: the tool declares ${bin} as its \`atomaut\`, and there is no such file, so the week could not be handed to the board; nothing was read.`);
+  return (file) => execFileSync(process.execPath, [bin, "reading:put", `--file=${file}`], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+}
 
 /**
- * Hand `reading` to the board through `agent-org reading:put`, after the leak check (`readingJson`). The reading goes to a temp file the command reads and is removed after.
+ * Hand `reading` to the board through `atomaut reading:put`, after the leak check (`readingJson`). The reading goes to a temp file the command reads and is removed after.
  * A command that fails fails this: a week that never reached the board is not posted, and the unit's retry runs it again. @param {unknown} reading @param {PutRunner} put
  */
-export function handToBoard(reading: unknown, put: PutRunner = runReadingPut) {
+export function handToBoard(reading: unknown, put: PutRunner) {
   const text = readingJson(reading);
   const dir = mkdtempSync(join(tmpdir(), "token-cost-"));
   try {
@@ -744,7 +751,7 @@ export function handToBoard(reading: unknown, put: PutRunner = runReadingPut) {
     writeFileSync(file, text);
     return put(file).trim();
   } catch (error) {
-    throw new Error(`token-cost: \`agent-org reading:put\` failed, so the board has not been handed this week: ${error instanceof Error ? error.message : error}`, { cause: error });
+    throw new Error(`token-cost: \`atomaut reading:put\` failed, so the board has not been handed this week: ${error instanceof Error ? error.message : error}`, { cause: error });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -761,8 +768,11 @@ function main() {
   }
   const { targets } = file;
   const window = windowFor(argv, new Date());
-  const refusal = argv.includes("--post") ? refusalToPost(window) : null;
+  const post = argv.includes("--post");
+  const refusal = post ? refusalToPost(window) : null;
   if (refusal !== null) throw new Error(refusal);
+  // Found before the read, which takes about 15 minutes: a tool that cannot be found fails the run at once.
+  const put = post ? readingPut(toolBin()) : null;
   const transcripts = readTranscripts(flagValue(argv, "--transcripts") ?? join(homedir(), ".claude/projects"), window);
   const pulls = targets.repositories.flatMap((repository) => readPulls(repository, targets.workflow, window));
   const { byPull, noPull } = attributeCalls({ calls: transcripts.calls, pulls });
@@ -770,8 +780,8 @@ function main() {
   const whole = readWindow({ calls: transcripts.calls, noPull, merged: pulls.length, prices: PRICE_LIST });
   const section = renderSection({ readings, whole, targets, prices: PRICE_LIST, window, commit: scriptCommit(), rateLimit: rateLimitSeen, minimum: targets.minimumPullRequests });
   process.stdout.write(`${section}\n\nTranscripts read: ${transcripts.files} files, ${transcripts.unparsed} unparsable lines.\n`);
-  if (!argv.includes("--post")) return;
-  const handed = handToBoard(renderReading({ whole, targets, prices: PRICE_LIST, window, minimum: targets.minimumPullRequests }));
+  if (put === null) return;
+  const handed = handToBoard(renderReading({ whole, targets, prices: PRICE_LIST, window, minimum: targets.minimumPullRequests }), put);
   process.stdout.write(`${handed}\n`);
 }
 
