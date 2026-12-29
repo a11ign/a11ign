@@ -273,6 +273,7 @@ export interface CaptureInteraction {
     /**
      * What was said when the link was pressed. `""` is silence: the press ended and nothing was heard. `null` is NOT
      * MEASURED (the press timed out or threw), with the reason in `error`, and must never be read as silence.
+     * A capture from a worker released before A11-1105 may hold such a press as `""`.
      */
     announced?: string | null;
     error?: string;

@@ -575,3 +575,11 @@ test("A11-1105: only the two criteria read from the press change -- 1.4.2 answer
   const capture = { ...probeCapture("routeChange", { ...PRESS, announced: null, error: TIMED_OUT }), media: [] };
   assert.equal(find(criterionOutcomes({ capture, findings: [] }), "1.4.2").outcome, "inapplicable");
 });
+
+test("A11-1105: an axe violation stands on a press that was not measured, asserted by axe-core", () => {
+  const capture = probeCapture("routeChange", { ...PRESS, announced: null, error: TIMED_OUT });
+  const ruleLayer = { "2.4.1": { verdict: "violated", rules: ["bypass"] } } as const;
+  const outcome = find(criterionOutcomes({ capture, findings: [], ruleLayer }), "2.4.1");
+  assert.equal(outcome.outcome, "failed", outcome.reason);
+  assert.match(outcome.reason, NOT_COLLECTED);
+});
