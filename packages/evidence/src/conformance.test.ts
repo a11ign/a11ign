@@ -777,6 +777,37 @@ test("a budget that covered every control says so, rather than saying nothing", 
   assert.doesNotMatch(said, /NOT ACTIVATED/);
 });
 
+test("a control never offered is said so with the worker's reason, not counted as a spent budget (A11-1122)", () => {
+  const said = withBudget({ fields: 12, allowed: 0, skipped: 0, exhausted: false, notReached: 12,
+    notReachedWhy: "the press walk failed: moveToPreviousFormField timed out after 6000ms" });
+  assert.match(said, /12 of 12 form control\(s\) were NEVER OFFERED to the activation probe \(the press walk failed: moveToPreviousFormField timed out after 6000ms\), so any absence/);
+  assert.match(said, /statement about this capture and not about the page/);
+  assert.doesNotMatch(said, /Every one of|budget ran out|NOT ACTIVATED/);
+});
+
+test("refused and never-offered controls are each counted, against one total", () => {
+  const said = withBudget({ fields: 10, allowed: 3, skipped: 2, exhausted: true, notReached: 5,
+    notReachedWhy: "the press walk ended early: deadline" });
+  assert.match(said, /2 of 10 form control\(s\) were NOT ACTIVATED/);
+  assert.match(said, /5 of 10 form control\(s\) were NEVER OFFERED/);
+  assert.doesNotMatch(said, /Every one of/);
+});
+
+test("the reason is put on one line, and a mark with none still says the controls were never offered", () => {
+  const counts = { fields: 4, allowed: 0, skipped: 0, exhausted: false, notReached: 4 };
+  assert.match(withBudget({ ...counts, notReachedWhy: "the press walk failed: boom\n    at next\n" }),
+    /\(the press walk failed: boom at next\)/);
+  assert.match(withBudget(counts), /4 of 4 [^(]*\(s\) were NEVER OFFERED [^(]*\(the capture recorded no reason\)/);
+});
+
+test("activationBudgetFromDiagnostics reads the never-offered count and its reason", () => {
+  const read = activationBudgetFromDiagnostics([
+    { event: "activationBudget", budgetMs: 1000, spentMs: 0, allowed: 0, skipped: 0, exhausted: false,
+      fields: 12, notReached: 12, notReachedWhy: "the press walk failed: boom" }]);
+  assert.deepEqual(read, { fields: 12, allowed: 0, skipped: 0, exhausted: false, notReached: 12,
+    notReachedWhy: "the press walk failed: boom" });
+});
+
 test("no budget, or no controls, states nothing at all", () => {
   // A configured form activates exactly the control the author named and keeps no budget; a page with no
   // form controls consulted none. Neither is a coverage claim, and inventing one would be the defect.
