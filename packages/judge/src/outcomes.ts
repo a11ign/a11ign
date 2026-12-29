@@ -359,6 +359,18 @@ const EXAMINED_ONE_REASON: Readonly<Record<string, string>> = {
     + "page, so this is undetermined rather than clean.",
 };
 
+/** The criteria read from what pressing the page's first link did (`probeRouteChange`). */
+const ROUTE_PRESS_CRITERIA: readonly string[] = ["2.4.1", "2.4.2"];
+
+/**
+ * A press that timed out or threw carries an `error`, or `announced: null` (A11-1105): we failed to measure, which is not
+ * the page having nothing. `""` with no `error` is real silence, and is not this.
+ */
+function routePressUnmeasured(capture: CaptureEvidence): boolean {
+  const route = probeChannelOf(capture, "routeChange");
+  return Boolean(route?.error) || route?.announced === null;
+}
+
 /**
  * Is there anything on this page for the criterion to be about?
  *
@@ -369,6 +381,7 @@ const EXAMINED_ONE_REASON: Readonly<Record<string, string>> = {
  */
 function applicabilityOf(criterion: string, capture: CaptureEvidence):
   "applicable" | "empty" | "notProbed" | "unrecognised" | "examinedOne" {
+  if (ROUTE_PRESS_CRITERIA.includes(criterion) && routePressUnmeasured(capture)) return "notProbed";
   return PROBE_APPLICABILITY[criterion]?.(capture) ?? channelApplicabilityOf(criterion, capture);
 }
 

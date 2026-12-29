@@ -270,6 +270,11 @@ export interface CaptureInteraction {
     navigated?: boolean;
     /** What one Tab landed on immediately after the activation, before anything rewound the caret. */
     nextFocusAfter?: string | null;
+    /**
+     * What was said when the link was pressed. `""` is silence: the press ended and nothing was heard. `null` is NOT
+     * MEASURED (the press timed out or threw), with the reason in `error`, and must never be read as silence.
+     */
+    announced?: string | null;
     error?: string;
   };
   /**
@@ -395,6 +400,8 @@ export interface CaptureResult {
      * or the worker release is before 0.14.0.
      */
     leftOpen?: string[];
+    /** A11-1122: the step of this probe that failed, so what it would have read was not measured. */
+    failed?: { step: string; message: string };
     activated?: number;
     stop?: { prev: string; next: string };
   }>;
