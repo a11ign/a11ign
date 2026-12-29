@@ -171,6 +171,10 @@ const AUTH_REMEDIATION: Record<AuthFault, FaultRemediation> = {
 const OWN_BACKEND = "This only happens on a capture that asked for `screenReaderBackend: \"own\"`, the worker's own NVDA build. ";
 const OWN_LOG = "the worker's message, which says what was missed. If you operate the worker, its log for that capture.";
 
+/** The retry made for a page that was not there to read. The worker skips it for either of the two reasons named here. */
+const PAGE_LOAD_RETRIED = "The worker has already tried once more on a new browser, unless too little of its time was left "
+  + "or it had retried several captures in a row. ";
+
 export const FAULT_REMEDIATION: Record<string, FaultRemediation> = {
   ...AUTH_REMEDIATION,
   "screen-reader-mute": {
@@ -272,17 +276,17 @@ export const FAULT_REMEDIATION: Record<string, FaultRemediation> = {
   "page-never-answered": {
     what: "The browser on the worker could not ask the page anything while it loaded: the page's renderer crashed, "
       + "or it gave no reply, or the server had not answered. The worker's message says which.",
-    tryThis: "The worker normally has already tried once more on a new browser. Run the capture again, because a "
-      + "crash comes and goes on the same page. If the message says the server had not answered, check the URL "
-      + "from where the worker sits.",
+    tryThis: PAGE_LOAD_RETRIED
+      + "Run the capture again, because a crash comes and goes on the same page. If the message says the server had "
+      + "not answered, check the URL from where the worker sits.",
     whereToLook: "the worker's message.",
   },
   "page-never-drew": {
     what: "The page did not finish arriving (its HTML was still coming when the load limit passed), or the browser "
       + "shows nothing of it.",
-    tryThis: "The worker normally has already tried once more on a new browser. Run the capture again; if it "
-      + "repeats, open the URL in an ordinary browser from where the worker sits and look for a response that "
-      + "never ends or a page that stays blank.",
+    tryThis: PAGE_LOAD_RETRIED
+      + "Run the capture again; if it repeats, open the URL in an ordinary browser from where the worker sits and "
+      + "look for a response that never ends or a page that stays blank.",
     whereToLook: "the worker's message, and the page's own server.",
   },
   "focus-walk-deadline": {

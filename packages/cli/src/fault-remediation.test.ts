@@ -272,13 +272,16 @@ test("auth-state-refused-by-rule-layer does not send a person to sign in again: 
   assert.notEqual(entry.tryThis, FAULT_REMEDIATION["auth-state-expired"].tryThis);
 });
 
+// The two cases in which the worker skips the retry are part of the sentence, so it is not read as "always".
+const ALREADY_RETRIED =
+  /worker has already tried once more on a new browser, unless too little of its time was left or it had retried several captures in a row\./;
+
 test("page-never-answered names the retry already made, and leaves which of its causes to the worker's message", () => {
   const entry = FAULT_REMEDIATION["page-never-answered"];
   assert.ok(entry, "the fault has no entry");
   assert.match(entry.what, /renderer crashed, or it gave no reply, or the server had not answered/);
   assert.match(entry.what, /The worker's message says which\.$/);
-  // Not "always": the worker skips the retry when too little of its time is left, or after too many in a row.
-  assert.match(entry.tryThis, /worker normally has already tried once more on a new browser/);
+  assert.match(entry.tryThis, ALREADY_RETRIED);
   assert.match(entry.tryThis, /Run the capture again/);
   assert.match(entry.tryThis, /server had not answered, check the URL from where the worker sits/);
   assert.match(entry.whereToLook, /worker's message/);
@@ -290,7 +293,7 @@ test("page-never-drew names the retry already made and both ways a page is not t
   const entry = FAULT_REMEDIATION["page-never-drew"];
   assert.ok(entry, "the fault has no entry");
   assert.match(entry.what, /HTML was still coming when the load limit passed\), or the browser shows nothing/);
-  assert.match(entry.tryThis, /worker normally has already tried once more on a new browser/);
+  assert.match(entry.tryThis, ALREADY_RETRIED);
   assert.match(entry.tryThis, /from where the worker sits and look for a response that never ends or a page that stays blank/);
   assert.match(entry.whereToLook, /page's own server/);
 });
