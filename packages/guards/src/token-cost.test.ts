@@ -19,10 +19,12 @@ import { problemWithReading } from "./reading-contract-fixture.ts";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import type { Call, Pull, Window } from "../../../scripts/token-cost.ts";
 import type { Targets } from "../../../scripts/ci-health.ts";
+import { toolExportPath } from "../../../scripts/agent-org-newest-tag.ts";
 const tc = await import("../../../scripts/token-cost.ts");
 const ci = await import("../../../scripts/ci-health.ts");
 
@@ -780,7 +782,7 @@ test("renderReadingText: a call with no price is named, and a week with none say
   assert.doesNotMatch(tc.renderReadingText(readingInputs({ calls: [call({ id: "a" })], merged: 2 })), /no price/);
 });
 
-test("handToBoard: the reading is handed to `agent-org reading:put` as a file, and the file is gone after", () => {
+test("handToBoard: the reading is handed to `atomaut reading:put` as a file, and the file is gone after", () => {
   const reading = tc.renderReading(readingInputs({ calls: [call({ id: "a" })], merged: 2 }));
   const seen: { file: string, body: unknown }[] = [];
   const said = tc.handToBoard(reading, (file) => {
@@ -799,7 +801,7 @@ test("handToBoard: a failing `reading:put` fails the run, naming the command and
   assert.throws(() => tc.handToBoard(reading, (path) => {
     file = path;
     throw new Error("reading:put: name must be lower-case words");
-  }), /`agent-org reading:put` failed, so the board has not been handed this week: reading:put: name must be lower-case words/);
+  }), /`atomaut reading:put` failed, so the board has not been handed this week: reading:put: name must be lower-case words/);
   assert.throws(() => readFileSync(file, "utf8"), /ENOENT/);
 });
 
@@ -848,41 +850,55 @@ test("the weekly unit names the week its timer's day closed, under a pinned cloc
   }
 });
 
-// ---- the script end to end, over a `gh` that finds no merged pull request and an `agent-org` that records (A11-548) ----
+// ---- the script end to end, over a `gh` that finds no merged pull request and an installed tool that records (A11-548) ----
 
 const SCRIPT = join(import.meta.dirname, "../../../scripts/token-cost.ts");
 
-/** A `gh` that answers every `gh api -i` with an empty list, and an `agent-org` that logs its arguments and keeps the file `reading:put` is given. */
+/**
+ * An installed tool at `dir/tool` whose declared `atomaut` bin runs `body`; `bin` is what its `package.json` declares. Its `leak-patterns`
+ * export forwards to the real tool's, because the script imports it through the same `AGENT_ORG_TOOL` and its leak check must stay real.
+ */
+function fakeTool(dir: string, body: string, bin: Record<string, string> = { atomaut: "cli.cjs" }) {
+  const tool = join(dir, "tool");
+  mkdirSync(tool, { recursive: true });
+  writeFileSync(join(tool, "package.json"), JSON.stringify({ name: "atomaut", bin, exports: { "./leak-patterns": "./leak.mjs" } }));
+  writeFileSync(join(tool, "leak.mjs"), `export * from ${JSON.stringify(pathToFileURL(toolExportPath("leak-patterns")).href)};\n`);
+  writeFileSync(join(tool, "cli.cjs"), body);
+}
+
+/** A `gh` that answers every `gh api -i` with an empty list, and a tool that logs its arguments and keeps the file `reading:put` is given. */
 function fakeTools(dir: string) {
   writeFileSync(join(dir, "gh"), `#!/bin/sh
 echo "$@" >> "$FAKE_LOG.gh"
 printf 'HTTP/2 200\\r\\nx-ratelimit-remaining: 4999\\r\\nx-ratelimit-limit: 5000\\r\\nx-ratelimit-resource: core\\r\\n\\r\\n[]'
 `);
-  writeFileSync(join(dir, "agent-org"), `#!/bin/sh
-echo "$@" >> "$FAKE_LOG"
-cp "\${2#--file=}" "$FAKE_LOG.reading"
-echo "reading queued for the board"
-`);
   chmodSync(join(dir, "gh"), EXECUTABLE);
-  chmodSync(join(dir, "agent-org"), EXECUTABLE);
+  fakeTool(dir, `const fs = require("node:fs");
+const args = process.argv.slice(2);
+fs.appendFileSync(process.env.FAKE_LOG, args.join(" ") + "\\n");
+fs.copyFileSync(args[1].slice("--file=".length), process.env.FAKE_LOG + ".reading");
+console.log("reading queued for the board");
+`);
 }
 
+/** The PATH holds no launcher of the tool (only `gh`, node and the system's own), so the script can reach the fake only through `AGENT_ORG_TOOL`. */
 function runScript(dir: string, args: string[]) {
   const transcripts = join(dir, "transcripts");
   mkdirSync(transcripts, { recursive: true });
   return spawnSync(process.execPath, [SCRIPT, `--transcripts=${transcripts}`, ...args], {
-    encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, FAKE_LOG: join(dir, "agent-org.log") },
+    encoding: "utf8",
+    env: { ...process.env, PATH: [dir, dirname(process.execPath), "/usr/bin", "/bin"].join(":"), AGENT_ORG_TOOL: join(dir, "tool"), FAKE_LOG: join(dir, "tool.log") },
   });
 }
 
-test("token-cost.ts --post --week=<Monday> hands the week's reading to `agent-org reading:put` and prints what it said", { skip: process.platform === "win32" }, () => {
+test("token-cost.ts --post --week=<Monday> hands the week's reading to `atomaut reading:put` and prints what it said", { skip: process.platform === "win32" }, () => {
   const dir = mkdtempSync(join(tmpdir(), "token-cost-main-"));
   try {
     fakeTools(dir);
     const out = runScript(dir, ["--post", "--week=2026-10-05"]);
     assert.equal(out.status, 0, out.stderr);
-    assert.match(readFileSync(join(dir, "agent-org.log"), "utf8"), /^reading:put --file=\S+reading\.json\n$/);
-    const reading = JSON.parse(readFileSync(join(dir, "agent-org.log.reading"), "utf8"));
+    assert.match(readFileSync(join(dir, "tool.log"), "utf8"), /^reading:put --file=\S+reading\.json\n$/);
+    const reading = JSON.parse(readFileSync(join(dir, "tool.log.reading"), "utf8"));
     assert.equal(problemWithReading(reading), null);
     assert.deepEqual({ name: reading.name, period: reading.period, cadenceDays: reading.cadenceDays }, { name: "token-cost", period: "2026-10-05", cadenceDays: 7 });
     assert.match(out.stdout, /reading queued for the board\n$/);
@@ -896,9 +912,9 @@ test("token-cost.ts without --post hands nothing to the board (control: with it,
   try {
     fakeTools(dir);
     assert.equal(runScript(dir, ["--week=2026-10-05"]).status, 0);
-    assert.equal(existsSync(join(dir, "agent-org.log")), false);
+    assert.equal(existsSync(join(dir, "tool.log")), false);
     assert.equal(runScript(dir, ["--week=2026-10-05", "--post"]).status, 0);
-    assert.equal(existsSync(join(dir, "agent-org.log")), true);
+    assert.equal(existsSync(join(dir, "tool.log")), true);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -914,23 +930,45 @@ test("token-cost.ts --post refuses a window that is not the week's before it rea
     const days = runScript(dir, ["--post", "--since=2026-09-25", "--until=2026-09-26T00:00:00Z"]);
     assert.notEqual(days.status, 0);
     assert.match(days.stderr, /is not a whole week from a Monday/);
-    assert.equal(existsSync(join(dir, "agent-org.log")), false);
+    assert.equal(existsSync(join(dir, "tool.log")), false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test("token-cost.ts --post fails, naming the command, when `agent-org reading:put` does (control: the same run with it working succeeds above)", { skip: process.platform === "win32" }, () => {
+test("token-cost.ts --post fails, naming the command, when `atomaut reading:put` does (control: the same run with it working succeeds above)", { skip: process.platform === "win32" }, () => {
   const dir = mkdtempSync(join(tmpdir(), "token-cost-main-"));
   try {
     fakeTools(dir);
-    writeFileSync(join(dir, "agent-org"), "#!/bin/sh\necho 'reading:put: not a reading' >&2\nexit 2\n");
+    fakeTool(dir, `console.error("reading:put: not a reading");\nprocess.exit(2);\n`);
     const out = runScript(dir, ["--post", "--week=2026-10-05"]);
     assert.notEqual(out.status, 0);
-    assert.match(out.stderr, /`agent-org reading:put` failed, so the board has not been handed this week/);
+    assert.match(out.stderr, /`atomaut reading:put` failed, so the board has not been handed this week: [^]*reading:put: not a reading/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("token-cost.ts --post fails before it reads GitHub when the tool declares no `atomaut` (control: without --post the same run succeeds)", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "token-cost-main-"));
+  try {
+    fakeTools(dir);
+    fakeTool(dir, "", {});
+    const out = runScript(dir, ["--post", "--week=2026-10-05"]);
+    assert.notEqual(out.status, 0);
+    assert.match(out.stderr, /declares no `atomaut`/);
+    assert.equal(existsSync(join(dir, "tool.log.gh")), false);
+    const plain = runScript(dir, ["--week=2026-10-05"]);
+    assert.equal(plain.status, 0, plain.stderr);
+    assert.equal(existsSync(join(dir, "tool.log.gh")), true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the weekly unit updates the checkout with the launcher the host has, and a failed update does not stop the reading", () => {
+  const lines = readFileSync(UNIT_FILE, "utf8").split("\n");
+  assert.deepEqual(lines.filter((line) => line.startsWith("ExecStartPre=")), ["ExecStartPre=-%h/.local/bin/atomaut primary:update"]);
 });
 
 test("token-cost.ts --post makes no GitHub write: every `gh` call it runs is a read, none names a comment, an issue, or a method other than GET (A11-677)", { skip: process.platform === "win32" }, () => {
@@ -938,7 +976,7 @@ test("token-cost.ts --post makes no GitHub write: every `gh` call it runs is a r
   try {
     fakeTools(dir);
     assert.equal(runScript(dir, ["--post", "--week=2026-10-05"]).status, 0);
-    const calls = readFileSync(join(dir, "agent-org.log.gh"), "utf8").trim().split("\n");
+    const calls = readFileSync(join(dir, "tool.log.gh"), "utf8").trim().split("\n");
     assert.ok(calls.length > 0, "the script read GitHub at all, so the assertions below see its calls (control)");
     for (const call of calls) {
       assert.doesNotMatch(call, /issues|comments|--method|-X\b|-f\b|-F\b|--field|--input/, call);
