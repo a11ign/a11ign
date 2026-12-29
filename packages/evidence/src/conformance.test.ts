@@ -808,6 +808,14 @@ test("activationBudgetFromDiagnostics reads the never-offered count and its reas
     notReachedWhy: "the press walk failed: boom" });
 });
 
+test("only a count of one or more is read as never offered", () => {
+  const read = (notReached: unknown) => activationBudgetFromDiagnostics([
+    { event: "activationBudget", allowed: 0, skipped: 0, fields: 1, notReached }])!.notReached;
+  assert.equal(read(1), 1);
+  assert.equal(read(0), undefined);
+  assert.equal(read("1"), undefined);
+});
+
 test("no budget, or no controls, states nothing at all", () => {
   // A configured form activates exactly the control the author named and keeps no budget; a page with no
   // form controls consulted none. Neither is a coverage claim, and inventing one would be the defect.
