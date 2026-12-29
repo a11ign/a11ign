@@ -982,9 +982,37 @@ test("token-cost.ts --post fails before it reads GitHub when the declared `atoma
   }
 });
 
-test("the weekly unit updates the checkout with the launcher the host has, and a failed update does not stop the reading", () => {
-  const lines = readFileSync(UNIT_FILE, "utf8").split("\n");
-  assert.deepEqual(lines.filter((line) => line.startsWith("ExecStartPre=")), ["ExecStartPre=-%h/.local/bin/atomaut primary:update"]);
+/**
+ * The unit's start by systemd's rule: each `ExecStartPre` in order, then `ExecStart` (its node call echoed); a command that fails ends the
+ * start unless its line begins with `-`. `%h` is `home`.
+ */
+function startUnit(home: string, env: NodeJS.ProcessEnv) {
+  const pre = "ExecStartPre=";
+  for (const line of readFileSync(UNIT_FILE, "utf8").split("\n").filter((l) => l.startsWith(pre))) {
+    const command = line.slice(pre.length);
+    const [program, ...args] = command.replace(/^-/, "").replaceAll("%h", home).split(" ");
+    const ran = spawnSync(program, args, { encoding: "utf8", env });
+    if (ran.status !== 0 && !command.startsWith("-")) return ran;
+  }
+  return spawnSync("/bin/sh", ["-c", unitArgument()], { encoding: "utf8", env });
+}
+
+test("the weekly unit updates the checkout with the launcher the host has, and a failed update does not stop the reading", { skip: process.platform === "win32" }, () => {
+  const home = mkdtempSync(join(tmpdir(), "token-cost-unit-"));
+  try {
+    const bin = join(home, ".local", "bin");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, "atomaut"), `#!/bin/sh\necho "$@" >> "${home}/calls"\nexit "$UPDATE_EXIT"\n`);
+    chmodSync(join(bin, "atomaut"), EXECUTABLE);
+    for (const exit of ["0", "1"]) {
+      rmSync(join(home, "calls"), { force: true });
+      const out = startUnit(home, { ...process.env, UPDATE_EXIT: exit });
+      assert.equal(readFileSync(join(home, "calls"), "utf8"), "primary:update\n", `update exit ${exit}`);
+      assert.match(out.stdout, /^scripts\/token-cost\.ts --post --week=/, `update exit ${exit}: ${out.stderr}`);
+    }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });
 
 test("token-cost.ts --post makes no GitHub write: every `gh` call it runs is a read, none names a comment, an issue, or a method other than GET (A11-677)", { skip: process.platform === "win32" }, () => {
