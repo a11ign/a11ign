@@ -6,7 +6,8 @@
  * `../../nvda-worker/src/` import was true in this tree and nowhere else, and the layer is to leave for its own repository.
  * `@a11ign/screenreader-worker` is still deliberately not a RUNTIME dependency of this package (see `fault-remediation.ts`'s header);
  * a TEST names it because the fault codes are an agreement between the two. The name reads the INSTALLED release, so a pin that
- * moves to a release with a new code fails here until the code has an entry.
+ * moves to a release with a new code fails here until the code has an entry. A code that needs its entry BEFORE the pin moves
+ * is named in `AHEAD_OF_PIN`.
  *
  * PLUS the one JUDGE-layer fault code (#81), read the same way but from Python source text rather than
  * imported (this package cannot `import` Python) — `score.py`'s `FAULT = "..."` class attribute, pulled
@@ -48,9 +49,14 @@ function captureDoubtCodes(): string[] {
   return match ? [...match[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]) : [];
 }
 
+// A11-1121: released codes the installed worker does not have yet. A trial box runs a newer worker than the pin, so a person can
+// meet them already. The change that pins a release holding one deletes it here; a test below fails until it does.
+const AHEAD_OF_PIN = ["page-never-answered", "page-never-drew"];
+
 // PLUS ADR 0038's thirteen named errors: client-side like the doubts, listed by `auth/auth-faults.ts` as a runtime array
 // (so no scrape is needed), and read from there rather than re-typed, so a code added there without an entry fails.
-const KNOWN_FAULTS: string[] = [...Object.values(FAULT), ...judgeLayerFaultCodes(), ...captureDoubtCodes(), ...AUTH_FAULTS];
+const KNOWN_FAULTS: string[] = [...Object.values(FAULT), ...judgeLayerFaultCodes(), ...captureDoubtCodes(), ...AUTH_FAULTS,
+  ...AHEAD_OF_PIN];
 
 test("the discovery finds a non-trivial population -- vacuity guard for the walk itself", () => {
   assert.ok(KNOWN_FAULTS.length >= 5,
@@ -63,6 +69,14 @@ test("the CaptureDoubt scrape finds both known values -- vacuity guard for #398'
   assert.deepEqual([...doubts].sort(), ["contained", "wrong-content"],
     `found ${JSON.stringify(doubts)} -- either verify.ts's CaptureDoubt union changed shape or the regex `
     + "broke; both are worth knowing about before trusting KNOWN_FAULTS");
+});
+
+test("A11-1121: a code listed ahead of the pin is absent from the installed worker", () => {
+  assert.ok(AHEAD_OF_PIN.length > 0, "nothing is ahead of the pin: delete AHEAD_OF_PIN and this test");
+  const installed: string[] = Object.values(FAULT);
+  const arrived = AHEAD_OF_PIN.filter((code) => installed.includes(code));
+  assert.deepEqual(arrived, [],
+    `the installed worker now has ${arrived.join(", ")} -- delete from AHEAD_OF_PIN, FAULT already covers it`);
 });
 
 test("every declared fault code has a remediation entry with all three fields, non-empty", () => {
@@ -256,4 +270,27 @@ test("auth-state-refused-by-rule-layer does not send a person to sign in again: 
   assert.match(entry.tryThis, /--no-axe/);
   assert.match(entry.tryThis, /--login-flow/);
   assert.notEqual(entry.tryThis, FAULT_REMEDIATION["auth-state-expired"].tryThis);
+});
+
+test("page-never-answered names the retry already made, and leaves which of its causes to the worker's message", () => {
+  const entry = FAULT_REMEDIATION["page-never-answered"];
+  assert.ok(entry, "the fault has no entry");
+  assert.match(entry.what, /renderer crashed, or it gave no reply, or the server had not answered/);
+  assert.match(entry.what, /The worker's message says which\.$/);
+  // Not "always": the worker skips the retry when too little of its time is left, or after too many in a row.
+  assert.match(entry.tryThis, /worker normally has already tried once more on a new browser/);
+  assert.match(entry.tryThis, /Run the capture again/);
+  assert.match(entry.tryThis, /server had not answered, check the URL from where the worker sits/);
+  assert.match(entry.whereToLook, /worker's message/);
+  // The code covers three causes and the crash is not proven on Edge, so no browser defect is named as the reason.
+  assert.doesNotMatch(Object.values(entry).join(" "), /CHECK|sizes=|Chromium/);
+});
+
+test("page-never-drew names the retry already made and both ways a page is not there to read", () => {
+  const entry = FAULT_REMEDIATION["page-never-drew"];
+  assert.ok(entry, "the fault has no entry");
+  assert.match(entry.what, /HTML was still coming when the load limit passed\), or the browser shows nothing/);
+  assert.match(entry.tryThis, /worker normally has already tried once more on a new browser/);
+  assert.match(entry.tryThis, /from where the worker sits and look for a response that never ends or a page that stays blank/);
+  assert.match(entry.whereToLook, /page's own server/);
 });
