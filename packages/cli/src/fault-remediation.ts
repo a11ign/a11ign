@@ -18,7 +18,7 @@ import type { AuthFault } from "./auth/auth-faults.js";
  * there is no screen reader; see `cli.ts`'s own comment on `no-win32-imports.test.ts`'s finding). So the
  * worker's fault-code STRINGS below are copied rather than imported, and pinned equal to the installed
  * package's `FAULT` values by `fault-remediation.test.ts`, which imports them in a TEST only, never as a
- * production import.
+ * production import. A code of a release this repository does not pin yet is listed there as ahead of the pin.
  *
  * #398 EXTENDED THIS TABLE TO CLIENT-SIDE DOUBTS, NOT ONLY WORKER FAULTS: `wrong-content` and
  * `contained` are `CaptureDoubt`'s two values (`@a11ign/evidence/verify`) — a capture the worker
@@ -171,6 +171,10 @@ const AUTH_REMEDIATION: Record<AuthFault, FaultRemediation> = {
 const OWN_BACKEND = "This only happens on a capture that asked for `screenReaderBackend: \"own\"`, the worker's own NVDA build. ";
 const OWN_LOG = "the worker's message, which says what was missed. If you operate the worker, its log for that capture.";
 
+/** The retry made for a page that was not there to read. The worker skips it for either of the two reasons named here. */
+const PAGE_LOAD_RETRIED = "The worker has already tried once more on a new browser, unless too little of its time was left "
+  + "or it had retried several captures in a row. ";
+
 export const FAULT_REMEDIATION: Record<string, FaultRemediation> = {
   ...AUTH_REMEDIATION,
   "screen-reader-mute": {
@@ -268,6 +272,22 @@ export const FAULT_REMEDIATION: Record<string, FaultRemediation> = {
     tryThis: "Running the capture again will not help: the same page opens the same dialog. Find what raises it "
       + "(a consent prompt, an unload handler) and capture a state of the page where it is not raised.",
     whereToLook: "the worker's message and the capture's `jsDialog` mark, which names the dialog's type and message.",
+  },
+  "page-never-answered": {
+    what: "The browser on the worker could not ask the page anything while it loaded: the page's renderer crashed, "
+      + "or it gave no reply, or the server had not answered. The worker's message says which.",
+    tryThis: PAGE_LOAD_RETRIED
+      + "Run the capture again, because a crash comes and goes on the same page. If the message says the server had "
+      + "not answered, check the URL from where the worker sits.",
+    whereToLook: "the worker's message.",
+  },
+  "page-never-drew": {
+    what: "The page did not finish arriving (its HTML was still coming when the load limit passed), or the browser "
+      + "shows nothing of it.",
+    tryThis: PAGE_LOAD_RETRIED
+      + "Run the capture again; if it repeats, open the URL in an ordinary browser from where the worker sits and "
+      + "look for a response that never ends or a page that stays blank.",
+    whereToLook: "the worker's message, and the page's own server.",
   },
   "focus-walk-deadline": {
     what: "The Tab walk reached its wall-clock safety limit before it came back to where it began, so the worker "
