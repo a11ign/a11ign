@@ -344,6 +344,8 @@ jobs:
           Acceptance file: ${acceptance_path}
 
           Closes: none — automated re-pin of the docs' release pins to a11ign@${VERSION} (#5224)
+
+          $(printf 'Outside-Region: %s — the release pin is moved here\n' "${paths[@]}")
           EOF
           open="$(gh api "repos/${REPO}/pulls?state=open&head=${REPO%%/*}:${BRANCH}" --jq '.[0].number // empty')"
           if [ -n "$open" ]; then
