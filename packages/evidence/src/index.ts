@@ -120,12 +120,29 @@ export interface CaptureRequest {
   reuseScreenReader?: boolean;
 
   /**
-   * Which NVDA session reads the page (A11-814). Absent means `"guidepup"`, the default. `"own"` is the worker's own
-   * NVDA build, refused with `own-nvda-not-installed` on a worker without it.
+   * Which NVDA session reads the page (A11-814). `"own"` is the worker's own NVDA build, refused with
+   * `own-nvda-not-installed` on a worker without it. Absent means the worker's default: `"own"` from worker 0.46.0 (A11-933), unless
+   * its `A11Y_SCREEN_READER_BACKEND` names `"guidepup"`, and `"guidepup"` on an older worker.
    */
   screenReaderBackend?: "guidepup" | "own";
   /** A pause in milliseconds after each key of the `"own"` session (A11-903); refused for `"guidepup"`. */
   ownStepPauseMs?: number;
+  /** With the `"own"` session: press without resting after a scroll (A11-969). */
+  ownPressAtOnce?: boolean;
+  /** With the `"own"` session, for measuring only: `false` presses without waiting for the page and NVDA's buffer to catch up (A11-1091). */
+  ownCatchUp?: boolean;
+  /** With the `"own"` session: record where the browser has the focus before each NVDA+Tab. Off when absent (A11-1124). */
+  ownFocusPlace?: "off" | "record";
+  /** With the `"own"` session, for measuring only: the moments its keys are held to (A11-1126). */
+  ownPace?: { checkpoints: object[] };
+  /** With the `"own"` session: end the wait after a press on the browser's and NVDA's signals (A11-1049). */
+  pressEnd?: "signals";
+  /** For measuring only: how long to listen on after a press's wait, in milliseconds (A11-1049). */
+  pressEndCheckMs?: number;
+  /** For measuring only: record how long each part of NVDA's start took (A11-1046). */
+  timeStart?: boolean;
+  /** For measuring only: load the page before every probe that depends on its position, not only where it has to be (A11-1046). */
+  loadBeforeEveryProbe?: boolean;
 
   /**
    * Client-minted, so it can be asked about again after a lost response — the id has to come from the
@@ -356,6 +373,26 @@ export interface CaptureResult {
     focusMovedIn: boolean | null;
     trigger: "load" | "timer" | "scroll" | "focus" | "key" | "unknown";
   }[] | null;
+  /**
+   * How this capture started: with a new NVDA and a new browser profile (capture protocol 58, A11-1046). Absent on an older
+   * worker's capture, which may carry what an earlier one left behind. The worker's own `CleanStart`, copied here because
+   * this package is types only.
+   */
+  cleanStart?: {
+    screenReader: "new";
+    browserProfile: "new";
+    prepared: boolean;
+    /** Why no start made ahead was used; absent when `prepared`. */
+    notPreparedBecause?: string;
+    startedOn: "about:blank";
+    bufferRefreshed: boolean;
+    /** How old the start made ahead was; `null` when none was used. */
+    preparedAgeMs: number | null;
+    /** How long the request waited for the start and for the clean-up before it. */
+    waitedMs: number;
+    /** Seconds each part took. */
+    seconds: Record<string, number>;
+  };
   /**
    * Each form control's `autocomplete` ATTRIBUTE, from the DOM — 1.3.5 Identify Input Purpose (#170). Same
    * contract as `media`: `autocomplete` has no accessibility-tree equivalent, `null` means the census did not

@@ -222,6 +222,8 @@ jobs:
         working-directory: ${{ runner.temp }}/clean
         env:
           A11Y_WORKER: http://127.0.0.1:8765
+          # Worker 0.46.0 reads with our own NVDA build unless it is told otherwise (A11-933), and this job installs guidepup's NVDA.
+          A11Y_SCREEN_READER_BACKEND: guidepup
           A11Y_PYTHON: python
           PAGE: https://www.w3.org/WAI/demos/bad/after/survey.html
         run: |

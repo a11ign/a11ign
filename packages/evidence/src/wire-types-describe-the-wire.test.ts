@@ -46,7 +46,7 @@ const EMITTED_INTERACTION = ["controls", "stateChanges", "formChanges", "postSub
 // while this type omitted them, which is what made `cli.ts` cast around `environment` instead of the
 // published type describing it.
 const EMITTED_RESULT = ["screenReader", "url", "task", "transcript", "structure", "interaction",
-  "capturedAt", "diagnostics", "meta", "media", "formInputs", "observed", "dialogEvents", "environment"];
+  "capturedAt", "diagnostics", "meta", "media", "formInputs", "observed", "dialogEvents", "cleanStart", "environment"];
 
 test("CaptureStructure declares every sweep a capture emits", () => {
   // Compile-time: naming each key proves it is declared. An undeclared key makes this a type error, which
@@ -73,6 +73,8 @@ test("CaptureResult declares every field a capture response carries, environment
     screenReader: "", url: "", task: "", transcript: [], structure: { headings: [], landmarks: [], formFields: [] },
     interaction: { controls: [], stateChanges: [], formChanges: [], postSubmitFields: [] },
     capturedAt: "", diagnostics: [], meta: {}, media: null, formInputs: null, observed: {}, dialogEvents: null,
+    cleanStart: { screenReader: "new", browserProfile: "new", prepared: false, notPreparedBecause: "", startedOn: "about:blank",
+      bufferRefreshed: false, preparedAgeMs: null, waitedMs: 0, seconds: {} },
     environment: {
       measuredAt: "", screenReader: "", screenReaderVersion: "", browser: "", browserVersion: "",
       guidepupVersion: "", screenReaderSettings: "", nodeVersion: "", windowsVersion: "", architecture: "",
@@ -337,7 +339,7 @@ test("#1616 every formChanges field the producer writes is declared, and none of
   // `[^}]*` (the check's original shape) stops at the FIRST `}`, so it cannot read a literal that itself
   // nests one -- #1105's conditional spread does exactly that. `literalAt` already reads a balanced
   // literal for `stateChangeSites` above; this walks the same way rather than re-deriving a second parser.
-  const open = source.match(/const entry = \{/);
+  const open = source.match(/const entry = \{(?=\s*control: phrase)/);
   assert.ok(open, "the formChanges entry literal (capture-probes.mjs) has moved -- this test checks nothing");
   const openIndex = (open.index as number) + open[0].length - 1;
   const body = literalAt(source, openIndex);

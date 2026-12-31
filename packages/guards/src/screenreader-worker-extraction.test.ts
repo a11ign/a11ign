@@ -32,7 +32,7 @@ import { parse } from "yaml";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const CONSUMED = "@a11ign/screenreader-worker";
-const CONSUMED_VERSION = "0.30.7";
+const CONSUMED_VERSION = "0.46.0";
 /** The two directories that left, and every name either has been published or reserved under. */
 const DEPARTED_DIRECTORIES = ["nvda-worker", "nvda-speech"] as const;
 /** The worker's directory, built from its name so the core's live files do not spell it (ADR 0045 cut 6, #5084): the guard still knows it until `layers.json` goes. */
@@ -253,4 +253,14 @@ test("POSITIVE CONTROL: an entry whose frontmatter names a departed package is r
     assert.deepEqual(changesetRefusals(root).sort(), [`.changeset/bad-entry.md names ${CONSUMED}`, ".changeset/speech.md names @a11ign/nvda-speech"]);
   });
   assert.deepEqual(namedInFrontmatter("no frontmatter at all"), [], "an entry with no frontmatter names nothing, rather than throwing");
+});
+
+test("A11-933: each workflow that installs guidepup's NVDA starts the worker on guidepup", () => {
+  const steps = (path: string): { id?: string; env?: Record<string, string> }[] => {
+    const file = parse(read(REPO_ROOT, path)) as { runs?: { steps: [] }; jobs?: Record<string, { steps: [] }> };
+    return file.runs?.steps ?? Object.values(file.jobs!).flatMap((one) => one.steps);
+  };
+  const starts = [...steps("action.yml").filter((step) => step.id === "capture"),
+    ...steps(".github/workflows/registry-consumer-gate.yml").filter((step) => step.id === "run")];
+  assert.deepEqual(starts.map((step) => step.env?.A11Y_SCREEN_READER_BACKEND), ["guidepup", "guidepup"]);
 });

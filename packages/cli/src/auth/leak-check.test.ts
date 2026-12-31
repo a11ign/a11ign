@@ -253,6 +253,10 @@ const ALLOWED = [
   // Its clean-exit mark (0.30.2, A11-910): the worker's own Edge `Preferences`, rewritten beside itself and renamed over, with
   // `exit_type` set to `Normal`. It adds nothing of a login or of the signed-in page.
   { file: WORKER_AUTH_FILES[1], kind: "call" }, { file: WORKER_AUTH_FILES[1], kind: "call" },
+  // Its three others (0.46.0). A blank browser profile, renamed once it is whole (A11-1046): only `about:blank` is ever opened in it, and
+  // each capture gets its own copy, deleted afterwards. And the box's error list, written beside itself and renamed over (A11-1061):
+  // closed words, a time, an id and an exit code, never a message, an address or page text.
+  { file: WORKER_AUTH_FILES[1], kind: "call" }, { file: WORKER_AUTH_FILES[1], kind: "call" }, { file: WORKER_AUTH_FILES[1], kind: "call" },
 ];
 
 test("THE TOOL WRITES NO STATE FILE: every write under the auth code and the worker's login is an allowlisted writer, with its reason", () => {

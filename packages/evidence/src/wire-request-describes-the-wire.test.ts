@@ -92,7 +92,8 @@ test("CaptureRequest declares every field server.mjs's POST /capture actually ac
     probeDialog: false, probeFocusReveal: false,
     formState, probeOrder: "focus-first", reuseBrowser: false, browser: "", reuseScreenReader: false,
     captureId: "", async: false, auth: { login: [] },
-    screenReaderBackend: "own", ownStepPauseMs: 0,
+    screenReaderBackend: "own", ownStepPauseMs: 0, ownPressAtOnce: false, ownCatchUp: false, ownFocusPlace: "record",
+    ownPace: { checkpoints: [] }, pressEnd: "signals", pressEndCheckMs: 0, timeStart: false, loadBeforeEveryProbe: false,
   };
   const declaredFields = new Set(Object.keys(declared));
 

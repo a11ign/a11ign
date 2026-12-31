@@ -576,3 +576,23 @@ to the place it was at, or ends `placeLost`. NVDA and `@guidepup/guidepup` do no
 **The cost is a recapture**, as for 41 → 50: a capture cached at 51 or below is taken again the next time its page is needed.
 Nothing deletes or rewrites a stored capture, and Foresay's frozen exam and development sets stay valid as evidence of the
 worker that took them. The fleet's pin moves separately, in `a11ign/control`, once the self-agreement gate holds (A11-932).
+
+## 52 → 68 (2026-12-31): a11ign's core takes worker 0.46.0, and the Action stays on guidepup (A11-933)
+
+`screenreader-worker` 0.46.0 moves the capture protocol from 52 to 68. `@guidepup/guidepup` stays at 0.41.1 and NVDA at 2026.3.2. From
+0.46.0 a worker reads with its own NVDA build unless `A11Y_SCREEN_READER_BACKEND` or the capture's `screenReaderBackend` names guidepup.
+The Action installs guidepup's NVDA, so it sets that variable to `guidepup` and its reader does not change. The worker's
+`src/protocol-version.ts` has the full reason of each number:
+
+- **52 → 53** (A11-918, A11-903), **55 → 56** (A11-980), **62 → 63** (A11-1080): a sweep goes back to its place whenever the page moved the focus.
+- **53 → 54** (A11-943), **56 → 57** (A11-997): NVDA+F5 is pressed only where NVDA can take it, and again when it was not confirmed.
+- **54 → 55** (A11-953): a frozen page's window history no longer holds the blank page its launch opened on.
+- **57 → 60**, **63 → 65** (A11-1046): each capture starts with a new NVDA and a new browser profile, NVDA first, and later steps load the
+  page again only where they have to.
+- **60 → 61** (A11-1076, A11-1073): a page that was not read, or never drew, fails instead of passing as an empty one.
+- **61 → 62** (A11-1049): a request may end the wait after a press on the browser's and NVDA's signals.
+- **65 → 66** (A11-1091), **67 → 68** (A11-1133): with the worker's own NVDA only, each key waits for the page near it and keeps late speech.
+- **66 → 67** (A11-1105): a followed link whose press failed is recorded as not measured.
+
+**The cost is a recapture**, as for 41 → 50: a capture cached at 52 or below is taken again the next time its page is needed.
+Nothing deletes or rewrites a stored capture. The fleet's pin moves separately, in `a11ign/control`, once the self-agreement gate holds.
