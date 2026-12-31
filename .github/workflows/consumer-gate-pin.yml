@@ -224,6 +224,8 @@ jobs:
           Acceptance file: ${acceptance_path}
 
           Closes: none -- automated regeneration of consumer-gate.yml's pin (#4331)
+
+          Outside-Region: ${FILE_PATH} — the generated file this repair rewrites
           EOF
           gh api --method POST "repos/${REPO}/pulls" -f title="consumer-gate.yml: regenerate the pin (action.yml changed)" \
             -f head="$BRANCH" -f base=main -F body=@"$body_file" --jq '"::notice::opened repair pull request #\(.number)"'
