@@ -3,7 +3,7 @@
 // THE ONE PLACE THAT KNOWS WHERE `agent-org` IS (#3534, chairman via `ceo`, 2026-10-04).
 //
 // a11ign does not DEPEND on the tool any more: no `package.json` entry, no lockfile line, no alias. The host runs the newest release tag
-// of a11ign/agent-org (`update-tool` detaches its checkout there, a11ign/a11ign#3443) while a pin in this repository ran 0.7.8 for weeks, so
+// of hey-proxie/atomaut (`update-tool` detaches its checkout there, a11ign/a11ign#3443) while a pin in this repository ran 0.7.8 for weeks, so
 // two versions of the tool were running at once and a caret on `0.x` never crosses a minor. A pin cannot be made to follow; the way to make a
 // second version impossible is to have nothing to pin. Every consumer therefore asks THIS file, and it answers in one of two ways:
 //
@@ -28,7 +28,8 @@ import { refuseUnknownFlags } from "./cli-flags.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const TOOL_ENV = "AGENT_ORG_TOOL";
-export const TOOL_REPO_URL = "https://github.com/a11ign/agent-org";
+/** Its own home, not the `a11ign/agent-org` it left: that name answers only by a redirect, and GitHub refused one clone through it with 403 (A11-933). */
+export const TOOL_REPO_URL = "https://github.com/hey-proxie/atomaut";
 /** A release tag: `v` and three numbers. `v0.22.0-rc.1` is not one, and neither is `v0.22`. */
 const STABLE_TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
 const VERSION_PARTS = 3;
@@ -125,7 +126,7 @@ export function toolBin(root: string = toolRoot()): string {
 
 /** @param {string} url @returns {string[]} */
 function remoteTags(url: string): string[] {
-  const listing = execFileSync("git", ["ls-remote", "--tags", "--refs", url], { encoding: "utf8", env: sandboxGitEnv() });
+  const listing = withRetry(() => execFileSync("git", ["ls-remote", "--tags", "--refs", url], { encoding: "utf8", env: sandboxGitEnv() }));
   return listing.split("\n").flatMap((line) => /\trefs\/tags\/(\S+)$/.exec(line)?.[1] ?? []);
 }
 
@@ -175,12 +176,33 @@ export function installToolDependencies({ dest, run = runInstall, log = console.
   return "pnpm-frozen-lockfile";
 }
 
+const FETCH_ATTEMPTS = 3;
+const FETCH_PAUSE_MS = 5_000;
+const pause = (ms: number): void => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/**
+ * One git call to GitHub, made again when it fails: an anonymous read is refused now and then, and works seconds later. The last failure is
+ * thrown as it is, so a tag or a repository that is not there still stops the job.
+ */
+export function withRetry<T>(call: () => T, { wait = pause, log = console.log }: { wait?: (ms: number) => void; log?: (line: string) => void } = {}): T {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return call();
+    } catch (error) {
+      if (attempt === FETCH_ATTEMPTS) throw error;
+      log(`agent-org-newest-tag: attempt ${attempt} of ${FETCH_ATTEMPTS} failed, trying again in ${FETCH_PAUSE_MS / 1000} s: ${(error as Error).message}`);
+      wait(FETCH_PAUSE_MS);
+    }
+  }
+}
+
 /**
  * The tool at `tag`, in `dest`, with the packages it imports (`yaml`, `tsx`, `typescript`: its own `devDependencies`) beside it.
+ * `git clone` removes what a failed attempt left in `dest`, so the next one starts on an empty folder.
  * @param {{ url: string, tag: string, dest: string }} what
  */
 function fetchTool({ url, tag, dest }: { url: string; tag: string; dest: string; }) {
-  execFileSync("git", ["clone", "--quiet", "--depth=1", `--branch=${tag}`, url, dest], { stdio: "inherit", env: sandboxGitEnv() });
+  withRetry(() => execFileSync("git", ["clone", "--quiet", "--depth=1", `--branch=${tag}`, url, dest], { stdio: "inherit", env: sandboxGitEnv() }));
   installToolDependencies({ dest });
 }
 

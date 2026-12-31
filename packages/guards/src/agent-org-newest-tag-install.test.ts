@@ -20,7 +20,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { installToolDependencies, TOOL_PNPM_VERSION } from "../../../scripts/agent-org-newest-tag.ts";
+import { installToolDependencies, TOOL_PNPM_VERSION, TOOL_REPO_URL, withRetry } from "../../../scripts/agent-org-newest-tag.ts";
 import { tempDir } from "./test-tmp.ts";
 
 type Invocation = { command: string; args: string[] };
@@ -75,4 +75,36 @@ test("the pinned pnpm is the version agent-org's own release.yml declares, not a
   // a11ign's own `packageManager` is the same pnpm today; if they drift apart on purpose, this line is the one to move, with the reason.
   const manifest = JSON.parse(readFileSync(fileURLToPath(new URL("../../../package.json", import.meta.url)), "utf8")) as { packageManager?: string };
   assert.equal(manifest.packageManager, `pnpm@${TOOL_PNPM_VERSION}`);
+});
+
+/** `withRetry` over a call that fails `failures` times, with the waits and the log kept instead of made. */
+function retried(failures: number) {
+  const seen = { calls: 0, waits: [] as number[], logged: [] as string[] };
+  const call = () => {
+    seen.calls += 1;
+    if (seen.calls <= failures) throw new Error(`refused ${seen.calls}`);
+    return "cloned";
+  };
+  const run = () => withRetry(call, { wait: (ms) => void seen.waits.push(ms), log: (line) => void seen.logged.push(line) });
+  return { seen, run };
+}
+
+test("a read of the tool's repository that GitHub refuses is made again after a pause, and one that works is made once", () => {
+  const twice = retried(2);
+  assert.equal(twice.run(), "cloned");
+  assert.deepEqual([twice.seen.calls, twice.seen.waits], [3, [5000, 5000]]);
+  assert.match(twice.seen.logged[1], /attempt 2 of 3 failed, trying again in 5 s: refused 2/);
+  const never = retried(0);
+  never.run();
+  assert.deepEqual([never.seen.calls, never.seen.waits], [1, []]);
+});
+
+test("a read that never works stops the job with its own last error", () => {
+  const always = retried(9);
+  assert.throws(always.run, /refused 3/);
+  assert.equal(always.seen.calls, 3);
+});
+
+test("the tool is read from its own home, not through the redirect of the name it left", () => {
+  assert.equal(TOOL_REPO_URL, "https://github.com/hey-proxie/atomaut");
 });
