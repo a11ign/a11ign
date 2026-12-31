@@ -599,6 +599,8 @@ runs:
       working-directory: ${{ github.action_path }}
       env:
         A11Y_WORKER: http://127.0.0.1:8765
+        # Worker 0.46.0 reads with our own NVDA build unless it is told otherwise (A11-933), and this job installs guidepup's NVDA.
+        A11Y_SCREEN_READER_BACKEND: guidepup
         FLOWS: ${{ inputs.flows }}
         LOGIN_FLOW: ${{ inputs.login-flow }}
         AUTH_STATE: ${{ inputs.auth-state }}

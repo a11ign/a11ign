@@ -167,8 +167,8 @@ const AUTH_REMEDIATION: Record<AuthFault, FaultRemediation> = {
   },
 };
 
-/** The `own-nvda-*` faults (worker 0.30.0) come only from a capture that asked for that backend, never from the default. */
-const OWN_BACKEND = "This only happens on a capture that asked for `screenReaderBackend: \"own\"`, the worker's own NVDA build. ";
+/** The `own-nvda-*` faults come only from a capture read by the worker's own NVDA build: its default from 0.46.0 (A11-933). */
+const OWN_BACKEND = "This only happens on a capture read by the worker's own NVDA build, the default from worker 0.46.0. ";
 const OWN_LOG = "the worker's message, which says what was missed. If you operate the worker, its log for that capture.";
 
 /** The retry made for a page that was not there to read. The worker skips it for either of the two reasons named here. */
@@ -289,6 +289,24 @@ export const FAULT_REMEDIATION: Record<string, FaultRemediation> = {
       + "look for a response that never ends or a page that stays blank.",
     whereToLook: "the worker's message, and the page's own server.",
   },
+  "page-not-read": {
+    what: "The screen reader read nothing of the page: no line, or only its title, its address or `blank`. The browser did not say "
+      + "that the page has nothing else to hear.",
+    tryThis: "Run the capture again: the worker treats this as recoverable, and a fresh screen reader is the known cure. If it repeats, "
+      + "open the URL in an ordinary browser from where the worker sits and check that the page has something to read.",
+    whereToLook: "the worker's message, and the page itself.",
+  },
+  "read-through-uia": {
+    what: "NVDA read the page through Windows' UI Automation instead of the browser's own interface, so it read other lines and lists "
+      + "than a person's NVDA does. The worker refused the capture.",
+    tryThis: "Run the capture again. It depends on which of NVDA and the browser is ready first, and the worker treats it as recoverable.",
+    whereToLook: "the worker's message.",
+  },
+  "edge-frozen": {
+    what: "The browser on the worker froze: its process was running and it answered nothing.",
+    tryThis: "Run the capture again. The worker treats this as recoverable, and a retry starts a new browser.",
+    whereToLook: "the worker's message. If you operate the worker, how busy the machine was at that moment.",
+  },
   "focus-walk-deadline": {
     what: "The Tab walk reached its wall-clock safety limit before it came back to where it began, so the worker "
       + "refused the capture: a walk the clock cut short differs in length from one that finished, and the two "
@@ -372,7 +390,13 @@ export const FAULT_REMEDIATION: Record<string, FaultRemediation> = {
   "own-nvda-not-installed": {
     what: "The worker has no build of its own NVDA, so it refused the capture before starting anything.",
     tryThis: OWN_BACKEND
-      + "Leave `screenReaderBackend` out to use the default, or install that build on a worker you operate.",
+      + "Install that build on a worker you operate, or start the worker with `A11Y_SCREEN_READER_BACKEND=guidepup` to use guidepup's NVDA.",
+    whereToLook: OWN_LOG,
+  },
+  "own-nvda-no-document": {
+    what: "NVDA was asked twice where its focus was and named something outside any web page, so what it read would not be your page.",
+    tryThis: OWN_BACKEND
+      + "Run the capture again. The worker treats this as recoverable.",
     whereToLook: OWN_LOG,
   },
   "own-nvda-socket-closed": {
@@ -408,7 +432,7 @@ export const FAULT_REMEDIATION: Record<string, FaultRemediation> = {
   "own-nvda-build-outdated": {
     what: "The NVDA build on the worker is older than the worker expects.",
     tryThis: OWN_BACKEND
-      + "Do not retry: a second capture meets the same build. Install the build this worker's release was made for, or leave `screenReaderBackend` out.",
+      + "Do not retry: a second capture meets the same build. Install the build this worker's release was made for, or start the worker with `A11Y_SCREEN_READER_BACKEND=guidepup`.",
     whereToLook: OWN_LOG,
   },
   "own-nvda-focus-mode": {
