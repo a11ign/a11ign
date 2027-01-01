@@ -1233,6 +1233,24 @@ test("only an entry that entered, newer than the last dialogAtStart, is a sealed
   }
 });
 
+test("a page still sealed after the entry was read from outside its modal, whatever entered says (A11-1244)", () => {
+  const noFocus = { ...entered, entered: false };
+  const capture = readWith(atStart, { ...noFocus, sealedAfter: true });
+  assert.equal(sealingModalRead(capture), "t");
+  assert.equal(captureDoubt(capture, SEALED_TITLE), "contained");
+  assert.equal(captureReachedThePage(capture), false);
+  assert.equal(sealingModalRead(readWith(atStart, { ...noFocus, name: null, sealedAfter: true })), "unnamed dialog");
+});
+
+test("an entry that did not enter, with no proof the page stayed sealed, is judged as before (A11-1244)", () => {
+  const noFocus = { ...entered, entered: false };
+  for (const mark of [{ ...noFocus, sealedAfter: false }, { ...noFocus, sealedAfter: null }, noFocus, { ...noFocus, sealedAfter: "true" }]) {
+    assert.equal(sealingModalRead(readWith(atStart, mark)), null, JSON.stringify(mark));
+    assert.equal(captureDoubt(readWith(atStart, mark), SEALED_TITLE), null, JSON.stringify(mark));
+  }
+  assert.equal(sealingModalRead(readWith(atStart, { ...noFocus, sealedAfter: true }, atStart)), null, "an earlier attempt's mark");
+});
+
 test("a sealing modal the worker could not name is still sealed", () => {
   for (const name of [null, "", "  ", 7]) {
     assert.equal(sealingModalRead(readWith(atStart, { ...entered, name })), "unnamed dialog", String(name));

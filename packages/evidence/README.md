@@ -50,9 +50,11 @@ captureReachedThePage(healthy);                // true
 captureDoubt(healthy, "Accessible Technology"); // null — no reason to distrust it
 ```
 
-A page that a modal dialog **seals** is read from inside the dialog, and its census counts the dialog's own headings.
-The worker marks that read (`sealedModal`, with `entered: true`), and such a capture is `contained` whatever the census
-says. `sealingModalRead(capture)` returns the dialog's name, or `null`.
+A page that a modal dialog **seals** is read from inside the dialog where something in it takes focus, and its census then
+counts the dialog's own headings.
+The worker marks the entry (`sealedModal`). A capture whose mark says `entered: true`, or `sealedAfter: true` (the page
+was still sealed after the entry, even if nothing in the dialog took focus), is `contained` whatever the census says.
+`sealingModalRead(capture)` returns the dialog's name, or `null`.
 
 Without that census a capture gets the benefit of the doubt: **no oracle, no verdict**. Headings are the only
 comparator used, and the reason is measured — quick navigation cannot reach a landmark that *contains* the

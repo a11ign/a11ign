@@ -1402,19 +1402,20 @@ const UNNAMED_MODAL = "unnamed dialog";
 /**
  * The name of the modal this capture was read inside, or `null` when it was read on the page.
  *
- * The worker's own rule (`sealedModalName`): the last `sealedModal` mark, only when it is newer than the last
- * `dialogAtStart` (a retried capture keeps an earlier attempt's marks), and only when its `entered` is `true`.
- * `sealed: true` with `entered: false` is not enough: the worker also writes it when the modal closed before the
- * entry finished, and then reads the page normally. A modal that closed LATER is still refused, because the
- * transcript was read inside it.
+ * The last `sealedModal` mark, only when it is newer than the last `dialogAtStart` (a retried capture keeps an
+ * earlier attempt's marks), and only when it `entered` the modal or read the page still sealed afterwards
+ * (`sealedAfter`, A11-1244: a modal that takes no focus seals the page all the same). `sealed: true` with
+ * `entered: false` is not enough: the worker also writes it when the modal closed before the entry finished, and
+ * then reads the page normally; a record from before `sealedAfter` cannot tell the two apart and is not refused.
+ * A modal that closed LATER is still refused, because the transcript was read inside it.
  */
 export function sealingModalRead(capture: CapturedAnnouncements): string | null {
   const marks: unknown[] = Array.isArray(capture.diagnostics) ? capture.diagnostics : [];
   const events = marks.map((mark) => (mark as { event?: unknown } | null)?.event);
   const at = events.lastIndexOf("sealedModal");
   if (at <= events.lastIndexOf("dialogAtStart")) return null;
-  const { entered, name } = marks[at] as { entered?: unknown; name?: unknown };
-  if (entered !== true) return null;
+  const { entered, sealedAfter, name } = marks[at] as { entered?: unknown; sealedAfter?: unknown; name?: unknown };
+  if (entered !== true && sealedAfter !== true) return null;
   return typeof name === "string" && name.trim() !== "" ? name : UNNAMED_MODAL;
 }
 
@@ -1571,7 +1572,7 @@ export function captureRanRequestedProbes(
  * `wrong-content` is "we read something else"; `contained` is "we read the right page but got almost none
  * of it", which no title check can see because the title, the URL and the dialog's own words all agree.
  *
- * A sealing modal is asked about FIRST: the mark proves focus was inside a dialog of the page, so a title that was
+ * A sealing modal is asked about FIRST: the mark proves a dialog sealed the page, so a title that was
  * not heard is that dialog's doing, and `wrong-content` would blame browser chrome and cost two more captures.
  */
 export type CaptureDoubt = "wrong-content" | "contained";

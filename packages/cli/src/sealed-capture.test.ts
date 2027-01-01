@@ -75,7 +75,7 @@ process.stdin.on("end", () => console.log(JSON.stringify({ records: [{ predictio
 
 test("warnUnverified: a sealed page's warning names the modal", () => {
   const out = capturedStderr(() => warnUnverified("contained", "Order details", "Cookies"));
-  assert.match(out, /a modal dialog \("Cookies"\) seals this page, so the screen reader read the dialog and not the page/);
+  assert.match(out, /a modal dialog \("Cookies"\) seals this page, so the screen reader could not read the page/);
 });
 
 test("a sealed capture is taken once, warned about by name, and reported as not read", async () => {

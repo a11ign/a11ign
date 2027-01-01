@@ -301,6 +301,11 @@ test("a capture held inside a consent modal is explained as such, not as browser
   }));
   assert.match(out, /reached almost none of this page/i);
   assert.match(out, /consent/i);
+  // A11-1244: a sealing dialog that takes no focus is refused too, so nothing may say the dialog was what was read.
+  assert.match(out, /of any size, is refused\./);
+  assert.match(out, /what we captured does not describe your content/);
+  assert.match(out, /would not be about your page/);
+  assert.doesNotMatch(out, /read from inside|describes? the dialog/);
   // A11-955: a sealed dialog is refused on a page of any size, so nothing may be claimed about how many headings it has.
   assert.doesNotMatch(out, /many headings/i);
   assert.doesNotMatch(out, /did not contain the page's own title/i, "that is the OTHER failure");

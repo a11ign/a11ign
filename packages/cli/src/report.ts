@@ -95,7 +95,7 @@ export interface Report {
 
 /** Why a capture is doubted, in words. */
 export function unverifiedBecause(reason: CaptureDoubt, modal: string | null | undefined): string {
-  if (modal) return `a modal dialog ("${modal}") seals this page, so the screen reader read the dialog and not the page`;
+  if (modal) return `a modal dialog ("${modal}") seals this page, so the screen reader could not read the page`;
   return reason === "contained"
     ? "the screen reader reached almost none of this page"
     : "what the screen reader announced does not match the page title, so it read something else, such as browser chrome";
