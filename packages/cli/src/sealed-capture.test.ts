@@ -89,11 +89,14 @@ test("a sealed capture is taken once, warned about by name, and reported as not 
 });
 
 /** The sealed capture as the worker marks a modal that takes no focus (A11-1244). */
-const noFocusCapture = () => ({ ...SEALED_PAIR.sealed, diagnostics: (SEALED_PAIR.sealed.diagnostics as { event?: string }[])
+const noFocusCapture = () => ({ ...SEALED_PAIR.sealed, diagnostics: (SEALED_PAIR.sealed.diagnostics as { event?: string; entered?: boolean }[])
   .map((mark) => mark.event === "sealedModal" ? { ...mark, entered: false, sealedAfter: true } : mark) });
 
 test("a modal that takes no focus and leaves the page sealed is taken once and reported as not read", async () => {
-  const run = await runCli({ capture: noFocusCapture(), title: "Order details", args: () => ["--no-axe"] });
+  const capture = noFocusCapture();
+  // The fixture was recorded with `entered: true`, which is refused anyway: prove the mark was rewritten.
+  assert.deepEqual(capture.diagnostics.filter((mark) => mark.event === "sealedModal").map((mark) => mark.entered), [false]);
+  const run = await runCli({ capture, title: "Order details", args: () => ["--no-axe"] });
   assert.equal(run.captures, 1);
   assert.match(run.stdout, /COULD NOT READ THIS PAGE/);
   assert.match(run.stdout, /a modal dialog \("t"\) seals this page, so the screen reader could not read the page/);
