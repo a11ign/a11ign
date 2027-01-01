@@ -132,8 +132,8 @@ default.
 
 ## A page behind a consent wall is REFUSED, not reported
 
-The screen reader gets held inside the modal, so the capture describes the dialog rather than the page. A page
-that a modal dialog seals, of any size, is read from inside the dialog and refused the same way.
+A modal keeps the screen reader from the page, so the capture does not describe it. A page
+that a modal dialog seals, of any size, is refused the same way, whether or not anything in the dialog takes focus.
 
 **What the CLI actually does — this paragraph used to say "the run exits 2", and it does not.** It writes a
 warning to stderr naming which kind of doubt it was (and the dialog, when one seals the page), and **the text

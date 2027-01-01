@@ -1217,12 +1217,12 @@ test("a sealing modal wins over a title that was not heard", () => {
   assert.equal(captureDoubt(readWith(atStart, entered), "Order details"), "contained");
 });
 
-test("only an entry that entered, newer than the last dialogAtStart, is a sealed read", () => {
+test("an entry that neither entered nor stayed sealed, or is older than the last dialogAtStart, is no sealed read", () => {
   const notSealed: [string, object[]][] = [
     ["no mark", [atStart]],
     ["sealed: false", [atStart, { event: "sealedModal", sealed: false, entered: false, name: null }]],
     ["sealed: null", [atStart, { event: "sealedModal", sealed: null, entered: false, name: null }]],
-    ["closed before the entry finished", [atStart, { event: "sealedModal", sealed: true, entered: false, name: "t" }]],
+    ["closed before the entry finished", [atStart, { event: "sealedModal", sealed: true, sealedAfter: false, entered: false, name: "t" }]],
     ["entered is not the boolean", [atStart, { ...entered, entered: "true" }]],
     ["an earlier attempt's mark", [atStart, entered, atStart]],
   ];
@@ -1231,6 +1231,24 @@ test("only an entry that entered, newer than the last dialogAtStart, is a sealed
     assert.equal(captureDoubt(readWith(...marks), SEALED_TITLE), null, label);
     assert.equal(captureDoubt(readWith(...marks), "Order details"), "wrong-content", label);
   }
+});
+
+test("a page still sealed after the entry is refused, whatever entered says (A11-1244)", () => {
+  const noFocus = { ...entered, entered: false };
+  const capture = readWith(atStart, { ...noFocus, sealedAfter: true });
+  assert.equal(sealingModalRead(capture), "t");
+  assert.equal(captureDoubt(capture, SEALED_TITLE), "contained");
+  assert.equal(captureReachedThePage(capture), false);
+  assert.equal(sealingModalRead(readWith(atStart, { ...noFocus, name: null, sealedAfter: true })), "unnamed dialog");
+});
+
+test("an entry that did not enter, with no proof the page stayed sealed, is judged as before (A11-1244)", () => {
+  const noFocus = { ...entered, entered: false };
+  for (const mark of [{ ...noFocus, sealedAfter: false }, { ...noFocus, sealedAfter: null }, noFocus, { ...noFocus, sealedAfter: "true" }]) {
+    assert.equal(sealingModalRead(readWith(atStart, mark)), null, JSON.stringify(mark));
+    assert.equal(captureDoubt(readWith(atStart, mark), SEALED_TITLE), null, JSON.stringify(mark));
+  }
+  assert.equal(sealingModalRead(readWith(atStart, { ...noFocus, sealedAfter: true }, atStart)), null, "an earlier attempt's mark");
 });
 
 test("a sealing modal the worker could not name is still sealed", () => {

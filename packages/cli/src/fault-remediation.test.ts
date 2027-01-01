@@ -156,6 +156,11 @@ test("worker 0.30.0 leaves a modal dialog open, so no text says Escape was tried
   assert.match(guide, /A modal dialog that is open as the page\s+loads is left open and read/);
 });
 
+test("A11-1244: a sealed page is refused whether or not its dialog takes focus, and the text says so", () => {
+  assert.match(FAULT_REMEDIATION["contained"].what, /refused the same way, whether or not anything in the dialog takes focus/);
+  assert.doesNotMatch(FAULT_REMEDIATION["contained"].what, /read from inside/);
+});
+
 test("#398: a CaptureDoubt gets the full WHAT/TRY/WHERE treatment, worded as a doubt not a failure", () => {
   const message = formatDoubtMessage("contained", "the screen reader reached almost none of this page");
   assert.match(message, /the screen reader reached almost none of this page/, "the detail must survive");
