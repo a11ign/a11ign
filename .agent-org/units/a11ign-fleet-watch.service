@@ -41,7 +41,7 @@ Environment=GH_CONFIG_DIR=/home/agent/workers/gh
 # missing file is left to the script's own CANNOT_ASK.
 EnvironmentFile=-%h/.config/a11ign/fleet.env
 
-ExecStartPre=-%h/.local/bin/agent-org primary:update
+ExecStartPre=-%h/.local/bin/atomaut primary:update
 
 # A CRASH BEFORE `main` MUST NOT READ AS ATTENTION (#4693). running the script turns an uncaught
 # ERR_MODULE_NOT_FOUND into exit 1, the same number as ATTENTION, so `SuccessExitStatus=0 1` counted every hourly

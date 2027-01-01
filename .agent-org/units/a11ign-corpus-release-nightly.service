@@ -68,7 +68,7 @@ ExecStartPre=-/bin/sh -c 'umask 077; f="$$HOME/.config/a11ign/inventory.yml"; ss
 # UPDATED FIRST, same as a11ign-fleet-gated-nightly.service's own ExecStartPre -- a firing against a stale
 # checkout could release a snapshot fetched by yesterday's `lab-fetch.yml`. The `-` prefix makes a failed
 # update non-fatal: a firing against a slightly stale checkout is worth far more than no firing at all.
-ExecStartPre=-%h/.local/bin/agent-org primary:update
+ExecStartPre=-%h/.local/bin/atomaut primary:update
 
 # THE SCRIPT IS THE LAB'S, RUN FROM THE LAB'S CHECKOUT (ADR 0045 cut 9, #5087). This repository no longer holds `corpus:release-nightly` or lays the lab: the
 # unit names `a11ign/lab`'s `scripts/corpus-release-nightly.ts` by its absolute path. The load is proved FIRST so a script that cannot load fails the unit with its own

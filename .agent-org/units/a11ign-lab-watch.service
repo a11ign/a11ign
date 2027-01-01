@@ -43,7 +43,7 @@ Environment=GH_CONFIG_DIR=/home/agent/workers/gh
 EnvironmentFile=-%h/.config/a11ign/fleet.env
 
 # UPDATED FIRST, and non-fatal, as the other units that run this checkout's code do.
-ExecStartPre=-%h/.local/bin/agent-org primary:update
+ExecStartPre=-%h/.local/bin/atomaut primary:update
 
 ExecStart=%h/.local/bin/node %h/repos/control/src/lab-watch.ts --post
 
