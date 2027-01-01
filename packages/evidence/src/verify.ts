@@ -1400,14 +1400,14 @@ export function captureReachedThePage(capture: CapturedAnnouncements): boolean {
 const UNNAMED_MODAL = "unnamed dialog";
 
 /**
- * The name of the modal this capture was read inside, or `null` when it was read on the page.
+ * The name of the modal that sealed the page while this capture read it, or `null` when nothing did.
  *
  * The last `sealedModal` mark, only when it is newer than the last `dialogAtStart` (a retried capture keeps an
  * earlier attempt's marks), and only when it `entered` the modal or read the page still sealed afterwards
  * (`sealedAfter`, A11-1244: a modal that takes no focus seals the page all the same). `sealed: true` with
  * `entered: false` is not enough: the worker also writes it when the modal closed before the entry finished, and
  * then reads the page normally; a record from before `sealedAfter` cannot tell the two apart and is not refused.
- * A modal that closed LATER is still refused, because the transcript was read inside it.
+ * A modal that closed LATER is still refused: it sealed the page while the capture was being read.
  */
 export function sealingModalRead(capture: CapturedAnnouncements): string | null {
   const marks: unknown[] = Array.isArray(capture.diagnostics) ? capture.diagnostics : [];

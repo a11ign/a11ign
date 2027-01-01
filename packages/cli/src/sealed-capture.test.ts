@@ -88,6 +88,18 @@ test("a sealed capture is taken once, warned about by name, and reported as not 
   assert.doesNotMatch(run.stdout, new RegExp(`${STUB_FINDING}|finding\\(s\\):|WCAG conformance requirements`));
 });
 
+/** The sealed capture as the worker marks a modal that takes no focus (A11-1244). */
+const noFocusCapture = () => ({ ...SEALED_PAIR.sealed, diagnostics: (SEALED_PAIR.sealed.diagnostics as { event?: string }[])
+  .map((mark) => mark.event === "sealedModal" ? { ...mark, entered: false, sealedAfter: true } : mark) });
+
+test("a modal that takes no focus and leaves the page sealed is taken once and reported as not read", async () => {
+  const run = await runCli({ capture: noFocusCapture(), title: "Order details", args: () => ["--no-axe"] });
+  assert.equal(run.captures, 1);
+  assert.match(run.stdout, /COULD NOT READ THIS PAGE/);
+  assert.match(run.stdout, /a modal dialog \("t"\) seals this page, so the screen reader could not read the page/);
+  assert.doesNotMatch(run.stdout, new RegExp(STUB_FINDING));
+});
+
 const CHROME_CAPTURE = { screenReader: "NVDA", transcript: ["Image Magnify, document"], diagnostics: [] };
 
 test("a capture that read something else is still taken three times", async () => {

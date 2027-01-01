@@ -405,8 +405,8 @@ Moved out of the two lists above when they stopped being true, each with the run
   sign-in, checkout or booking as a whole — ours or anyone's. Findings are about the page given to it, and **a
   clean report on one page is not a conformance claim for the process that page belongs to.** ADR 0011 records
   what changing this would take.
-- **A page behind a consent wall is refused, not reported.** The screen reader is held inside the modal, so
-  the capture describes the dialog rather than the page; the run exits 2 and says so. Correct, but it means
+- **A page behind a consent wall is refused, not reported.** The modal keeps the screen reader from the page, so
+  the capture does not describe it; the run exits 2 and says so. Correct, but it means
   many EU-facing commercial sites cannot be measured without dismissing consent first.
 
 ## Deferred, with the reason
