@@ -383,12 +383,12 @@ column is the key `gh api repos/a11ign/<repo> --jq .security_and_analysis` retur
 |---|---|---|---|---|---|
 | `a11ign` | on | on | off | off | off |
 | `a11ign.github.io` | on | on | off | off | off |
-| `announcement-emulator` | on | on | off | off | off |
 | `control` | on | on | off | off | off |
 | `documents` | on | on | off | off | off |
-| `eslint-plugin-clean-code` | on | on | off | off | off |
+| `foresay` | on | on | off | off | off |
 | `.github` | on | on | off | off | off |
 | `lab` | on | on | off | off | off |
+| `nvda-speech-stream` | on | on | off | off | off |
 | `screenreader-fleet` | on | on | off | off | off |
 | `screenreader-worker` | on | on | off | off | off |
 
