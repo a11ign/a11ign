@@ -114,10 +114,11 @@ export function toolExport(subpath: string): Promise<any> {
 
 /**
  * The tool's one executable, from the `bin` its `package.json` declares (`atomaut`, the tool's name since hey-proxie/atomaut#2496), as a path. A string `bin` is the package's own name, an object names it.
- * @param {string} [root]
+ * @param where the tool's folder, or the environment and repository to find it from, as `toolRoot` takes them
  * @returns {string}
  */
-export function toolBin(root: string = toolRoot()): string {
+export function toolBin(where: string | Parameters<typeof toolRoot>[0] = {}): string {
+  const root = typeof where === "string" ? where : toolRoot(where);
   const { bin } = manifestOf(root);
   const target = typeof bin === "string" ? bin : (bin && typeof bin === "object" ? (bin as Record<string, unknown>)["atomaut"] : undefined);
   if (typeof target === "string") return join(root, target);

@@ -49,6 +49,8 @@ const JOB_TOKEN = "${{ github.token }}";
 const AGREEMENT = stepScript("gate", (s) => s.name?.startsWith("The other kind of run on this head agrees") === true);
 const NO_RELEASE = stepScript("changeset", (s) => s.id === "noRelease");
 const DEPENDENCY = stepScript("changeset", (s) => s.id === "dependency");
+const CLOSES = stepScript("deliberateRefusals", (s) => s.name?.startsWith("The declared Closes matches") === true);
+const OWNED_PATHS = stepScript("ownedPaths", (s) => s.name?.startsWith("Which paths did this PR change") === true);
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
 // The fake `gh`: per endpoint, line N of `script-<key>` is the answer to call N (`ok` when the file is short), and `calls-<key>` counts them.
@@ -85,6 +87,15 @@ for arg in "$@"; do
 done
 `;
 const FAKE_SLEEP = "#!/bin/sh\nexit 0\n";
+/** The body the tool was handed, by `--body=<file>` where the step names one and by `PR_BODY` where it does not. */
+const FAKE_AGENT_ORG = `#!/bin/sh
+body="$PR_BODY"
+for arg in "$@"; do
+  case "$arg" in --body=*) body=$(cat "\${arg#--body=}") ;; esac
+done
+echo "$body" > "$FIXTURES/tool-body"
+`;
+const FAKE_GIT = "#!/bin/sh\nexit 0\n";
 
 interface Scenario { script?: Partial<Record<"runs" | "jobs" | "pulls" | "reviews" | "head", string[]>>; runs?: unknown[]; jobs?: unknown[]; reviews?: unknown[] }
 const CODE_RUN = { id: 100, created_at: "2026-10-12T10:00:00Z", display_title: "A title", status: "completed", conclusion: "success" };
@@ -94,7 +105,7 @@ const GREEN_JOBS = [{ name: "acceptance", status: "completed", conclusion: "succ
 function run(script: string, scenario: Scenario, env: Record<string, string>) {
   const dir = mkdtempSync(join(tmpdir(), "poll-5xx-"));
   mkdirSync(join(dir, "bin"));
-  for (const [name, text] of [["gh", FAKE_GH], ["node", FAKE_NODE], ["sleep", FAKE_SLEEP]]) {
+  for (const [name, text] of [["gh", FAKE_GH], ["node", FAKE_NODE], ["sleep", FAKE_SLEEP], ["agent-org", FAKE_AGENT_ORG], ["git", FAKE_GIT]]) {
     writeFileSync(join(dir, "bin", name), text);
     chmodSync(join(dir, "bin", name), 0o755);
   }
@@ -125,7 +136,7 @@ function run(script: string, scenario: Scenario, env: Record<string, string>) {
   const calls = (key: string) => readFileSync(join(dir, `calls-${key}`), "utf8").split("\n").filter(Boolean).length;
   const read = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : null);
   const nodeBody = read("node-body");
-  return { code: result.status, out: `${result.stdout}${result.stderr}`, calls, nodeBody, nodeArgs: read("node-args")?.split("\n").filter(Boolean) ?? null, nodeReviews: read("node-reviews"), output: read("github-output") };
+  return { code: result.status, out: `${result.stdout}${result.stderr}`, calls, nodeBody, nodeArgs: read("node-args")?.split("\n").filter(Boolean) ?? null, nodeReviews: read("node-reviews"), toolBody: read("tool-body"), output: read("github-output") };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
@@ -211,6 +222,30 @@ test("noRelease: a 4xx fails at once and node is never handed an empty body; fiv
   assert.equal(control.code, 0, control.out);
   assert.equal(control.nodeBody?.trim(), "no-release: the body", "the positive control: no failure, node reads the body");
 });
+
+// ---------------------------------------------------------------------------------------------------------------------------------------
+// 2a. The two steps that judge the body (A11-1249): a rerun replays the event, so its copy of the body is the old one.
+
+/** What a step that still takes the body from the event would be handed, under either name it used. */
+const STALE_EVENT_ENV = { PULL_NUMBER: "7", BASE_REF: "main", PR_BODY: "the event's body", BODY: "the event's body" };
+
+for (const [name, script] of [["closes-mismatch-check", CLOSES], ["owned-path-signoff", OWNED_PATHS]] as const) {
+  test(`${name}: the tool judges the LIVE body, read again on a 5xx or a transport error`, () => {
+    const result = run(script, { script: { pulls: ["502", "transport"] } }, STALE_EVENT_ENV);
+    assert.equal(result.code, 0, result.out);
+    assert.equal(result.calls("pulls"), 3);
+    assert.equal(result.toolBody?.trim(), "no-release: the body");
+  });
+
+  test(`${name}: a 4xx fails at once and five 5xx fail after five reads, and the tool is never handed an empty body`, () => {
+    for (const [answers, reads] of [[["404"], 1], [["500", "500", "500", "500", "500", "500"], 5]] as const) {
+      const result = run(script, { script: { pulls: [...answers] } }, STALE_EVENT_ENV);
+      assert.notEqual(result.code, 0, result.out);
+      assert.equal(result.calls("pulls"), reads);
+      assert.equal(result.toolBody, null);
+    }
+  });
+}
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
 // 2b. The `dependency` step (agent-org#1351): the reviews and the head `check` settles a refusal by.
@@ -321,13 +356,14 @@ test("dependency: a base branch with a slash in it still names its pull request"
 
 const RETRY_PATTERN = /grep -Eqi '([^']*HTTP 5\[0-9\]\[0-9\][^']*)'/;
 
-test("the three copies of the 5xx pattern are the same text (a drift here is one step retrying what the other does not)", () => {
+test("the five copies of the 5xx pattern are the same text (a drift here is one step retrying what the other does not)", () => {
   const gate = RETRY_PATTERN.exec(AGREEMENT)?.[1];
   const body = RETRY_PATTERN.exec(NO_RELEASE)?.[1];
   const reviews = RETRY_PATTERN.exec(DEPENDENCY)?.[1];
-  assert.ok(gate && body && reviews, "all three steps must carry the pattern the test looks for");
-  assert.equal(body, gate);
-  assert.equal(reviews, gate);
+  const closes = RETRY_PATTERN.exec(CLOSES)?.[1];
+  const ownedPaths = RETRY_PATTERN.exec(OWNED_PATHS)?.[1];
+  assert.ok(gate, "the gate step must carry the pattern the test looks for");
+  assert.deepEqual([body, reviews, closes, ownedPaths], [gate, gate, gate, gate]);
 });
 
 /** Every command-position `gh api|run|pr|issue` and every `agent-org` call in a step, as `job: command`. */
@@ -344,7 +380,8 @@ function ghCalls(): string[] {
 
 const SWEPT: Record<string, string> = {
   "gate: gh api": "retried: both reads go through `gh_read`, whose one `gh api` is the call found here (tested in section 1)",
-  "deliberateRefusals: gh api": "already tolerant: the label read that fails is not a hold, so `merge-guard` answers as it did before (ci-agreement-step-cancelled.test.ts)",
+  "deliberateRefusals: gh api": "two reads. The label read is already tolerant: one that fails is not a hold, so `merge-guard` answers as it did before (ci-agreement-step-cancelled.test.ts). The body read is retried (section 2a)",
+  "ownedPaths: gh api": "retried: the body read, five reads on a 5xx or a transport error, a 4xx at once (section 2a)",
   "changeset: gh api": "retried: the inline loop in the `noRelease` step and `gh_read` in the `dependency` step, five reads on a 5xx or a transport error, a 4xx at once (sections 2 and 2b)",
   "bodyEdit: gh api": "already tolerant: a failed read answers `proseOnly=false` (more checks run, never a red one) and the step still exits 0",
 };

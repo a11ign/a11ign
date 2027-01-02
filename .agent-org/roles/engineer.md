@@ -275,6 +275,6 @@ right and the block was still waste.
 **The `platform:` line is a prompt, not a gate (chairman, 2026-10-02, #3049):** it is there so you check the platform BEFORE building. It is
 optional, and its absence is never a finding; a diff that reimplements a platform feature is judged on the code like any other defect.
 
-**The tool lives in [a11ign/agent-org](https://github.com/a11ign/agent-org) (chairman, 2026-10-02, #2977):** a change to it is a pull request there, never here, where the old copy is frozen and goes in #2976. Its row stays tracked here until agent-org is a declared tracker (#2899).
+**The tool lives in [hey-proxie/atomaut](https://github.com/hey-proxie/atomaut) (chairman, 2026-10-02, #2977):** a change to it is a pull request there, never here, where the old copy is frozen and goes in #2976.
 
 A turn does not end on a background job it still needs, and a wait is never held across a turn: hand its result to a row, or declare `waiting-ci <pr>` (above), before you stop (`ceo`).

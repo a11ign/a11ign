@@ -42,7 +42,10 @@ export interface ScreenObservation {
   readonly headings: readonly string[];
   /** The signed-in check held on this page (`signed-in-check.ts`'s `loginVerdict`): the loop's exit condition. */
   readonly signedIn: boolean;
-  /** The page's static text, for the trail only: nothing that classifies a screen reads it. Absent from a reader that does not collect it. */
+  /**
+   * The page's static text, for the trail, and for a refused code shown as plain text (`refusesCode`): no screen is classified by it.
+   * Absent from a reader that does not collect it.
+   */
   readonly texts?: readonly ScreenText[];
 }
 
@@ -127,11 +130,14 @@ const alertTexts = (o: ScreenObservation): string[] => o.controls.filter((c) => 
 
 const anyMatch = (texts: readonly string[], pattern: RegExp): boolean => texts.some((text) => pattern.test(text));
 
+/** The words of a refused one-time code, whether the page marks them as an alert or shows them as plain text. */
+const CODE_REFUSED = /(invalid|incorrect|wrong|expired).{0,30}code|code.{0,30}(invalid|incorrect|wrong|expired|not valid)/i;
+
 const ENDING_MATCHERS: Record<EndingScreen, (o: ScreenObservation) => boolean> = {
   "account-blocked": (o) => anyMatch(pageTexts(o), /has been blocked|(account|user).{0,30}blocked|blocked.{0,30}(account|user)/i),
   "bot-challenge": (o) => anyMatch(pageTexts(o), /captcha|not a robot|verify (that )?you('re| are) (a )?human|are you human/i),
   "rate-limited": (o) => anyMatch(pageTexts(o), /too many (login |sign.?in )?(attempts|requests)|rate limit/i),
-  "totp-rejected": (o) => anyMatch(alertTexts(o), /(invalid|incorrect|wrong|expired).{0,30}code|code.{0,30}(invalid|incorrect|wrong|expired|not valid)/i),
+  "totp-rejected": (o) => anyMatch(alertTexts(o), CODE_REFUSED),
   "credentials-rejected": (o) =>
     anyMatch(alertTexts(o), /(wrong|incorrect|invalid) (e-?mail|username|user name|password|credentials)|email or password/i),
 };
@@ -445,13 +451,28 @@ function noteReobserved(o: ScreenObservation, state: LoopState): void {
 }
 
 /**
- * The screen just acted on is not acted on again, but a rejection lands there: a wrong code leaves the one-time-code form on
- * the page with an alert beside it (#5683). What it shows is written once per change, so the trail holds the page as it came
- * back; a poll that sees the same page again adds no branch, only the count on the acted one (#5689).
+ * Only text that appeared after the code was typed is a refusal: the code screen can carry the same words as help. A refusal the
+ * page marks as an alert is classified `totp-rejected` before this is asked.
  */
-function recordReshown(screen: Screen, o: ScreenObservation, state: LoopState): undefined {
+const refusesCode = (screen: Screen, { messages = [] }: ScreenShown): boolean =>
+  screen === "one-time-code" && anyMatch(messages.map(({ name }) => name), CODE_REFUSED);
+
+/** Ends the loop on a refusal shown as plain text; the branch holds the text. */
+function endRefused(screen: Screen, shown: ScreenShown, state: LoopState): LoopResult {
+  const outcome: LoginOutcome = "totp-rejected";
+  state.branches.push({ screen, kind: "stop", outcome, ...shown });
+  return { outcome, branches: state.branches, remedy: LOGIN_OUTCOMES[outcome].remedy };
+}
+
+/**
+ * The screen just acted on is not acted on again, but a rejection lands there: a wrong code leaves the one-time-code form on
+ * the page with an alert (#5683) or plain text beside it. What it shows is written once per change, so the trail holds the page as it
+ * came back; a poll that sees the same page again adds no branch, only the count on the acted one (#5689).
+ */
+function recordReshown(screen: Screen, o: ScreenObservation, state: LoopState): LoopResult | undefined {
   noteReobserved(o, state);
   const shown = reshownBy(o, state);
+  if (refusesCode(screen, shown)) return endRefused(screen, shown, state);
   const reading = readingOf(shown);
   if (reading === state.lastRecorded) return undefined;
   state.lastRecorded = reading;

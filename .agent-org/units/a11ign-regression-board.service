@@ -26,13 +26,9 @@ Environment=NODE_COMPILE_CACHE=%h/.cache/node-compile-cache
 # The row's last Status event reads `a11ign-ai-workers`, which is what the Done-when of #3328 reads back.
 Environment=GH_CONFIG_DIR=/home/agent/workers/gh
 
-# THE COMMAND THIS RUNS IS THE LIVE TOOL'S, NOT `pnpm exec agent-org`. `row-file --board=<n>` (a11ign/agent-org#121, #3330) is the
-# one command that boards an issue that ALREADY EXISTS, and this checkout's pinned install predates it: read live
-# 2026-10-03, `node node_modules/agent-org/src/bin.mjs row-file --board=` answers "unknown flag --board". The tool's own
-# checkout (`host.json`'s `tool`) carries it, and the work-tick unit's `update-tool` keeps that checkout current. When the
-# pin moves past the flag this line may go back to `pnpm exec`; nothing else here changes.
-# The tool resolves the project it serves from this variable and refuses to guess (`resolveHomeCheckout`).
-Environment=AGENT_ORG_HOST=%h/repos/a11y-witness/.agent-org/host.json
+# THE COMMAND IS THE INSTALLED TOOL'S, as `primary:update` is in the other units. `row-file --board=<n>` is the one command that
+# boards an issue that ALREADY EXISTS. The tool resolves the project it serves from this variable.
+Environment=ATOMAUT_HOST=%h/repos/a11y-witness/.agent-org/host.json
 
 # THE ONE OVERRIDE `row-file` NEEDS HERE, AND WHY ITS REASON IS TRUE (#1352): `row-file` refuses a launch from a checkout whose
 # `.git` is a directory, which this host's primary is, because what a policy script writes lands "in a tree other sessions
@@ -45,7 +41,7 @@ Environment="A11Y_POLICY_LAUNCH_REASON=host timer: row-file --board= calls gh, a
 # does not stop the rest: `rc` carries the failure out, so the journal shows a red line for THAT row and a red unit.
 # `--board=` leaves a row already on the board alone, in any Status, and exits 0 saying so. `--limit 200` is far above the
 # one-row-per-version rate this serves. `$$` is systemd's spelling of a literal `$`.
-ExecStart=/usr/bin/sh -c 'rows="$$(gh issue list --repo a11ign/a11ign --label regression --state open --limit 200 --json number --jq ".[].number")" || exit 1; rc=0; for n in $$rows; do %h/.local/bin/node %h/repos/agent-org/src/bin.ts row-file --board="$$n" --lane=any || rc=1; done; exit "$$rc"'
+ExecStart=/usr/bin/sh -c 'rows="$$(gh issue list --repo a11ign/a11ign --label regression --state open --limit 200 --json number --jq ".[].number")" || exit 1; rc=0; for n in $$rows; do %h/.local/bin/atomaut row-file --board="$$n" --lane=any || rc=1; done; exit "$$rc"'
 
 TimeoutStartSec=300
 

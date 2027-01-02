@@ -1019,16 +1019,24 @@ test("NEGATIVE CONTROL: a value typed by a fill: step, and one a control or an a
   }
 });
 
-test("POSITIVE CONTROL: a refusal that comes back as plain text is recorded with its role and the roles around it, and the outcome is unchanged (A11-25)", async () => {
-  const site = codeSite([["status", ""], ["generic", "", 3], ["StaticText", REFUSAL, 4]]);
+test("POSITIVE CONTROL: plain text that appears is recorded with its role and the roles around it, and the outcome is unchanged (A11-25)", async () => {
+  const NOTICE = "Something went wrong";
+  const site = codeSite([["status", ""], ["generic", "", 3], ["StaticText", NOTICE, 4]]);
   const { loop, marked, written } = await codeBranches(site);
-  const message = { role: "StaticText", name: REFUSAL, within: ["generic", "status"] };
+  const message = { role: "StaticText", name: NOTICE, within: ["generic", "status"] };
   assert.deepEqual(marked.map((b) => b.kind), ["type", "observed"]);
   assert.deepEqual(marked[1].messages, [message]);
   assert.deepEqual(marked[0].lastSeen?.messages, [message]);
   assert.deepEqual(written[1].messages, [message]);
   assert.deepEqual(written[0].lastSeen?.messages, [message]);
   assert.equal(loop?.detail.outcome, "signed-in-check-never-matched");
+});
+
+test("a refused code that comes back as plain text ends the run as totp-rejected, and the trail keeps the sentence (A11-1249)", async () => {
+  const { run, loop, written } = await codeBranches(codeSite([["StaticText", REFUSAL]]));
+  assert.equal(loop?.detail.outcome, "totp-rejected");
+  assert.match(String(run.error), /totp-rejected|one-time code/i);
+  assert.deepEqual(written.at(-1)?.messages?.map((m) => m.name), [REFUSAL]);
 });
 
 test("NEGATIVE CONTROL: an ignored node is neither a message nor one of the roles around one, and a field still hides its text through it (A11-25)", async () => {

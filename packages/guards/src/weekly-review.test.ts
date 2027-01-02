@@ -13,12 +13,15 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const review = await import("../../../scripts/weekly-review.ts");
 const {
   TITLE_PREFIX, FILING_SESSION, FIRST_REVIEW_WAITS_ON, isoWeek, isoWeekLabel, reviewTitle, filingPlan, reviewWindow,
   extractRequirements, extractQuestions, ineligibleSessions, eligible, buildBody, bodyReadFromSources,
-  ineligibleFromBody, readerFrom, recheckLastWeek, rowFileArgs,
+  ineligibleFromBody, readerFrom, recheckLastWeek, rowFileArgs, rowFileCommand,
 } = review;
 
 const utc = (iso: string) => new Date(`${iso}T00:00:00Z`);
@@ -220,10 +223,44 @@ test("recheckLastWeek ignores a row this script did not file (no Ineligible line
   assert.deepEqual(recheckLastWeek({ body: "hand-written", comments: ["Reviewer-session: worker-a"], closed: true }), { comment: null });
 });
 
-test("rowFileArgs files through agent-org row-file as the schedule, ready, out of release, from a body file", () => {
+test("rowFileArgs files through the tool's row-file as the schedule, ready, out of release, from a body file", () => {
   assert.deepEqual(rowFileArgs("Weekly outsider review 2026-W40", "/tmp/body.md"), [
-    "exec", "agent-org", "row-file", `--session=${FILING_SESSION}`, "--ready",
+    "row-file", `--session=${FILING_SESSION}`, "--ready",
     "--label", "out-of-release", "--title", "Weekly outsider review 2026-W40", "--body-file", "/tmp/body.md",
   ]);
   assert.equal(FILING_SESSION, "weekly-review-schedule");
+});
+
+/** A folder that declares an executable as the tool does, and nothing on PATH called `agent-org`. */
+function madeTool(at: string): string {
+  mkdirSync(at, { recursive: true });
+  writeFileSync(join(at, "package.json"), JSON.stringify({ bin: { atomaut: "src/bin.ts" } }));
+  return at;
+}
+
+const assertRunsMadeTool = (command: { command: string; args: string[] }, tool: string) => {
+  assert.equal(command.command, process.execPath);
+  assert.deepEqual(command.args, [join(tool, "src/bin.ts"), ...rowFileArgs("A title", "/tmp/body.md")]);
+};
+
+test("A11-1249 rowFileCommand: node runs the bin of the tool CI names in AGENT_ORG_TOOL, with no name looked up on PATH", () => {
+  const dir = mkdtempSync(join(tmpdir(), "weekly-review-tool-"));
+  try {
+    const tool = madeTool(join(dir, "tool"));
+    assertRunsMadeTool(rowFileCommand("A title", "/tmp/body.md", { env: { AGENT_ORG_TOOL: tool } }), tool);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("A11-1249 rowFileCommand: on the host, node runs the bin of the tool .agent-org/host.json names", () => {
+  const dir = mkdtempSync(join(tmpdir(), "weekly-review-host-"));
+  try {
+    const tool = madeTool(join(dir, "tool"));
+    mkdirSync(join(dir, ".agent-org"));
+    writeFileSync(join(dir, ".agent-org/host.json"), JSON.stringify({ tool }));
+    assertRunsMadeTool(rowFileCommand("A title", "/tmp/body.md", { env: {}, root: dir }), tool);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
