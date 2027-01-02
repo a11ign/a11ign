@@ -38,8 +38,8 @@ nobody had pushed, an `ANSIBLE_EXIT=2` masked by `| tail`, and three jobs run fo
   the fleet came to be on a different commit from the lab, failing with a hash mismatch that reads like a
   corrupted guest checkout. It is also **refused before anything expensive runs** if it is not on origin,
   because the control plane and the lab fetch from there.
-- **`--ref` does not choose what the workers run.** It selects the branch of the control plane. Whatever the
-  ref, the boxes get the core commit and the worker release that control's `deploy-pins.json` declares
+- **`--ref` does not choose what the workers run.** For a whole-fleet deploy it selects the branch of the
+  control plane. Whatever the ref, the boxes get the core commit and the worker release that control's `deploy-pins.json` declares
   (A11-948).
 - **It stops at the first failing stage** and names what did not run, for the reason `lab:retrain` gives: a
   pipeline that continues past a failed gate produces a number that looks exactly like a good one.

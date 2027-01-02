@@ -5,6 +5,6 @@ Closes: none — step 2 of 4 of A11-1248; the step 4 pull request closes it.
 Acceptance:
 
 ```bash
-bash -c 'set -euo pipefail; f=docs/lab-pipeline.md; ! grep -nE "a11y_git_ref|ships the ref to the workers" $f; ! tr "\n" " " < $f | grep -qE "ships the ref( >)? to the workers"'
+bash -c 'set -euo pipefail; f=docs/lab-pipeline.md; text=$(tr "\n" " " < $f); if grep -qE "a11y_git_ref|ships the ref( >)? to the workers" <<<"$text"; then exit 1; fi'
 bash -c 'set -euo pipefail; f=docs/lab-pipeline.md; grep -q "does not choose what the workers run" $f; test "$(grep -c "deploy-pins.json" $f)" -ge 3'
 ```
