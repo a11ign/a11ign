@@ -413,7 +413,7 @@ cell of the table.
   so no fixture holds a repository off.
 - **Dependabot vulnerability alerts: on.** An alert costs nothing and shows the advisory where the maintainer looks.
 - **Dependabot security updates: off.** They open individual pull requests, outside the grouped Dependabot flow that
-  `dependabot-config` (`@a11ign/toolchain`) generates, with one grouped pull request per ecosystem for minor and
+  `dependabot-config` (`@hey-proxie/toolchain`) generates, with one grouped pull request per ecosystem for minor and
   patch updates, and outside the auto-approve pipeline. The grouped update usually carries a minor or patch fix on
   its schedule, and the alert still shows in the meantime. No timing is promised.
 - **Non-provider patterns: off.** They match generic secret shapes, and the redaction and leak tests are full of

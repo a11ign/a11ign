@@ -21,7 +21,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import type { Derivation } from "../../../scripts/dependency-changeset.ts";
-import { withGitSandbox } from "@a11ign/toolchain/lib/git-sandbox";
+import { withGitSandbox } from "@hey-proxie/toolchain/lib/git-sandbox";
 
 const changeset = await import("../../../scripts/dependency-changeset.ts");
 const { RUNTIME_SECTIONS, refusalFor, entriesFor, deriveDependencyChangeset, renderEntry, parseEntry, checkEntries, compile, check, settleRefusal, clearedBy } = changeset;

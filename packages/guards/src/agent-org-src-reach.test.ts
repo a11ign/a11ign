@@ -34,7 +34,7 @@ import { readFileSync } from "node:fs";
 import { dirname, extname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { stripComments } from "@a11ign/toolchain/lib/source-text";
+import { stripComments } from "@hey-proxie/toolchain/lib/source-text";
 
 import { sandboxGitEnv } from "./git-env.ts";
 
@@ -159,7 +159,7 @@ const NOT_REACHES: Record<string, [string, string]> = {
   "an import through a declared export": ["scripts/x.mjs", 'const { checkBody } = await import("agent-org/pr-open");'],
   "a declared export in a workflow": [".github/workflows/w.yml", "          import('agent-org/acceptance-commands').then((m) => m.run())"],
   "the bin": ["scripts/x.mjs", 'spawnSync("agent-org", ["owned-path-signoff", diff]);'],
-  "the toolchain import (a package, not agent-org's src)": ["scripts/x.mjs", 'import { defineToolchainConfig } from "@a11ign/toolchain/rstest-config";'],
+  "the toolchain import (a package, not agent-org's src)": ["scripts/x.mjs", 'import { defineToolchainConfig } from "@hey-proxie/toolchain/rstest-config";'],
   "a bare import of the resolver module, which calls nothing": ["scripts/x.mjs", 'import { toolModule } from "./agent-org-newest-tag.ts";'],
   "the DEFINITION of a resolver": ["scripts/x.mjs", "export function toolPath(relative) {"],
   "AGENT_ORG_TOOL set with no src path": ["packages/guards/src/t.test.ts", 'const env = { AGENT_ORG_TOOL: join(dir, "tool") };'],

@@ -29,7 +29,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
-import { localImports } from "@a11ign/toolchain/lib/local-import-closure";
+import { localImports } from "@hey-proxie/toolchain/lib/local-import-closure";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const WORKFLOW = resolve(REPO, ".github/workflows/release.yml");

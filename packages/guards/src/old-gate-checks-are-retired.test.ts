@@ -35,7 +35,11 @@ test("ci.yml: `refusalOwners` is retired, and `gate` waits for the jobs it reads
   for (const need of needs) assert.ok(need in jobs, `\`gate\` waits for \`${need}\`, which is not a job of ci.yml`);
   const run = (gate.steps ?? []).map((step) => step.run ?? "").join("\n");
   const read = new Set([...run.matchAll(/needs\.([A-Za-z0-9_-]+)\.result/g)].map((match) => match[1]));
-  assert.deepEqual([...read].sort(), [...needs].sort(), "`gate` reads the result of every job it waits for and of no other");
+  // HEY-680: an `end-<job>` is waited for so that `gate` cannot read a run before it is ended; `run-verdict` reads those, no shell does.
+  // `board` itself stays out (#902, it does not block), so `end-board` is the one whose job `gate` does not read.
+  const checks = needs.filter((need) => !need.startsWith("end-"));
+  for (const need of needs) if (need.startsWith("end-")) assert.ok(need === "end-board" || checks.includes(need.slice("end-".length)), `\`${need}\` ends a job \`gate\` does not read`);
+  assert.deepEqual([...read].sort(), checks.sort(), "`gate` reads the result of every job it waits for and of no other");
 });
 
 test("`gate:lab-held` still refuses and names what it holds, and names no GitHub row as its owner", () => {

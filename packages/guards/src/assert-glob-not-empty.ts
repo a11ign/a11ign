@@ -38,8 +38,8 @@ import { join, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { refuseUnknownFlags, flagValue } from "@a11ign/screenreader-fleet/cli-flags";
 import { pnpmCliInvocation } from "../../../scripts/npm-cli-executable.ts";
-import { suiteStartVerdict } from "@a11ign/toolchain/lib/worktree-resolution";
-import { runUnderCap } from "@a11ign/toolchain/lib/test-memory-cap";
+import { suiteStartVerdict } from "@hey-proxie/toolchain/lib/worktree-resolution";
+import { runUnderCap } from "@hey-proxie/toolchain/lib/test-memory-cap";
 
 /**
  * Pure: which of the given globs resolved to fewer than `min` files, and how many each actually matched.
@@ -194,7 +194,7 @@ export function memberScopeLister(worktree: string, { exists = existsSync, list 
  */
 function checkResolutionBeforeRun(): boolean {
   const worktree = fileURLToPath(new URL("../../../", import.meta.url));
-  const verdict = suiteStartVerdict(worktree, { list: memberScopeLister(worktree) });
+  const verdict = suiteStartVerdict(worktree, { scope: "@a11ign", list: memberScopeLister(worktree) });
   if (verdict.action === "proceed") return true;
   process.stderr.write(`${verdict.action === "refuse" ? "REFUSING: this tree does not measure itself. " : "WARNING: "}${verdict.line}\n`);
   if (verdict.action === "refuse") process.exitCode = 1;

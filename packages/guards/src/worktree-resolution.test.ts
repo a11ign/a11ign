@@ -1,6 +1,6 @@
 /**
  * The CALLERS of the worktree-resolution floor: `assert-glob-not-empty.ts` asks it before any runner starts, and the tool's `worktree:whose`
- * prints its line. The leaf itself, its classifier and its own tests live in `@a11ign/toolchain` (`lib/worktree-resolution`, #4425): four of its
+ * prints its line. The leaf itself, its classifier and its own tests live in `@hey-proxie/toolchain` (`lib/worktree-resolution`, #4425): four of its
  * tests stayed here because they exercise a CALLER (`memberScopeLister`, a copy of `assert-glob-not-empty.ts`, the tool's CLI), not the leaf.
  *
  * CONSTRUCTED TREES, real symlinks: the classifier's whole content is what `realpath` returns, so a fake filesystem would test the string
@@ -13,7 +13,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { OVERRIDE_ENV, suiteStartVerdict } from "@a11ign/toolchain/lib/worktree-resolution";
+import { OVERRIDE_ENV, suiteStartVerdict } from "@hey-proxie/toolchain/lib/worktree-resolution";
 import { memberScopeLister } from "./assert-glob-not-empty.ts";
 import { toolBin } from "../../../scripts/agent-org-newest-tag.ts";
 
@@ -64,8 +64,8 @@ test("#3447: the floor asks only about the workspace's members, so a registry co
     const left = join(tree, "node_modules", "@a11ign", "screenreader-worker");
     mkdirSync(left, { recursive: true });
     writeFileSync(join(left, "index.mjs"), "// installed from the registry\n");
-    const asked = (): ReturnType<typeof suiteStartVerdict> => suiteStartVerdict(tree, { env: {}, list: memberScopeLister(tree) });
-    assert.equal(suiteStartVerdict(tree, { env: {} }).action, "refuse", "CONTROL: asked about every entry, the guard refuses this tree, so the lister is what changes the answer");
+    const asked = (): ReturnType<typeof suiteStartVerdict> => suiteStartVerdict(tree, { scope: "@a11ign", env: {}, list: memberScopeLister(tree) });
+    assert.equal(suiteStartVerdict(tree, { scope: "@a11ign", env: {} }).action, "refuse", "CONTROL: asked about every entry, the guard refuses this tree, so the lister is what changes the answer");
     assert.equal(asked().action, "proceed");
     // A package that is no member but is LINKED to another checkout is the broken shape whatever it is called, and is still asked about.
     const elsewhere = join(base, "other-checkout");
@@ -100,8 +100,8 @@ test("#4816: an installed layer linked into ANOTHER checkout's pnpm store is not
     linkScope(tree, join(tree, "packages", PACKAGE));
     const layers = ["screenreader-fleet", "screenreader-worker", "toolchain"];
     for (const layer of layers) linkInstalled(tree, primary, layer);
-    const asked = (): ReturnType<typeof suiteStartVerdict> => suiteStartVerdict(tree, { env: {}, list: memberScopeLister(tree) });
-    const everyEntry = suiteStartVerdict(tree, { env: {} });
+    const asked = (): ReturnType<typeof suiteStartVerdict> => suiteStartVerdict(tree, { scope: "@a11ign", env: {}, list: memberScopeLister(tree) });
+    const everyEntry = suiteStartVerdict(tree, { scope: "@a11ign", env: {} });
     assert.equal(everyEntry.action, "refuse", "CONTROL: asked about every entry (the lister before #4816), the guard refuses this tree");
     assert.match(String(everyEntry.line), /3 of 4 @a11ign\/\* resolve OUTSIDE this worktree/);
     assert.equal(asked().action, "proceed");
@@ -111,7 +111,7 @@ test("#4816: an installed layer linked into ANOTHER checkout's pnpm store is not
 test("#4816: what is still refused beside a store link -- another checkout's packages/, a member's store copy, a dangling entry", () => {
   withScratch((base) => {
     const primary = join(base, "primary");
-    const asked = (tree: string): ReturnType<typeof suiteStartVerdict> => suiteStartVerdict(tree, { env: {}, list: memberScopeLister(tree) });
+    const asked = (tree: string): ReturnType<typeof suiteStartVerdict> => suiteStartVerdict(tree, { scope: "@a11ign", env: {}, list: memberScopeLister(tree) });
     const reviewerTree = (name: string) => {
       const tree = checkout(base, name);
       linkScope(tree, join(tree, "packages", PACKAGE));
@@ -156,7 +156,7 @@ test("#3447: a tree with no packages/ directory is asked about in full -- silenc
     const tree = checkout(base, "wt-no-packages");
     mkdirSync(join(tree, "node_modules", "@a11ign", "screenreader-worker"), { recursive: true });
     rmSync(join(tree, "packages"), { recursive: true, force: true });
-    assert.equal(suiteStartVerdict(tree, { env: {}, list: memberScopeLister(tree) }).action, "refuse");
+    assert.equal(suiteStartVerdict(tree, { scope: "@a11ign", env: {}, list: memberScopeLister(tree) }).action, "refuse");
   });
 });
 
@@ -181,14 +181,15 @@ test("#2218 THE CALLER: `assert-glob-not-empty --run` refuses in a mis-wired tre
       name: "@a11ign/screenreader-fleet", type: "module", exports: { "./cli-flags": "./dist/cli-flags.mjs" },
     }));
     copyFileSync(join(REPO, "node_modules/@a11ign/screenreader-fleet/dist/cli-flags.mjs"), join(other, "dist", "cli-flags.mjs"));
-    // Since 0.7.0 that file re-exports the guard from `@a11ign/toolchain/lib/cli-flags` (#4425), so the other checkout must resolve the
+    // Since 0.7.0 that file re-exports the guard from `@hey-proxie/toolchain/lib/cli-flags` (#4425), so the other checkout must resolve the
     // toolchain too; without it the import threw ERR_MODULE_NOT_FOUND before the floor could print its refusal.
-    mkdirSync(join(base, "other-checkout", "node_modules", "@a11ign"), { recursive: true });
-    symlinkSync(realpathSync(join(REPO, "node_modules", "@a11ign", "toolchain")), join(base, "other-checkout", "node_modules", "@a11ign", "toolchain"));
+    mkdirSync(join(base, "other-checkout", "node_modules", "@hey-proxie"), { recursive: true });
+    symlinkSync(realpathSync(join(REPO, "node_modules", "@hey-proxie", "toolchain")), join(base, "other-checkout", "node_modules", "@hey-proxie", "toolchain"));
     mkdirSync(join(tree, "node_modules", "@a11ign"), { recursive: true });
+    mkdirSync(join(tree, "node_modules", "@hey-proxie"), { recursive: true });
     symlinkSync(other, join(tree, "node_modules", "@a11ign", "screenreader-fleet"));
-    // The floor's own import of the leaf (`@a11ign/toolchain/lib/worktree-resolution`) resolves from the tree it lives in, so that tree needs the toolchain too.
-    symlinkSync(realpathSync(join(REPO, "node_modules", "@a11ign", "toolchain")), join(tree, "node_modules", "@a11ign", "toolchain"));
+    // The floor's own import of the leaf (`@hey-proxie/toolchain/lib/worktree-resolution`) resolves from the tree it lives in, so that tree needs the toolchain too.
+    symlinkSync(realpathSync(join(REPO, "node_modules", "@hey-proxie", "toolchain")), join(tree, "node_modules", "@hey-proxie", "toolchain"));
     const ran = spawnSync(process.execPath, [join(tree, "packages/guards/src/assert-glob-not-empty.ts"),
       "packages/x/a.test.ts", "--run", "--runner=rstest"], { cwd: tree, encoding: "utf8", env: { ...process.env, [OVERRIDE_ENV]: "" } });
     assert.equal(ran.status, 1, ran.stdout + ran.stderr);

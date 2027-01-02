@@ -55,7 +55,7 @@
     "packages/*/nightly/**/*.mjs",
     // Shared test helpers live at the repo root, not inside a package, because tests across packages import
     // them and none of those may depend on each other -- see ADR 0004. Same shape as the gate scripts above.
-    // The git-sandbox helper that used to live here is the toolchain's now (`@a11ign/toolchain/lib/git-sandbox`, #4590).
+    // The git-sandbox helper that used to live here is the toolchain's now (`@hey-proxie/toolchain/lib/git-sandbox`, #4590).
     "scripts/test-support/**/*.ts",
     // #189: top-level `scripts/` was the third population-boundary gap in two days (#164, #174), and the
     // worst of the three -- 22 CLIs, several ALREADY carrying `@type` JSDoc annotations that nothing

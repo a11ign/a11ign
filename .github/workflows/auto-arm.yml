@@ -145,6 +145,7 @@ name: auto-arm
 # were `Merge branch 'main' into ...`). The `update-branch` job that did this was deleted for that reason, and
 # `push: [main]` stays for `sweep` and `stalled`: both ask what the queue just left behind, and `stalled`
 # REPORTS a PR that has drifted into a real conflict (`queue-stalled.mjs`), which is the one case that needs a person.
+# workflow-check: keeps older runs: `relay` has its own group per pull request; `arm-approved` and `sweep` never run for a push to one; `stalled` only reports.
 on:
   # `pull_request` runs THE BRANCH'S copy of this file, so it reaches only `relay` (mints nothing) and `stalled` (reads with `github.token`): the jobs that
   # mint, `arm-approved` and `sweep`, run `main`'s copy on `workflow_dispatch` and `push` (#4287 review; #4191 measured that `pull_request` presents
@@ -241,6 +242,7 @@ jobs:
     permissions:
       actions: write
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Hand the pull request to `main`'s copy of this workflow, which arms it only if it is approved and unheld (#4969)
         env:
@@ -264,6 +266,7 @@ jobs:
       contents: read
       id-token: write
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -386,6 +389,7 @@ jobs:
       contents: read
       id-token: write
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -456,6 +460,7 @@ jobs:
     # `pull_request_review` is the branch's copy, and a dispatch that names a pull request belongs to `arm-approved`.
     if: github.event_name != 'pull_request_review' && github.event.inputs.pr == '' && github.event.action != 'edited' && github.event.action != 'unlabeled'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

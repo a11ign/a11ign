@@ -1,5 +1,5 @@
 /**
- * #3625, ROW 5 OF ADR 0043 (#3550): `@a11ign/toolchain` is taken BY VERSION from the registry, and `packages/toolchain/` is gone from this repository.
+ * #3625, ROW 5 OF ADR 0043 (#3550): `@hey-proxie/toolchain` is taken BY VERSION from the registry, and `packages/toolchain/` is gone from this repository.
  * #3578 (row 4-0) put the package here and moved it to `a11ign/toolchain`, whose own tests pin its manifest, its entries helper and its base; this file
  * kept only what is still a fact ABOUT THIS REPOSITORY. Each is pinned with a positive control, because an assertion that something is absent passes on an
  * empty population (`.claude/rules/guards-and-assertions.md`):
@@ -24,7 +24,7 @@ import { parse as parseYaml } from "yaml";
 import { satisfies } from "./isolation-gate.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
-const NAME = "@a11ign/toolchain";
+const NAME = "@hey-proxie/toolchain";
 
 type Manifest = {
   peerDependencies?: Record<string, string>;
@@ -78,8 +78,8 @@ test("control: a range, a second version, a link and a missing declaration are e
   assert.deepEqual(dependencyProblems(sound), []);
   assert.deepEqual(dependencyProblems({ ...sound, a: { specifier: "^0.1.2", version: "0.1.2" } }), ["a does not pin an exact version", "the importers pin 2 different versions"]);
   assert.deepEqual(dependencyProblems({ ...sound, a: { specifier: "0.1.3", version: "0.1.3" } }), ["the importers pin 2 different versions"]);
-  assert.deepEqual(dependencyProblems({ ...sound, a: { specifier: "0.1.2", version: "link:../toolchain" } }), ["a resolves @a11ign/toolchain to a workspace link"]);
-  assert.deepEqual(dependencyProblems({ ...sound, a: undefined }), ["a does not declare @a11ign/toolchain", "the importers pin 2 different versions"]);
+  assert.deepEqual(dependencyProblems({ ...sound, a: { specifier: "0.1.2", version: "link:../toolchain" } }), ["a resolves @hey-proxie/toolchain to a workspace link"]);
+  assert.deepEqual(dependencyProblems({ ...sound, a: undefined }), ["a does not declare @hey-proxie/toolchain", "the importers pin 2 different versions"]);
 });
 
 // 2. THE OLD HOME IS GONE -------------------------------------------------------------------------------------------------------
@@ -171,7 +171,7 @@ function logicIn(source: string): string[] {
 test("the thin config at the old path contains no run-record, reporter or alias logic, and imports the package by name", () => {
   const source = readFileSync(join(REPO, "scripts/rstest/rstest.config.ts"), "utf8");
   assert.deepEqual(logicIn(source), []);
-  assert.match(source, /from "@a11ign\/toolchain\/rstest-config"/, "the thin config does not import the installed package");
+  assert.match(source, /from "@hey-proxie\/toolchain\/rstest-config"/, "the thin config does not import the installed package");
   assert.doesNotMatch(source.replace(/\/\*[\s\S]*?\*\//g, ""), /packages\/toolchain/, "the thin config still reads the old path in code");
 });
 

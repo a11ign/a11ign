@@ -25,7 +25,7 @@ import { parse as parseYaml } from "yaml";
 import {
   pinDecision, decideAtCommit, releaseOwed, regenerationInFlight, REGENERATE, NOTHING_TO_DO, REGENERATION_BRANCH, CONSUMER_GATE_PATH,
 } from "../../../scripts/consumer-gate-pin-needed.ts";
-import { sandboxGitEnv, withGitSandbox, type GitSandbox } from "@a11ign/toolchain/lib/git-sandbox";
+import { sandboxGitEnv, withGitSandbox, type GitSandbox } from "@hey-proxie/toolchain/lib/git-sandbox";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -211,10 +211,15 @@ test("#4331: NO STORED TOKEN -- the only secret-shaped value is the minted one, 
   for (const step of writes) assert.match(step.env?.GH_TOKEN ?? "", /steps\.octo-sts\.outputs\.token/, "a write that does not use the minted token");
 });
 
-test("#4331: id-token is held by the one job that mints, and only that job; the release job holds actions: write and nothing that mints", () => {
+test("#4331: id-token is held by the one job that mints, and only that job; the release jobs hold nothing that mints", () => {
   assert.equal(workflow.jobs.repair.permissions?.["id-token"], "write");
-  for (const name of ["decide", "regenerate", "release"]) assert.equal(workflow.jobs[name].permissions?.["id-token"], undefined, `${name} holds id-token`);
-  assert.deepEqual(workflow.jobs.release.permissions, { contents: "read", actions: "write" });
+  for (const name of ["decide", "regenerate", "release", "dispatch-release"]) assert.equal(workflow.jobs[name].permissions?.["id-token"], undefined, `${name} holds id-token`);
+  // HEY-680: the job that installs and runs code only reads; the dispatch is a job that holds `actions: write` and runs neither.
+  assert.deepEqual(workflow.jobs.release.permissions, { contents: "read", actions: "read" });
+  const dispatch = workflow.jobs["dispatch-release"];
+  assert.deepEqual(dispatch.permissions, { actions: "write" });
+  assert.deepEqual(dispatch.steps.map((s) => s.uses), [undefined], "one `run` step: no checkout, no action");
+  assert.equal(dispatch.steps[0]?.run, 'gh workflow run release.yml --repo "$REPO" --ref main');
   assert.deepEqual(workflow.jobs.decide.permissions, { contents: "read" });
   assert.deepEqual(workflow.jobs.regenerate.permissions, { contents: "read" });
 });

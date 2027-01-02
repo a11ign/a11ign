@@ -94,23 +94,23 @@ const NOT_PROBED_FUNCTIONS = new Set(["declareWalkScope", "isObserved", "readsDu
 
 function pinnedToolchainVersion(): string {
   const manifest = JSON.parse(readFileSync(`${ROOT}package.json`, "utf8"));
-  const pin = manifest.dependencies?.["@a11ign/toolchain"] ?? manifest.devDependencies?.["@a11ign/toolchain"];
-  assert.match(pin, /^\d+\.\d+\.\d+$/, "the core must pin @a11ign/toolchain to an exact version for this comparison to name one");
+  const pin = manifest.dependencies?.["@hey-proxie/toolchain"] ?? manifest.devDependencies?.["@hey-proxie/toolchain"];
+  assert.match(pin, /^\d+\.\d+\.\d+$/, "the core must pin @hey-proxie/toolchain to an exact version for this comparison to name one");
   return pin;
 }
 
 const copy = copyModule as unknown as Module;
-const reference: Module = await import("@a11ign/toolchain/lib/walk-scope");
+const reference: Module = await import("@hey-proxie/toolchain/lib/walk-scope");
 
-test("the installed @a11ign/toolchain is the version the core pins", () => {
-  const installed = JSON.parse(readFileSync(`${ROOT}node_modules/@a11ign/toolchain/package.json`, "utf8")).version;
+test("the installed @hey-proxie/toolchain is the version the core pins", () => {
+  const installed = JSON.parse(readFileSync(`${ROOT}node_modules/@hey-proxie/toolchain/package.json`, "utf8")).version;
   assert.equal(installed, pinnedToolchainVersion());
 });
 
-test("packages/guards/src/walk-scope.ts behaves like @a11ign/toolchain/lib/walk-scope at the pinned version", () => {
+test("packages/guards/src/walk-scope.ts behaves like @hey-proxie/toolchain/lib/walk-scope at the pinned version", () => {
   const table = probes();
   assert.ok(Object.values(table).flat().length > 0, "a comparison with no probes would pass anything");
-  assert.deepEqual(compare(reference, copy, table), [], `walk-scope has drifted from @a11ign/toolchain@${pinnedToolchainVersion()}`);
+  assert.deepEqual(compare(reference, copy, table), [], `walk-scope has drifted from @hey-proxie/toolchain@${pinnedToolchainVersion()}`);
 });
 
 test("REPO_ROOT is the declared difference: the copy's is this repository and the toolchain's is not", () => {

@@ -61,7 +61,7 @@ if (state.broken && args.join(" ").includes(state.broken)) fail("HTTP 403 on " +
 if (args[0] === "run" && args[1] === "rerun") {
   state.reruns.push(Number(args[2]));
   const run = state.runs.find((r) => r.id === Number(args[2]));
-  if (!args.includes("--failed") || run.status !== "completed") fail("cannot rerun " + args[2]);
+  if (args.includes("--failed") === (run.conclusion === "cancelled") || run.status !== "completed") fail("cannot rerun " + args[2]);
   Object.assign(run, { status: "queued", conclusion: null });
   fs.writeFileSync(file, JSON.stringify(state));
   process.exit(0);
@@ -181,8 +181,9 @@ class Head {
     const chosen = /^run=(\d+)$/m.exec(read.output)?.[1];
     if (read.code !== 0 || chosen === undefined) return { code: read.code, out: read.out, repeated: null };
     const newest = /^newest=(\d*)$/m.exec(read.output)?.[1] ?? assert.fail("the read step names no newest run");
+    const ended = /^ended=(\w*)$/m.exec(read.output)?.[1] ?? assert.fail("the read step does not say whether the run was ended");
     meanwhile(this);
-    const rerun = this.bash(RERUN, { REPOSITORY: "a11ign/a11ign", STALE_RUN: chosen, NEWEST_RUN: newest, HEAD_SHA: HEAD, PR_NUMBER: "5839" });
+    const rerun = this.bash(RERUN, { REPOSITORY: "a11ign/a11ign", STALE_ENDED: ended, STALE_RUN: chosen, NEWEST_RUN: newest, HEAD_SHA: HEAD, PR_NUMBER: "5839" });
     assert.equal(rerun.code, 0, rerun.out);
     if (!rerun.output.includes("repeated=")) return { code: read.code, out: rerun.out, repeated: null };
     assert.match(rerun.output, new RegExp(`^repeated=${chosen}$`, "m"), "the job tells `red` which run it repeated");
@@ -376,6 +377,32 @@ test("a cancelled run is not a verdict: the newest code run that was not cancell
     head.start(101);
     head.change((s) => { Object.assign(s.runs[1], { status: "completed", conclusion: "cancelled" }); });
   }), CODE);
+});
+
+/** What `end-<job>` leaves behind: the run concludes `cancelled`, with the failed job, a job cut short and a red `gate`. */
+function endRun(head: Head, id: number): void {
+  head.change((s) => {
+    const run = s.runs.find((r) => r.id === id) ?? assert.fail(`no run ${id}`);
+    run.conclusion = "cancelled";
+    run.attempts[0].push({ name: "ts / run", status: "completed", conclusion: "cancelled", completed_at: stamp(1), steps: [] });
+    run.attempts[0].push({ name: "end-acceptance", status: "completed", conclusion: "cancelled", completed_at: stamp(1), steps: [] });
+  });
+}
+
+test("HEY-680: a code run that its own red acceptance ended is repeated whole, and a superseded one is not", () => {
+  const head = new Head();
+  head.start(CODE, { others: { ts: "skipped" } });
+  head.finish(CODE);
+  endRun(head, CODE);
+  head.describe(FINISHED);
+  const step = head.deliver(CODE);
+  assert.equal(step.repeated, CODE, step.out);
+  assert.deepEqual(head.state.reruns, [CODE], "the stub refuses `--failed` on a cancelled run, so this was a whole rerun");
+
+  assert.equal(staleCode((h) => {
+    endRun(h, CODE);
+    h.change((s) => { const gate = s.runs[0].attempts[0].find((j) => j.name === "gate") ?? assert.fail("no gate"); gate.conclusion = "cancelled"; });
+  }), null, "the control: a cancelled run whose `gate` is not red holds no verdict");
 });
 
 test("a failed read exits non-zero and repeats nothing", () => {

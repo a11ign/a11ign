@@ -1,7 +1,7 @@
 // @ts-check
 
 /**
- * a11ign's own test config: a THIN CALL into the installed `@a11ign/toolchain` (#3578, ADR 0043; a registry dependency since #3625, which
+ * a11ign's own test config: a THIN CALL into the installed `@hey-proxie/toolchain` (#3578, ADR 0043; a registry dependency since #3625, which
  * deleted the in-tree copy). Its path is named by `--config` in the Acceptance of dozens of rows and by tracked files, so it stays
  * here; what it carries is only what is a11ign's.
  *
@@ -20,7 +20,7 @@
  * A tree-wide guard (a test about the repository) is not in that population: it does not ride on `--changed` and runs in CI.
  */
 import { fileURLToPath } from "node:url";
-import { defineToolchainConfig } from "@a11ign/toolchain/rstest-config";
+import { defineToolchainConfig } from "@hey-proxie/toolchain/rstest-config";
 import { withPrivateTmp } from "../private-tmp.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));

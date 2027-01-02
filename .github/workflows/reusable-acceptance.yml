@@ -43,6 +43,7 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
+    timeout-minutes: 30 # runs the pull request's own Acceptance command, which may be the whole suite (longest seen: 82 s)
     permissions:
       contents: read
       pull-requests: read

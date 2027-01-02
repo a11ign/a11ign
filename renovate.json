@@ -5,6 +5,7 @@
   "enabled": true,
   "enabledManagers": ["custom.regex"],
   "ignorePaths": [
+    ".github/workflows/ci.yml",
     ".github/workflows/consumer-gate.yml",
     ".github/workflows/release.yml",
     "README.md",

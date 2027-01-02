@@ -1,7 +1,7 @@
 /**
  * THE COUNT OF `.js`/`.mjs`/`.cjs` SOURCE FILES IN THIS REPOSITORY MAY ONLY GO DOWN (ADR 0043; #4243 built the check, #4261 adopts it).
  *
- * The function lives in `@a11ign/toolchain/mjs-ratchet` and has its own controls there. This file points it at THIS tree and proves the
+ * The function lives in `@hey-proxie/toolchain/mjs-ratchet` and has its own controls there. This file points it at THIS tree and proves the
  * pointing bites: `from` is this test, and the function walks up to `mjs-ratchet.baseline.json`, so the layout flatten that moves this
  * file edits nothing here. It runs under `test:org`, so no workflow file is touched.
  *
@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { BASELINE_FILE, checkMjsRatchet, findBaselineRoot, type Baseline } from "@a11ign/toolchain/mjs-ratchet";
+import { BASELINE_FILE, checkMjsRatchet, findBaselineRoot, type Baseline } from "@hey-proxie/toolchain/mjs-ratchet";
 
 const HERE = fileURLToPath(import.meta.url);
 

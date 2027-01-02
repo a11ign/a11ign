@@ -20,7 +20,11 @@ permissions:
 
 jobs:
   run:
+    # HEY-680: `board` REPORTS AND DOES NOT DECIDE (#902: `gate` does not need it). `continue-on-error` keeps that true now that a failed job ends
+    # a pull request's run: without it a red board check would cancel every other job and turn `gate` red. The check itself still reads failed.
+    continue-on-error: true
     runs-on: ubuntu-latest
+    timeout-minutes: 5 # the longest `board / run` of 60 runs was 46 s
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1

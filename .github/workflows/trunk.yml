@@ -84,6 +84,7 @@ jobs:
   # `close-rows-on-merge.test.ts` goes red if `contents` is raised HERE, whatever `trunkRecheck` below holds.
   closeRows:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       issues: write
       pull-requests: read
@@ -131,6 +132,7 @@ jobs:
   # they are here rather than in `nightly.yml`, and why `trunkRecheck` must never depend on this job.
   watchdogs:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       issues: write          # one comment per stale spell, on the report issue (#20) or on #73
@@ -160,6 +162,7 @@ jobs:
   # failure is this push's own, or something else.
   trunkGate:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0 }
@@ -219,6 +222,7 @@ jobs:
     needs: [trunkGate, trunkBuildTest]
     if: always() && (needs.trunkGate.result == 'failure' || needs.trunkBuildTest.result == 'failure')
     runs-on: ubuntu-latest
+    timeout-minutes: 30 # no run measured yet
     permissions:
       contents: read
     steps:

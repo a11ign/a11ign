@@ -170,6 +170,7 @@ jobs:
   capture-regression:
     if: github.event_name != 'status' && inputs.action-tag-version == ''
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:
@@ -211,6 +212,7 @@ jobs:
   lab-release-checks:
     if: github.event_name != 'status' && inputs.action-tag-version == ''
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:
@@ -274,6 +276,7 @@ jobs:
   guards:
     if: github.event_name != 'status' && inputs.action-tag-version == ''
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -497,7 +500,7 @@ jobs:
       attestations: write
     # No job-level `concurrency`: the workflow-level group above holds the whole run, and a job-level group of the same name would
     # wait on its own run. The called workflow carries its own, per repository.
-    uses: hey-proxie/toolchain/.github/workflows/release-per-merge.yml@7b8fe584676232fecce1c3c1e626105b04874b4e
+    uses: hey-proxie/toolchain/.github/workflows/release-per-merge.yml@f81d657a4bd937ed265f09cda00db647228a4c25 # v0.25.1
     with:
       kind: npm
       gate-check: gate
@@ -530,6 +533,7 @@ jobs:
     needs: [release]
     if: ${{ !cancelled() && inputs.action-tag-version == '' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'status' && github.event.context == 'qualification')) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     concurrency:
       group: promote-latest-decision
       cancel-in-progress: false
@@ -583,6 +587,7 @@ jobs:
     needs: [decide]
     if: ${{ !cancelled() && needs.decide.outputs.promote != '' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30 # no run measured yet
     environment: npm-publish
     concurrency:
       group: promote-latest
@@ -647,6 +652,7 @@ jobs:
     needs: [promote]
     if: ${{ !cancelled() && (needs.promote.result == 'success' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.action-tag-version != '')) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30 # no run measured yet
     concurrency:
       group: action-major-tag
       cancel-in-progress: false
@@ -766,6 +772,7 @@ jobs:
     needs: [promote]
     if: ${{ !cancelled() && vars.OUTSIDER_PIN_REFRESH == '1' && (needs.promote.result == 'success' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.action-tag-version != '')) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30 # no run measured yet
     permissions:
       contents: read
     outputs:
@@ -827,6 +834,7 @@ jobs:
     needs: [decide-outsider-pin]
     if: ${{ !cancelled() && vars.OUTSIDER_PIN_REFRESH == '1' && needs.decide-outsider-pin.result == 'success' && needs.decide-outsider-pin.outputs.action == 'write' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30 # no run measured yet
     concurrency:
       group: outsider-pin
       cancel-in-progress: false
@@ -875,6 +883,7 @@ jobs:
     needs: [promote]
     if: ${{ !cancelled() && needs.promote.outputs.at != '' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30 # no run measured yet
     permissions:
       contents: write
     steps:
@@ -905,6 +914,7 @@ jobs:
     needs: [decide]
     if: ${{ !cancelled() && needs.decide.outputs.rows != '' && needs.decide.outputs.rows != '[]' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       issues: write

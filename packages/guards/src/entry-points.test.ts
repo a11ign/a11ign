@@ -17,8 +17,8 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { basename, dirname, join } from "node:path";
-import { stripComments } from "@a11ign/toolchain/lib/source-text";
-import { walkTree } from "@a11ign/toolchain/lib/tree-wide-guard";
+import { stripComments } from "@hey-proxie/toolchain/lib/source-text";
+import { walkTree } from "@hey-proxie/toolchain/lib/tree-wide-guard";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 

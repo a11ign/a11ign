@@ -26,9 +26,6 @@ importers:
       '@a11ign/screenreader-worker':
         specifier: 0.46.0
         version: 0.46.0
-      '@a11ign/toolchain':
-        specifier: 0.17.4
-        version: 0.17.4(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)
       '@anthropic-ai/sdk':
         specifier: ^1.17.0
         version: 1.17.0
@@ -47,6 +44,9 @@ importers:
       '@guidepup/setup':
         specifier: 0.30.0
         version: 0.30.0
+      '@hey-proxie/toolchain':
+        specifier: 0.25.1
+        version: 0.25.1(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)
       '@microsoft/api-extractor':
         specifier: ^7.61.1
         version: 7.61.1(@types/node@26.6.11)
@@ -105,9 +105,9 @@ importers:
       '@a11ign/documents':
         specifier: ^0.1.2
         version: 0.1.2
-      '@a11ign/toolchain':
-        specifier: 0.17.4
-        version: 0.17.4(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)
+      '@hey-proxie/toolchain':
+        specifier: 0.25.1
+        version: 0.25.1(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)
       axe-core:
         specifier: ^4.14.1
         version: 4.14.1
@@ -136,9 +136,9 @@ importers:
         specifier: workspace:*
         version: link:../evidence
     devDependencies:
-      '@a11ign/toolchain':
-        specifier: 0.17.4
-        version: 0.17.4(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)
+      '@hey-proxie/toolchain':
+        specifier: 0.25.1
+        version: 0.25.1(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)
 
   packages/scorer:
     dependencies:
@@ -146,9 +146,9 @@ importers:
         specifier: workspace:*
         version: link:../evidence
     devDependencies:
-      '@a11ign/toolchain':
-        specifier: 0.17.4
-        version: 0.17.4(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)
+      '@hey-proxie/toolchain':
+        specifier: 0.25.1
+        version: 0.25.1(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)
 
 packages:
 
@@ -192,23 +192,6 @@ packages:
 
   '@a11ign/toolchain@0.15.0':
     resolution: {integrity: sha512-la5ncdKjJZuDGyK1yWnSpoSfiM++F0d/VW/ZnQCZQ3H9cIBM5eyobOio8g8mMqGr/PtzPInd0n1QpsHzVPN5iQ==}
-    engines: {node: '>=22.15.0'}
-    hasBin: true
-    peerDependencies:
-      '@rslib/core': ^1.0.3
-      '@rstest/core': ^0.12.3
-      '@rstest/coverage-v8': ^0.12.3
-      typescript: ^6.0.3 || ^7.0.0
-    peerDependenciesMeta:
-      '@rslib/core':
-        optional: true
-      '@rstest/coverage-v8':
-        optional: true
-      typescript:
-        optional: true
-
-  '@a11ign/toolchain@0.17.4':
-    resolution: {integrity: sha512-gzUIwTci49McLp4vkBZ6GyFK368fbL2VmtdKKc2ZpGtCUjTM3941rEPc2YVu8qYmAenu8LWtfdVr05W96LPq8g==}
     engines: {node: '>=22.15.0'}
     hasBin: true
     peerDependencies:
@@ -554,6 +537,23 @@ packages:
     resolution: {integrity: sha512-mmc3hDyRVp+Sa+4vfKOYNcUSebTVKW4YRO4ZVbQi1atjJlKgnHHPtIPp298d42/LrDVAL8J3nCl6PEN4sYIdCQ==}
     engines: {node: '>=24'}
     hasBin: true
+
+  '@hey-proxie/toolchain@0.25.1':
+    resolution: {integrity: sha512-Hwldyjur6F634LiteurIyBOzCNNvaR2IjnbfPjYalCVw44cgjY4eu6eoR/oY6P4MKD/pTlASH5C4Zb9209T5yA==}
+    engines: {node: '>=22.15.0'}
+    hasBin: true
+    peerDependencies:
+      '@rslib/core': ^1.0.3
+      '@rstest/core': ^0.12.3
+      '@rstest/coverage-v8': ^0.12.3
+      typescript: ^6.0.3 || ^7.0.0
+    peerDependenciesMeta:
+      '@rslib/core':
+        optional: true
+      '@rstest/coverage-v8':
+        optional: true
+      typescript:
+        optional: true
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -2035,14 +2035,6 @@ snapshots:
       '@rstest/coverage-v8': 0.12.6(@rstest/core@0.12.6)
       typescript: 6.0.3
 
-  '@a11ign/toolchain@0.17.4(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)':
-    dependencies:
-      '@rstest/core': 0.12.6
-    optionalDependencies:
-      '@rslib/core': 1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3)
-      '@rstest/coverage-v8': 0.12.6(@rstest/core@0.12.6)
-      typescript: 6.0.3
-
   '@a11ign/toolchain@0.5.0(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)':
     dependencies:
       '@rstest/core': 0.12.6
@@ -2356,6 +2348,15 @@ snapshots:
       '@guidepup/record': 0.3.0
     transitivePeerDependencies:
       - supports-color
+
+  '@hey-proxie/toolchain@0.25.1(@rslib/core@1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3))(@rstest/core@0.12.6)(@rstest/coverage-v8@0.12.6(@rstest/core@0.12.6))(typescript@6.0.3)':
+    dependencies:
+      '@rstest/core': 0.12.6
+      yaml: 2.9.1
+    optionalDependencies:
+      '@rslib/core': 1.1.1(@microsoft/api-extractor@7.61.1(@types/node@26.6.11))(typescript@6.0.3)
+      '@rstest/coverage-v8': 0.12.6(@rstest/core@0.12.6)
+      typescript: 6.0.3
 
   '@humanfs/core@0.19.2':
     dependencies:

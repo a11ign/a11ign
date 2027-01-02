@@ -2,7 +2,7 @@
  * #4707: THE CORE KEEPS THREE OF THE TOOLCHAIN'S HELPERS AS COPIES, AND THIS IS THE CHECK THAT SAYS WHEN A COPY DRIFTED.
  *
  * `scripts/cli-flags.ts`, `packages/guards/src/git-env.ts` and `scripts/npm-cli-executable.ts` are imported by scripts that run
- * BEFORE `node_modules` exists (the root `preinstall` among them), so they cannot import `@a11ign/toolchain`. #4589 measured
+ * BEFORE `node_modules` exists (the root `preinstall` among them), so they cannot import `@hey-proxie/toolchain`. #4589 measured
  * that and kept the three. A copy with no check is the `cross-repo-copies` defect, so: after install, compare each copy with the
  * toolchain's `lib/<stem>` at the version the root manifest pins. The comparison reads NAMES and BEHAVIOUR, never text, so a
  * copy that differs in a comment is not drift.
@@ -160,30 +160,30 @@ function compare(reference: Module, copy: Module, probes: Probes): string[] {
 
 function pinnedToolchainVersion(): string {
   const manifest = JSON.parse(readFileSync(`${ROOT}package.json`, "utf8"));
-  const pin = manifest.dependencies?.["@a11ign/toolchain"] ?? manifest.devDependencies?.["@a11ign/toolchain"];
-  assert.match(pin, /^\d+\.\d+\.\d+$/, "the core must pin @a11ign/toolchain to an exact version for this comparison to name one");
+  const pin = manifest.dependencies?.["@hey-proxie/toolchain"] ?? manifest.devDependencies?.["@hey-proxie/toolchain"];
+  assert.match(pin, /^\d+\.\d+\.\d+$/, "the core must pin @hey-proxie/toolchain to an exact version for this comparison to name one");
   return pin;
 }
 
 const fixture = npmFixture();
 test.after(() => rmSync(fixture.dir, { recursive: true, force: true }));
 
-test("the installed @a11ign/toolchain is the version the core pins", () => {
-  const installed = JSON.parse(readFileSync(`${ROOT}node_modules/@a11ign/toolchain/package.json`, "utf8")).version;
+test("the installed @hey-proxie/toolchain is the version the core pins", () => {
+  const installed = JSON.parse(readFileSync(`${ROOT}node_modules/@hey-proxie/toolchain/package.json`, "utf8")).version;
   assert.equal(installed, pinnedToolchainVersion());
 });
 
 for (const stem of STEMS) {
-  test(`${COPY_PATHS[stem]} behaves like @a11ign/toolchain/lib/${stem} at the pinned version`, async () => {
+  test(`${COPY_PATHS[stem]} behaves like @hey-proxie/toolchain/lib/${stem} at the pinned version`, async () => {
     const copy: Module = await import(`${ROOT}${COPY_PATHS[stem]}`);
-    const reference: Module = await import(`@a11ign/toolchain/lib/${stem}`);
+    const reference: Module = await import(`@hey-proxie/toolchain/lib/${stem}`);
     const probes = probesFor(stem, fixture);
     assert.ok(Object.values(probes).flat().length > 0, "a comparison with no probes would pass anything");
-    assert.deepEqual(compare(reference, copy, probes), [], `${stem} has drifted from @a11ign/toolchain@${pinnedToolchainVersion()}`);
+    assert.deepEqual(compare(reference, copy, probes), [], `${stem} has drifted from @hey-proxie/toolchain@${pinnedToolchainVersion()}`);
   });
 
   test(`positive control: the comparison for ${stem} reports a deliberately altered copy and passes one altered to match`, async () => {
-    const reference: Module = await import(`@a11ign/toolchain/lib/${stem}`);
+    const reference: Module = await import(`@hey-proxie/toolchain/lib/${stem}`);
     const probes = probesFor(stem, fixture);
     const [first] = Object.keys(probes);
     const renamed = { ...reference, extraExport: () => 0 };

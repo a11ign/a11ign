@@ -44,6 +44,9 @@ const HOLD_WAIT = stepScript("deliberateRefusals", (s) => s.name?.startsWith("Th
 interface Run { id: number; at: string; meta?: boolean; status?: string; conclusion?: string | null }
 interface Job { name: string; status?: string; conclusion?: string | null }
 
+/** The jobs of a run that concurrency cancelled: nothing failed, and its `gate` was cancelled with it. */
+const SUPERSEDED: Job[] = [{ name: "acceptance", conclusion: "cancelled" }, { name: "gate", conclusion: "cancelled" }];
+
 const FAKE_GH = `#!/bin/sh
 # usage: gh api <path>
 case "$2" in
@@ -115,7 +118,7 @@ test("a code run: a cancelled meta sibling is replaced by the newer meta run, wh
 });
 
 test("a code run: a cancelled meta sibling ALONE is not a failure, and names what it skipped", () => {
-  const cancelled = agree("code", 100, { runs: [{ id: 100, at: T(0) }, { id: 101, at: T(1), meta: true, conclusion: "cancelled" }] });
+  const cancelled = agree("code", 100, { runs: [{ id: 100, at: T(0) }, { id: 101, at: T(1), meta: true, conclusion: "cancelled" }], jobs: { 101: SUPERSEDED } });
   assert.equal(cancelled.code, 0, cancelled.out);
   assert.match(cancelled.out, /cancelled, not counted: '101'/);
   assert.doesNotMatch(cancelled.out, /::error::/);
@@ -154,7 +157,7 @@ test("a meta run: a cancelled code sibling is replaced by the newer code run, wh
 });
 
 test("a meta run: only cancelled code runs is a MISSING verdict that names the run to re-run, not a failure of the work", () => {
-  const out = agree("meta", 202, { runs: [{ id: 200, at: T(1), conclusion: "cancelled" }, { id: 202, at: T(5), meta: true }] });
+  const out = agree("meta", 202, { runs: [{ id: 200, at: T(1), conclusion: "cancelled" }, { id: 202, at: T(5), meta: true }], jobs: { 200: SUPERSEDED } });
   assert.equal(out.code, 1, "this meta run cannot be green on work it did not see");
   assert.doesNotMatch(out.out, /concluded 'cancelled'/);
   assert.match(out.out, /no conclusion \('none'\).*not a verdict: 200; re-run the newest of them/);
@@ -163,6 +166,32 @@ test("a meta run: only cancelled code runs is a MISSING verdict that names the r
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
+// 1a. HEY-680: a run that `end-<job>` ended concludes `cancelled` too, and its red `gate` job is what tells it from a superseded one.
+
+const ENDED: Job[] = [{ name: "ts / run", conclusion: "failure" }, { name: "end-ts" }, { name: "gate", conclusion: "failure" }];
+
+test("HEY-680: a code run reads a meta run that a red job ended as a failure", () => {
+  const runs: Run[] = [{ id: 100, at: T(0) }, { id: 101, at: T(1), meta: true, conclusion: "cancelled" }];
+  const ended = agree("code", 100, { runs, jobs: { 101: ENDED } });
+  assert.equal(ended.code, 1, ended.out);
+  assert.match(ended.out, /\(101\) concluded 'failure'/);
+});
+
+test("HEY-680: a meta run reads an ended code run as a failure, though an older code run on the head is green", () => {
+  const runs: Run[] = [{ id: 200, at: T(1) }, { id: 201, at: T(2), conclusion: "cancelled" }, { id: 202, at: T(5), meta: true }];
+  const ended = agree("meta", 202, { runs, jobs: { 201: ENDED } });
+  assert.equal(ended.code, 1, ended.out);
+  assert.match(ended.out, /\(201\) concluded 'failure'/);
+  const superseded = agree("meta", 202, { runs, jobs: { 201: SUPERSEDED } });
+  assert.equal(superseded.code, 0, `the control: a superseded run leaves the older green to count. ${superseded.out}`);
+});
+
+test("HEY-680: an ended run that a newer run of its kind replaced is not counted", () => {
+  const runs: Run[] = [{ id: 200, at: T(1), conclusion: "cancelled" }, { id: 201, at: T(2) }, { id: 202, at: T(5), meta: true }];
+  const replaced = agree("meta", 202, { runs, jobs: { 200: ENDED } });
+  assert.equal(replaced.code, 0, replaced.out);
+});
+
 // 1b. A board hold (A11-905): the `deliberateRefusals` step waits on it.
 
 /** A fake `agent-org` whose `merge-guard` exits with the next line of `guard` (the last line answers every later call), and a `sleep` that returns. */
@@ -267,8 +296,10 @@ test("A11-905: a refusal with no hold label fails at once with merge-guard's own
   assert.equal(step.guardCalls, 1);
 });
 
-test("A11-905: `gate` holds no write permission: a code run already red from a hold is rerun by hand", () => {
-  assert.deepEqual(workflow.jobs.gate?.permissions, { actions: "read" });
+test("A11-905: a code run already red from a hold is rerun by hand: `gate`'s one write (HEY-680) cancels its own run and reruns nothing", () => {
+  assert.deepEqual(workflow.jobs.gate?.permissions, { actions: "write" });
+  const writes = (workflow.jobs.gate?.steps ?? []).flatMap((s) => s.run?.match(/--method \w+ \S+/g) ?? []);
+  assert.deepEqual(writes, ['--method POST "repos/$REPO/actions/runs/$GITHUB_RUN_ID/force-cancel"']);
   assert.equal(workflow.jobs.deliberateRefusals?.permissions, undefined, "the label read uses the workflow's read-only default");
 });
 

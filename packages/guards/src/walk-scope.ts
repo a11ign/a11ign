@@ -35,7 +35,7 @@ import { after } from "node:test";
 import { fileURLToPath } from "node:url";
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 // The declaration's parser lives apart, so the selector can read declarations without installing this.
-import { inScope, parseWalkScope } from "@a11ign/toolchain/lib/walk-scope-declaration";
+import { inScope, parseWalkScope } from "@hey-proxie/toolchain/lib/walk-scope-declaration";
 
 export { inScope, parseWalkScope };
 
@@ -710,8 +710,8 @@ export async function declareWalkScope(testUrl: string) {
     // Dynamic, not static: the selector's module graph is loaded only when a declaring guard's tests finish,
     // and never ahead of the observer in a declarer's import order.
     const [{ sourceClosure, packageIndex }, { knownPackages }] = await Promise.all(
-      [import("@a11ign/toolchain/lib/walk-scope-discovery"), import("../../../scripts/ci-changed.ts")]);
-    const packages = packageIndex(REPO_ROOT, knownPackages(REPO_ROOT));
+      [import("@hey-proxie/toolchain/lib/walk-scope-discovery"), import("../../../scripts/ci-changed.ts")]);
+    const packages = packageIndex(REPO_ROOT, knownPackages(REPO_ROOT), { scope: "@a11ign", names: ["a11ign"] });
     const own = new Set([...sourceClosure(testPath, REPO_ROOT, packages)]
       .map((absolute) => relative(REPO_ROOT, absolute)));
     for (const path of runnerOwnedPaths(testPath)) own.add(path);

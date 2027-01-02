@@ -56,7 +56,7 @@ export const QUALIFICATION_WRITERS: readonly string[] = [QUALIFICATION_WRITER_AP
 // every `packages/*` directory is classified, so adding one fails there rather than at a release.
 // `toolchain` left with #3625 and is no longer a directory here: its readers are test and build tooling, none in `gate:stability`'s closure
 // (`orchestrator`'s reading, #3578), and a version of it now reaches a release as a bump of the pin in `pnpm-lock.yaml`, which is on the read side below.
-// The limit: if a fleet-side job ever runs its tests through `@a11ign/toolchain`'s rstest config the answer changes.
+// The limit: if a fleet-side job ever runs its tests through `@hey-proxie/toolchain`'s rstest config the answer changes.
 // `worker-fleet` left with #3504: its code is read through the release the lockfile pins, and `pnpm-lock.yaml` is on the read side below.
 export const FLEET_GATED_PACKAGES = ["lab", "evidence", "control"];
 // Gated by runner-only or corpus-only stages that need no worker. No private package is left in the workspace: `nvda-speech`, the last, left with the worker layer (#3447).
