@@ -383,14 +383,18 @@ column is the key `gh api repos/a11ign/<repo> --jq .security_and_analysis` retur
 |---|---|---|---|---|---|
 | `a11ign` | on | on | off | off | off |
 | `a11ign.github.io` | on | on | off | off | off |
-| `announcement-emulator` | on | on | off | off | off |
 | `control` | on | on | off | off | off |
 | `documents` | on | on | off | off | off |
 | `eslint-plugin-clean-code` | on | on | off | off | off |
+| `foresay` | on | on | off | off | off |
 | `.github` | on | on | off | off | off |
 | `lab` | on | on | off | off | off |
 | `screenreader-fleet` | on | on | off | off | off |
 | `screenreader-worker` | on | on | off | off | off |
+
+**Nobody may ever create a repository called `announcement-emulator` in the `a11ign` organisation again, not even for a
+moment.** It is the former name of `foresay`, and creating it ends GitHub's redirect from that name for good, for every
+old link, clone and commit address.
 
 **Dependabot vulnerability alerts: on, on all 10.** `security_and_analysis` does not return this one. Check it with
 `gh api repos/a11ign/<repo>/vulnerability-alerts`, which answers 204 when it is on and 404 when it is off.
