@@ -14,9 +14,9 @@
 // leave the row asking the old question. `bodyReadFromSources` refuses a body that does not hold what the files
 // say now.
 //
-// IT FILES THROUGH `agent-org row-file`, never `gh issue create`: the body is born valid under the filing
+// IT FILES THROUGH the tool's `row-file`, never `gh issue create`: the body is born valid under the filing
 // contract (a reading row declares `Region: none -- its deliverable is not a commit`). A body that cannot
-// satisfy that contract is a finding for a11ign/agent-org, not a reason to go round it.
+// satisfy that contract is a finding for hey-proxie/atomaut, not a reason to go round it.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,8 +25,7 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { realpathSync } from "node:fs";
 import { refuseUnknownFlags } from "@a11ign/screenreader-fleet/cli-flags";
 const { assertNoLeakInArgv, leakRefusalReason } = await toolExport("leak-patterns");
-import { pnpmCliInvocation } from "./npm-cli-executable.ts";
-import { toolExport } from "./agent-org-newest-tag.ts";
+import { toolBin, toolExport } from "./agent-org-newest-tag.ts";
 
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const PRODUCT_REPO = "a11ign/a11ign";
@@ -336,13 +335,20 @@ function recheck(last: { number: number; title: string; }) {
 }
 
 /**
- * The arguments `agent-org row-file` is given. `--label out-of-release` is the release declaration the filing contract
+ * The arguments the tool is given, from `row-file` on. `--label out-of-release` is the release declaration the filing contract
  * demands (a review never blocks a publish, so it is out of release by the board's own test); row-file adds the
  * `Out of release` milestone beside the label itself.
  * @param {string} title @param {string} bodyFile
  */
-export const rowFileArgs = (title: string, bodyFile: string) => ["exec", "agent-org", "row-file", `--session=${FILING_SESSION}`, "--ready",
+export const rowFileArgs = (title: string, bodyFile: string) => ["row-file", `--session=${FILING_SESSION}`, "--ready",
   "--label", "out-of-release", "--title", title, "--body-file", bodyFile];
+
+/**
+ * The tool is run by the file its `package.json` declares, not by a name on PATH: the weekly workflow puts `agent-org` there and the
+ * host has only `atomaut`.
+ */
+export const rowFileCommand = (title: string, bodyFile: string, where: Parameters<typeof toolBin>[0] = {}) =>
+  ({ command: process.execPath, args: [toolBin(where), ...rowFileArgs(title, bodyFile)] });
 
 /** @param {string} title @param {string} body */
 function fileThroughRowFile(title: string, body: string) {
@@ -352,7 +358,7 @@ function fileThroughRowFile(title: string, body: string) {
   try {
     const file = join(dir, "body.md");
     writeFileSync(file, body);
-    const { command, args } = pnpmCliInvocation(rowFileArgs(title, file));
+    const { command, args } = rowFileCommand(title, file);
     execFileSync(command, args, { cwd: REPO_ROOT, stdio: "inherit" });
   } finally {
     rmSync(dir, { recursive: true, force: true });

@@ -18,7 +18,7 @@ This file is for working ON the repo: **rules only, each linking to its incident
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | the question that decides everything: **does your change need a Windows worker?** |
 | [`SECURITY.md`](SECURITY.md) | what somebody must know before running it — `probeForms` presses buttons, the worker has no authentication |
 | [`docs/README.md`](docs/README.md) | every guide and runbook, with [`docs/adr/`](docs/adr/README.md) for decisions |
-| [`a11ign/agent-org`](https://github.com/a11ign/agent-org) | the agent org's tool: changes are PRs THERE; its rows stay tracked here |
+| [`hey-proxie/atomaut`](https://github.com/hey-proxie/atomaut) | the agent org's tool: changes are PRs THERE |
 | [`docs/backlog.md`](docs/backlog.md) | **The RECORD of what was found and what it cost**; [GitHub Issues](https://github.com/a11ign/a11ign/issues) answers "what is open". [Why both →](docs/operational-lessons.md#the-record-files-beside-github-issues) |
 | [`docs/known-gaps.md`](docs/known-gaps.md) | **what this project does NOT do, or does not yet know.** Read it before claiming a thing is finished: **"all gates pass" and "everything is validated" are different claims** |
 ## What this is

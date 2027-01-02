@@ -341,7 +341,7 @@ A `deps:` pull request's `pnpm-lock.yaml` may also move the `agent-org` entry (i
 key and `resolution`, and the `integrity` hash) to a tag **inside the `package.json` range**: Dependabot's own pnpm run
 re-resolves a `#semver:` specifier whenever it re-resolves anything, and no `ignore` entry can stop it (ADR 0041, decision 4
 addendum). **APPROVE** when that pair is the whole of the hunk besides the named dependency. **REFUSE** when `package.json`
-moves, or when the sha is not a tag of `a11ign/agent-org` (`git ls-remote --tags https://github.com/a11ign/agent-org`).
+moves, or when the sha is not a tag of `hey-proxie/atomaut` (`git ls-remote --tags https://github.com/hey-proxie/atomaut`).
 
 ## A hand-written wait is a defect (A11-247)
 

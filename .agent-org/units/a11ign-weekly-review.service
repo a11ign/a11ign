@@ -16,8 +16,8 @@ Description=a11ign: file this week's outsider review row (#3183, #3319)
 Type=oneshot
 WorkingDirectory=/home/agent/repos/a11y-witness
 
-# A systemd unit gets no login shell's PATH, and the script spawns `gh` and `pnpm`. The wrapper at ~/.local/bin/gh
-# is first so the unit and an interactive session run the same `gh`; the pnpm shim is there too.
+# A systemd unit gets no login shell's PATH, and the script spawns `gh`. The wrapper at ~/.local/bin/gh
+# is first so the unit and an interactive session run the same `gh`.
 Environment=PATH=/home/agent/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 Environment=HOME=/home/agent
 
@@ -48,8 +48,7 @@ ExecStartPre=-%h/.local/bin/atomaut primary:update
 # after the update above. `$$` is systemd's spelling of a literal `$`. The program is still the repository-relative
 # script, as a11ign-corpus-release-nightly.service's is, so `unitEntryPoints` resolves it from any checkout.
 #
-# `pnpm exec agent-org row-file` RESOLVES THROUGH THE PRIMARY'S REAL node_modules (`.bin/agent-org`, installed by
-# pnpm there), not a symlinked tree; `npm-cli-executable.ts` finds the shim on the PATH above.
+# THE SCRIPT RUNS `row-file` FROM THE TOOL `.agent-org/host.json` NAMES (`toolBin()`), so no name of the tool has to be on PATH.
 ExecStart=/usr/bin/sh -c 'GITHUB_SHA="$$(git rev-parse HEAD)" exec %h/.local/bin/node scripts/weekly-review.ts'
 
 TimeoutStartSec=300

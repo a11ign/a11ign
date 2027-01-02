@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { AUTH_TRAIL_ENV, authTrailMark } from "./auth-trail.js";
-import {
+import { type ScreenText,
   classifyScreen,
   nextAction,
   runLoop,
@@ -23,6 +23,7 @@ import {
   type ScreenObservation,
   type TypeAction,
 } from "./screen-loop.js";
+import { LOGIN_OUTCOMES } from "./login-outcomes.ts";
 
 const EMAIL: ScreenControl = { role: "textbox", name: "Email address", autocomplete: "username" };
 const PASSWORD: ScreenControl = { role: "textbox", name: "Password", autocomplete: "current-password" };
@@ -392,6 +393,41 @@ describe("runLoop: the screens it must not act on, and the ends it must not retr
     assert.equal(result.outcome, "signed-in-check-never-matched");
   });
 
+});
+
+describe("runLoop: a refused one-time code shown as plain text (A11-1249)", () => {
+  /** The sentence as the run that found this recorded it (a11ign/auth-capture-check run 51377232385). */
+  const REFUSAL: ScreenText = { role: "StaticText", name: "The code you entered is invalid", within: ["generic", "form", "main", "RootWebArea"] };
+  const withTexts = (texts: readonly ScreenText[]): ScreenObservation => ({ ...OTP, texts });
+  const runBriefly = (script: ScreenObservation[]) => rig().run(script, { budgetMillis: 5_000 });
+
+  test("text that appears after the code was typed ends totp-rejected, with its remedy, and the branch holds the text", async () => {
+    const result = await runBriefly([withTexts([]), withTexts([REFUSAL])]);
+    assert.equal(result.outcome, "totp-rejected");
+    assert.equal(result.remedy, LOGIN_OUTCOMES["totp-rejected"].remedy);
+    assert.deepEqual(result.branches.at(-1)?.messages, [REFUSAL]);
+  });
+
+  test("NEGATIVE CONTROL: a code screen that says nothing new still ends signed-in-check-never-matched", async () => {
+    assert.equal((await runBriefly([withTexts([])])).outcome, "signed-in-check-never-matched");
+  });
+
+  test("NEGATIVE CONTROL: the same words there before the code was typed are help text, not a refusal", async () => {
+    const r = rig();
+    const result = await r.run([withTexts([REFUSAL])], { budgetMillis: 5_000 });
+    assert.equal(result.outcome, "signed-in-check-never-matched");
+    assert.equal(r.acted.length, 1, "the code was typed");
+  });
+
+  test("NEGATIVE CONTROL: those words appearing on a screen that took no code are no code refusal", async () => {
+    const result = await runBriefly([{ ...PASSWORD_SCREEN, texts: [] }, { ...PASSWORD_SCREEN, texts: [REFUSAL] }]);
+    assert.equal(result.outcome, "signed-in-check-never-matched");
+  });
+
+  test("a real alert after the code was typed still ends totp-rejected", async () => {
+    const alerted = screen(OTP.headings, [...OTP.controls, { role: "alert", name: REFUSAL.name }]);
+    assert.equal((await runBriefly([OTP, alerted])).outcome, "totp-rejected");
+  });
 });
 
 describe("runLoop: the budget is enforced around observation too", () => {

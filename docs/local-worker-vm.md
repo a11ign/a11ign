@@ -645,9 +645,11 @@ NVDA on this machine, so two shells or two agents driving the worker will see ea
 restarts as breakage. Check `worker-ctl.sh status` before concluding the guest is broken.
 
 **`utmctl exec` and SSH land in session 0 and cannot run a capture.** Guidepup needs an
-interactive desktop and reports its absence as `nvda.start failed: NVDA is not supported`,
-which reads like a broken install and is not one. Run captures through a scheduled task with
-`LogonType Interactive` — see the runbook.
+interactive desktop, and older guidepup reported its absence as `nvda.start failed: NVDA is not supported`,
+which reads like a broken install and is not one. guidepup 0.41.1 gives that text only on a system that
+is not Windows, and what session 0 shows on it has not been measured
+([runbook](nvda-worker-runbook.md#nvdastart-failed-nvda-is-not-supported)). Run captures through a
+scheduled task with `LogonType Interactive` — see the runbook.
 
 ## For a long run, use more than one worker (moved from CLAUDE.md, #458)
 

@@ -707,8 +707,24 @@ jobs:
         if: needs.bodyEdit.outputs.proseOnly != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: agent-org closes-mismatch-check ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          PULL_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # THE BODY IS READ LIVE (A11-905): the event's copy is what a rerun replays, so a corrected body stayed red. Same loop as the
+          # `noRelease` step: again on a 5xx or a transport error, at once on a 4xx, and never an empty body in place of a failed read.
+          err=$(mktemp)
+          for attempt in 1 2 3 4 5; do
+            status=0
+            PR_BODY=$(gh api "repos/$REPO/pulls/$PULL_NUMBER" --jq '.body // ""' 2>"$err") || status=$?
+            [ "$status" = 0 ] && break
+            if ! grep -Eqi 'HTTP 5[0-9][0-9]|error connecting to|i/o timeout|timed out|connection (reset|refused)|TLS handshake|no such host|unexpected EOF' "$err" || [ "$attempt" = 5 ]; then
+              cat "$err" >&2
+              exit "$status"
+            fi
+            echo "GitHub unavailable, will read the body again: $(head -c 200 "$err")" >&2
+            sleep 10
+          done
+          PR_BODY="$PR_BODY" agent-org closes-mismatch-check "$PULL_NUMBER"
       # THE LANE CHECK WAS HERE, AND IS RETIRED (#916's date, 2026-09-15, passed without its CODEOWNERS
       # replacement being built -- built afterward, in #916 itself, and removed again by #5044 step 2). It refused any PR touching
       # `.github/workflows/` unless it came from a `ceo/` branch or carried a `Lane-exception:` line naming
@@ -801,10 +817,27 @@ jobs:
         run: node scripts/agent-org-newest-tag.ts --dest="$RUNNER_TEMP/agent-org"
       - name: Which paths did this PR change, and does its body sign them off?
         env:
-          BODY: ${{ github.event.pull_request.body }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PULL_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          git diff --name-only origin/${{ github.base_ref }}...HEAD > /tmp/changed.txt
-          printf '%s' "$BODY" > /tmp/body.txt
+          # THE BODY IS READ LIVE (A11-905): the event's copy is what a rerun replays, so a corrected body stayed red. Same loop as the
+          # `noRelease` step: again on a 5xx or a transport error, at once on a 4xx, and never an empty body in place of a failed read.
+          err=$(mktemp)
+          for attempt in 1 2 3 4 5; do
+            status=0
+            PR_BODY=$(gh api "repos/$REPO/pulls/$PULL_NUMBER" --jq '.body // ""' 2>"$err") || status=$?
+            [ "$status" = 0 ] && break
+            if ! grep -Eqi 'HTTP 5[0-9][0-9]|error connecting to|i/o timeout|timed out|connection (reset|refused)|TLS handshake|no such host|unexpected EOF' "$err" || [ "$attempt" = 5 ]; then
+              cat "$err" >&2
+              exit "$status"
+            fi
+            echo "GitHub unavailable, will read the body again: $(head -c 200 "$err")" >&2
+            sleep 10
+          done
+          git diff --name-only "origin/$BASE_REF...HEAD" > /tmp/changed.txt
+          printf '%s' "$PR_BODY" > /tmp/body.txt
           agent-org owned-path-signoff --diff=/tmp/changed.txt --body=/tmp/body.txt
 
   # A PULL REQUEST THAT CHANGES HOW THIS TREE INSTALLS DRY-RUNS THE RELEASE'S VERSION STEP (a11ign/agent-org#970, the refile of #969; chairman, a11ign/agent-org#885 class 3 and #888).

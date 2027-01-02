@@ -96,7 +96,7 @@ test("staleDistNote is the note, naming both paths and both times, when dist is 
     assert.ok(note.startsWith("STALE DIST, possibly the real cause of the error above:\n"));
     assert.ok(note.includes(`    ${dist}\n    built    ${OLDER.toISOString()}\n`));
     assert.ok(note.includes(`    ${src}\n    modified ${NEWER.toISOString()} -- AFTER the build above.\n`));
-    assert.match(note, /Run `npm run build` \(or `agent-org primary:update`/);
+    assert.match(note, /Run `npm run build` \(or `atomaut primary:update`/);
   });
 });
 
