@@ -6,6 +6,6 @@ Acceptance:
 grep -qxF '| `foresay` | on | on | off | off | off |' SECURITY.md
 grep -c '| on | on | off | off | off |' SECURITY.md | grep -qx 10
 grep -qF 'Nobody may ever create a repository called `announcement-emulator`' SECURITY.md
-! git grep -I -e 'a11ign/announcement-emulator' -e '^| `announcement-emulator` |' -- ':!.acceptance' ':!docs/adr/0047-*' ':!docs/capture-protocol-version-history.md'
+bash -c '! git grep -I -e "a11ign/announcement-emulator" -e "^| .announcement-emulator. |" -- ":!.acceptance" ":!docs/adr/0047-*" ":!docs/capture-protocol-version-history.md"'
 pnpm exec rstest run --config scripts/rstest/rstest.config.ts packages/cli/src/action/support-statement.test.ts
 ```
