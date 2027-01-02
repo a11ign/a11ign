@@ -33,10 +33,14 @@ nobody had pushed, an `ANSIBLE_EXIT=2` masked by `| tail`, and three jobs run fo
   it cost minutes. The capability existed the whole time (`capture-screenreader-dataset.mjs` has taken
   `--only=` with exact ids and lists for months) and **no job exposed it**, so the only unit available was
   all-or-nothing. Paste what `check-signals` or an audit printed. **A trailing `+` means the FAMILY** — the base case and its `+also-`/`+with-` variants — because an exact id deliberately means exactly that case: `form-error-silent` is a real id AND a prefix of ~90 others. Asking for `route-title-stale` and getting 1 of 7 is a confident partial answer, which is worse than none.
-- **ONE ref, resolved once and given to both halves.** `fleet:deploy` takes `a11y_git_ref`, `lab:job` takes
-  `ref`, and they default independently — which is exactly how the fleet came to be on a different commit
-  from the lab, failing with a hash mismatch that reads like a corrupted guest checkout. It is also
-  **refused before anything expensive runs** if it is not on origin, because both halves fetch from there.
+- **ONE ref, resolved once and given to both halves.** `fleet:deploy` takes `--ref`, `lab:job` takes
+  `ref`, and they default independently. When a deploy still put its ref on the boxes, that is exactly how
+  the fleet came to be on a different commit from the lab, failing with a hash mismatch that reads like a
+  corrupted guest checkout. It is also **refused before anything expensive runs** if it is not on origin,
+  because the control plane and the lab fetch from there.
+- **`--ref` does not choose what the workers run.** For a whole-fleet deploy it selects the branch of the
+  control plane. Whatever the ref, the boxes get the core commit and the worker release that control's `deploy-pins.json` declares
+  (A11-948).
 - **It stops at the first failing stage** and names what did not run, for the reason `lab:retrain` gives: a
   pipeline that continues past a failed gate produces a number that looks exactly like a good one.
 - **It is a node script and not one Ansible playbook, and that was MEASURED.** The two halves are in
@@ -78,10 +82,12 @@ job=everything` still finds it. `lab:pipeline` stays right for a SHORT chain you
 prints per-stage boundaries live and a single unit cannot.
 
 > **BUT DEPLOY THE FLEET FIRST — the job cannot do it for you.** Every capture-bearing `lab:pipeline`
-> entry carries `fleet: true` and ships the ref to the workers before dispatching. `lab:job -e
+> entry carries `fleet: true` and runs `fleet:deploy` before dispatching. `lab:job -e
 > job=everything` cannot: only the control plane holds both credentials (ADR 0012), so the lab has no
 > route to deploy the boxes it is about to capture on. Choosing the job route therefore means running
-> control's `pnpm run fleet:deploy --ref=<ref>` yourself.
+> control's `pnpm run fleet:deploy --ref=<branch>` yourself. That puts the control plane on the branch and
+> the boxes on what `deploy-pins.json` declares, so a changed worker reaches them only through a release of
+> it and a pin moved to that release.
 >
 > Measured 2026-08-27: a worker file changed, `everything` was dispatched without deploying, and it died
 > 30 seconds in with `5 stale worker(s)`. That is `assertFleetRunsThisCheckout` working exactly as built —
@@ -137,9 +143,9 @@ capture-client guards were mutation-checked the same way.
 The check above runs on the LAB, inside the job's own script — so control's `pnpm run lab:job -e job=capture` still
 dispatches over the lab's own SSH key, the lab starts the job, and only THEN does it refuse `10 stale
 worker(s)`. Correct, and one round trip too late: worker files merged, a capture dispatched, a wait, a
-refusal — twice in one day. `lab:pipeline` avoids this because `fleet: true` ships the ref to the workers
-before dispatching; `lab:job` cannot do that itself, because only the control plane holds both credentials
-(ADR 0012), so the job route depended on a human remembering to `fleet:deploy` first.
+refusal — twice in one day. `lab:pipeline` avoids this because `fleet: true` deploys the fleet, on what
+`deploy-pins.json` declares, before dispatching; `lab:job` cannot do that itself, because only the control
+plane holds both credentials (ADR 0012), so the job route depended on a human remembering to `fleet:deploy` first.
 
 `packages/control/src/lab-job.mjs` now wraps the `ansible-playbook` call: for a job whose `setenv` sets
 `A11Y_WORKERS` from `lab_fleet_workers` — `capture`, `capture-only`, `capture-real-pages`,
