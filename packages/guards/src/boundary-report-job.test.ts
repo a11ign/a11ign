@@ -1,7 +1,7 @@
 /**
  * #4434 (epic #4425, phase 2): CI REPORTS THE CROSS-REPOSITORY REACHES ON EVERY PULL REQUEST, AND THE REPORT CAN NEVER HOLD A MERGE.
  *
- * `ci.yml` runs `boundary-check` (`@a11ign/toolchain`) WITH NO BASELINE (ADR 0045 cut 9, #5087) and uploads its report. Three things
+ * `ci.yml` runs `boundary-check` (`@hey-proxie/toolchain`) WITH NO BASELINE (ADR 0045 cut 9, #5087) and uploads its report. Three things
  * are pinned, each with a positive and a negative control:
  *   1. the job RUNS `boundary-check` and UPLOADS `boundary-report.json`;
  *   2. it is `continue-on-error` and ABSENT from `gate`'s `needs` (a report that gate waits on is a required check by another name);
@@ -23,7 +23,7 @@ const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const JOB = "boundary";
 const DELETED_BASELINE = "packages/guards/layer-edges.baseline.json";
 const REPORT = "boundary-report.json";
-/** The first `@a11ign/toolchain` release whose package carries the `boundary-check` bin (#4432). */
+/** The first `@hey-proxie/toolchain` release whose package carries the `boundary-check` bin (#4432). */
 const FIRST_RELEASE_WITH_BIN = [0, 4, 0];
 
 type Step = { uses?: string; run?: string; with?: Record<string, unknown> };
@@ -55,7 +55,7 @@ const intact = (): Workflow => ({
     [JOB]: {
       "continue-on-error": true,
       steps: [
-        { run: `npx --yes --package "@a11ign/toolchain@1" boundary-check --root=. --out=${REPORT}` },
+        { run: `npx --yes --package "@hey-proxie/toolchain@1" boundary-check --root=. --out=${REPORT}` },
         { uses: "actions/upload-artifact@v7", with: { path: REPORT } },
       ],
     },

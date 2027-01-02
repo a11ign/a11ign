@@ -703,7 +703,9 @@ const RELEASE_STANDARD_COLUMN = "release-standard";
 const TYPECHECK_COLUMN = "typecheck";
 const BUILD_COLUMN = "build";
 
-const TOOLCHAIN_PACKAGE = "@a11ign/toolchain";
+const TOOLCHAIN_PACKAGE = "@hey-proxie/toolchain";
+/** HEY-680: the a11ign repositories move to the new scope one pull request each, so a repository on the old name is still on the standard. */
+const TOOLCHAIN_PACKAGE_BEFORE_THE_MOVE = "@a11ign/toolchain";
 /** The toolchain is the one repository that cannot depend on itself: its root manifest is a private workspace, and the package is under `packages/`. */
 const TOOLCHAIN_REPO = "hey-proxie/toolchain";
 const RSTEST_PACKAGE = "@rstest/core";
@@ -778,19 +780,25 @@ function reachedCommands(command: string, ctx: Expansion): string[] {
   return [...command.matchAll(RUN_SCRIPT)].flatMap((m) => scriptCommands(m[2] ?? "", (m[1] ?? "").trim() !== "", ctx));
 }
 
+/** The toolchain dependency as `name version`, under either scope. */
+function toolchainOf(deps: Record<string, string>): string | undefined {
+  const name = [TOOLCHAIN_PACKAGE, TOOLCHAIN_PACKAGE_BEFORE_THE_MOVE].find((candidate) => deps[candidate] !== undefined);
+  return name === undefined ? undefined : `${name} ${deps[name]}`;
+}
+
 /** `test-runner`: the toolchain and rstest are dependencies, and what `test` runs (through the scripts it calls) is rstest and not node's runner. */
 function testRunnerCell(entry: Entry, packages: Packages): Cell {
   const deps = dependenciesOf(packages.root);
   const commands = scriptCommands("test", false, { packages, seen: new Set() });
   const problems = [
-    ...(entry.repo === TOOLCHAIN_REPO || deps[TOOLCHAIN_PACKAGE] !== undefined ? [] : [`${PACKAGE_JSON} does not carry ${TOOLCHAIN_PACKAGE}`]),
+    ...(entry.repo === TOOLCHAIN_REPO || toolchainOf(deps) !== undefined ? [] : [`${PACKAGE_JSON} does not carry ${TOOLCHAIN_PACKAGE}`]),
     ...(deps[RSTEST_PACKAGE] === undefined ? [`${PACKAGE_JSON} does not carry ${RSTEST_PACKAGE}`] : []),
     ...(packages.root.scripts?.test === undefined ? ["there is no `test` script"] : []),
     ...(commands.some((c) => NODE_TEST_RUNNER.test(c)) ? ["`test` runs node's test runner (`tsx --test` or `node --test`)"] : []),
     ...(commands.length > 0 && !commands.some((c) => RUNS_RSTEST.test(c)) ? ["`test` does not run rstest"] : []),
   ];
   return problems.length > 0 ? drifted(problems.join("; "), packages)
-    : ok(`${RSTEST_PACKAGE} ${deps[RSTEST_PACKAGE]}, ${entry.repo === TOOLCHAIN_REPO ? "the toolchain itself" : `${TOOLCHAIN_PACKAGE} ${deps[TOOLCHAIN_PACKAGE]}`}; \`test\` runs rstest`);
+    : ok(`${RSTEST_PACKAGE} ${deps[RSTEST_PACKAGE]}, ${entry.repo === TOOLCHAIN_REPO ? "the toolchain itself" : `${toolchainOf(deps)}`}; \`test\` runs rstest`);
 }
 
 /** `release-standard`: some job calls the shared per-merge workflow, pinned by a full sha. `release-shape` reads only the shape and stays as it was. */
@@ -1355,7 +1363,7 @@ jobs:
 test("#3962 NEGATIVE CONTROL, RED FIRST: lab as it stood (tsx --test, no toolchain, no rstest) reads DRIFT on test-runner", () => {
   const cell = standardOf({ manifest: manifestFile(LAB_BEFORE) }, {}, { ...PUBLISHER, repo: "a11ign/lab", publishes: false })[TEST_RUNNER_COLUMN];
   assert.equal(stateOf(cell), "DRIFT");
-  for (const named of [/does not carry @a11ign\/toolchain/, /does not carry @rstest\/core/, /runs node's test runner \(`tsx --test` or `node --test`\)/, /`test` does not run rstest/]) {
+  for (const named of [/does not carry @hey-proxie\/toolchain/, /does not carry @rstest\/core/, /runs node's test runner \(`tsx --test` or `node --test`\)/, /`test` does not run rstest/]) {
     assert.match(cell?.detail ?? "", named);
   }
 });
@@ -1376,7 +1384,7 @@ test("#3962 NEGATIVE CONTROL, RED FIRST: agent-org's release as it stood reads D
 
 test("#3962: test-runner -- each part of the standard fails on its own, and a script that only MENTIONS node's runner does not", () => {
   const cases: [string, object, RegExp][] = [
-    ["no toolchain", { devDependencies: { "@rstest/core": "0.12.3" } }, /does not carry @a11ign\/toolchain/],
+    ["no toolchain", { devDependencies: { "@rstest/core": "0.12.3" } }, /does not carry @hey-proxie\/toolchain/],
     ["no rstest", { devDependencies: { "@a11ign/toolchain": "0.1.2" } }, /does not carry @rstest\/core/],
     ["node --test", { scripts: { test: "node --test src/" } }, /runs node's test runner/],
     ["another runner", { scripts: { test: "vitest run" } }, /`test` does not run rstest/],

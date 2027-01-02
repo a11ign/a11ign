@@ -7,7 +7,7 @@
 //     CHECK ONLY, never `--run`: the real run below is rstest's own, over the population `.c8rc.json`
 //     already declares, and passing that population to the floor a second time would be a second copy of
 //     the same fact typed twice.
-//   - `runChildCoverage` from `@a11ign/toolchain` (#1350, moved there by #3578), called in this process with a11ign's own
+//   - `runChildCoverage` from `@hey-proxie/toolchain` (#1350, moved there by #3578), called in this process with a11ign's own
 //     rstest command: it runs the suite under rstest with coverage and folds in what a spawned `node` child
 //     covered, so a script `NODE_V8_COVERAGE` would otherwise miss does not read 0%.
 //   - THE THRESHOLD, CHECKED HERE, AFTER THE MERGE -- never by rstest's own `--coverage.thresholds`. That
@@ -35,7 +35,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { CoverageProvider } from "@rstest/coverage-v8";
 import { refuseUnknownFlags } from "./cli-flags.ts";
 // The toolchain's SOURCE by relative path, for the reason `scripts/rstest/rstest.config.ts` gives: a tree with no `dist` must run this.
-import { coverageOptionsFromC8rc, coverageTotals, runChildCoverage } from "@a11ign/toolchain/merge-child-coverage";
+import { coverageOptionsFromC8rc, coverageTotals, runChildCoverage } from "@hey-proxie/toolchain/merge-child-coverage";
 // #492: a bare "pnpm" spawn is ENOENT on windows-2022; `npm-cli-windows-spawn.test.ts` refuses one.
 import { pnpmCliInvocation } from "./npm-cli-executable.ts";
 

@@ -25,7 +25,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { assessedCriteria, SCORED_CRITERIA } from "./coverage.js";
-import { walkTree } from "@a11ign/toolchain/lib/tree-wide-guard";
+import { walkTree } from "@hey-proxie/toolchain/lib/tree-wide-guard";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 

@@ -58,6 +58,7 @@ permissions:
 jobs:
   run:
     runs-on: ubuntu-latest
+    timeout-minutes: 35 # three times the longest ci.yml `ts / run` (634 s over 60 runs), which the tool cannot measure under the caller's name
     steps:
       # FULL HISTORY, FOR EVERY CALLER (#901, 2026-09-10). The revert-guard acceptance tests (#895) clone this checkout with
       # `--local`, and a clone of a shallow checkout is shallow: `fc9b89d2` and `f2cdfaf3` (the two real merges the guard is proved

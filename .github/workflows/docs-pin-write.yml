@@ -58,6 +58,7 @@ jobs:
     # A `release` run that did not succeed promoted nothing. A dispatch is a person's live reading and always runs.
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
     outputs:
@@ -128,6 +129,7 @@ jobs:
     needs: [decide]
     if: ${{ !cancelled() && needs.decide.result == 'success' && needs.decide.outputs.action == 'write' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30 # no run measured yet
     permissions:
       contents: read
     outputs:
@@ -209,6 +211,7 @@ jobs:
     needs: [decide, regenerate]
     if: ${{ !cancelled() && needs.decide.result == 'success' && needs.decide.outputs.action == 'write' && needs.regenerate.result == 'success' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30 # no run measured yet
     # NO checkout, install, node or pnpm in this job (the header says why): `gh`, `jq`, `base64`, `sed`, `diff` only. The writes come from the
     # minted token, whose grant is `docs-pin-write.sts.yaml`'s; the job's own `GITHUB_TOKEN` is reduced to the artifact read plus the OIDC request.
     permissions:

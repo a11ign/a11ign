@@ -67,6 +67,7 @@ concurrency:
 jobs:
   decide:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
     outputs:
@@ -90,6 +91,7 @@ jobs:
     needs: [decide]
     if: needs.decide.outputs.action == 'regenerate'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     # Runs repository code (`pnpm install`, the generator), so it holds NO `id-token`: it cannot ask for the token `repair` mints.
     permissions:
       contents: read
@@ -127,6 +129,7 @@ jobs:
     # `regenerate` is skipped exactly when `decide` answered `nothing to do`; a dispatch still mints then, as the live reading of the authority.
     if: ${{ !cancelled() && needs.decide.result == 'success' && (needs.regenerate.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.regenerate.result == 'skipped')) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     # NO checkout, install, node or pnpm in this job (the header says why): `gh`, `jq`, `base64`, `sed`, `cmp` only. The writes come from the minted
     # token, whose grant is `consumer-gate-pin-write.sts.yaml`'s; the job's own `GITHUB_TOKEN` is reduced to the artifact read plus the OIDC request.
     permissions:
@@ -235,9 +238,12 @@ jobs:
     # The repair merging is a push that touches consumer-gate.yml with the pin current. A dispatch of this workflow is not a repair merge.
     if: needs.decide.outputs.action == 'nothing' && github.event_name == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
-      actions: write
+      actions: read
+    outputs:
+      owed: ${{ steps.owed.outputs.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -265,8 +271,19 @@ jobs:
               --jq '[{id: .databaseId, conclusion, jobs: [.jobs[] | {name, conclusion}]}]' > "$runs"
           fi
           pnpm exec tsx scripts/consumer-gate-pin-needed.ts --release-runs="$runs"
+
+  # HEY-680: THE DISPATCH IS A JOB OF ITS OWN. `release` installs and runs the repository's code to decide, so it holds no `actions: write`; this one
+  # holds it, checks nothing out and installs nothing, and dispatches only when `release` answered `owed`.
+  dispatch-release:
+    needs: [release]
+    if: needs.release.outputs.owed == 'owed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
       - name: Dispatch the release on main
-        if: steps.owed.outputs.release == 'owed'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run release.yml --ref main
+          REPO: ${{ github.repository }}
+        run: gh workflow run release.yml --repo "$REPO" --ref main

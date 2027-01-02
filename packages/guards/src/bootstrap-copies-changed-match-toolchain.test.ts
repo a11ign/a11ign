@@ -2,7 +2,7 @@
  * #4719: THE CORE KEEPS TWO MORE OF THE TOOLCHAIN'S HELPERS AS COPIES, `changed-files` AND `changed-packages`, AND THIS IS THE CHECK THAT SAYS WHEN ONE DRIFTED.
  *
  * `packages/guards/src/changed-files.ts` and `changed-packages.ts` are reached by `scripts/ci-changed.ts` (`ci.yml`'s `changed` job, no
- * `pnpm install`) and by `scripts/release-promote.ts` (`release.yml`'s `decide` job, no install), so they cannot import `@a11ign/toolchain`
+ * `pnpm install`) and by `scripts/release-promote.ts` (`release.yml`'s `decide` job, no install), so they cannot import `@hey-proxie/toolchain`
  * (#4590). A copy with no check is the `cross-repo-copies` defect, so: after install, compare each copy with the toolchain's `lib/<stem>` at
  * the version the root manifest pins. The comparison reads NAMES and BEHAVIOUR, never text, so a copy that differs in a comment is not drift.
  * Sibling of `bootstrap-copies-match-toolchain.test.ts` (#4707), which does the same for `cli-flags`, `git-env` and `npm-cli-executable`.
@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnv } from "@a11ign/toolchain/lib/git-sandbox";
+import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-sandbox";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const STEMS = ["changed-files", "changed-packages"] as const;
@@ -37,13 +37,13 @@ const COPY_PATHS: Record<Stem, string> = {
 const COPY_SUPPORT = ["packages/guards/src/git-env.ts", "scripts/cli-flags.ts"];
 /** The toolchain's modules the two lib files import, copied beside them under `toolchain/dist/lib/`. */
 const LIB_FILES = ["changed-files.mjs", "changed-packages.mjs", "git-env.mjs", "cli-flags.mjs"];
-const TOOLCHAIN_LIB = `${ROOT}node_modules/@a11ign/toolchain/dist/lib`;
+const TOOLCHAIN_LIB = `${ROOT}node_modules/@hey-proxie/toolchain/dist/lib`;
 const FIXTURE_LIB = "toolchain/dist/lib";
 
 function pinnedToolchainVersion(): string {
   const manifest = JSON.parse(readFileSync(`${ROOT}package.json`, "utf8"));
-  const pin = manifest.dependencies?.["@a11ign/toolchain"] ?? manifest.devDependencies?.["@a11ign/toolchain"];
-  assert.match(pin, /^\d+\.\d+\.\d+$/, "the core must pin @a11ign/toolchain to an exact version for this comparison to name one");
+  const pin = manifest.dependencies?.["@hey-proxie/toolchain"] ?? manifest.devDependencies?.["@hey-proxie/toolchain"];
+  assert.match(pin, /^\d+\.\d+\.\d+$/, "the core must pin @hey-proxie/toolchain to an exact version for this comparison to name one");
   return pin;
 }
 
@@ -157,19 +157,19 @@ async function track(options: Parameters<typeof fixtureRepo>[0]): Promise<Fixtur
   return fixture;
 }
 
-test("the installed @a11ign/toolchain is the version the core pins", () => {
-  const installed = JSON.parse(readFileSync(`${ROOT}node_modules/@a11ign/toolchain/package.json`, "utf8")).version;
+test("the installed @hey-proxie/toolchain is the version the core pins", () => {
+  const installed = JSON.parse(readFileSync(`${ROOT}node_modules/@hey-proxie/toolchain/package.json`, "utf8")).version;
   assert.equal(installed, pinnedToolchainVersion());
 });
 
 for (const stem of STEMS) {
   for (const withOrigin of [true, false]) {
-    test(`${COPY_PATHS[stem]} behaves like @a11ign/toolchain/lib/${stem} at the pinned version (${withOrigin ? "origin/main present" : "no origin/main"})`, async () => {
+    test(`${COPY_PATHS[stem]} behaves like @hey-proxie/toolchain/lib/${stem} at the pinned version (${withOrigin ? "origin/main present" : "no origin/main"})`, async () => {
       const fixture = await track({ withOrigin });
       const probes = probesFor(stem);
       assert.ok(Object.values(probes).flat().length > 0, "a comparison with no probes would pass anything");
       const differences = compare(await fixture.module("toolchain", stem), await fixture.module("copy", stem), probes, fixture.dir);
-      assert.deepEqual(differences, [], `${stem} has drifted from @a11ign/toolchain@${pinnedToolchainVersion()}`);
+      assert.deepEqual(differences, [], `${stem} has drifted from @hey-proxie/toolchain@${pinnedToolchainVersion()}`);
     });
   }
 }

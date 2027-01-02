@@ -46,9 +46,9 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFi
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { stripComments } from "@a11ign/toolchain/lib/source-text";
+import { stripComments } from "@hey-proxie/toolchain/lib/source-text";
 import { tempDir } from "./test-tmp.ts";
-import { withGitSandbox, sandboxGitEnv } from "@a11ign/toolchain/lib/git-sandbox";
+import { withGitSandbox, sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-sandbox";
 import { npmCliInvocation, pnpmCliInvocation } from "../../../scripts/npm-cli-executable.ts";
 import { refusalFor } from "../../../scripts/refuse-other-installers.ts";
 

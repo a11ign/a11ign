@@ -52,6 +52,7 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       # 08:00 LONDON, YEAR ROUND. GitHub schedules in UTC only, so a single cron is the right hour
       # for half the year and an hour out for the other half. Both are scheduled and every step below is

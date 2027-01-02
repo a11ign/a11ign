@@ -1,7 +1,7 @@
 /**
  * A11-253 (under A11-251): `.github/dependabot.yml` IS THE OUTPUT OF `dependabot-config --write`, NOT A HAND-WRITTEN FILE.
  *
- * The check generates the file in memory from the `@a11ign/toolchain` this repository installs and compares it with the committed one; it asserts nothing about versions.
+ * The check generates the file in memory from the `@hey-proxie/toolchain` this repository installs and compares it with the committed one; it asserts nothing about versions.
  * To fix a failure run `pnpm exec dependabot-config --write` and commit the result. The repository's own choices are in `.github/dependabot-extra.json`.
  * `dependency-updates-configured.test.ts` in a11ign/lab, which pinned the old hand-written file (`daily`, no group), is deleted with this change.
  */
@@ -14,7 +14,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { sandboxGitEnv } from "./git-env.ts";
-import { checkDependabotConfig } from "@a11ign/toolchain/dependabot-config";
+import { checkDependabotConfig } from "@hey-proxie/toolchain/dependabot-config";
 
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 /** `git ls-files` of this repository is well under a megabyte; the node default (1 MiB) is the edge, so say 64 MiB. */

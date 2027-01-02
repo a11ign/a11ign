@@ -156,7 +156,7 @@ export type ToolInstallPath = "pnpm-frozen-lockfile" | "npm-fresh-resolution";
  * installed the same tree minutes later (a11ign#4988).
  *
  * The pnpm is ALWAYS `npx pnpm@<TOOL_PNPM_VERSION>`, never the job's own: the clone has no `packageManager`, so `corepack pnpm` resolved the newest
- * pnpm (12.11.2 on the first CI run of this change), whose default `minimumReleaseAge` refused the lockfile's `@a11ign/toolchain` for being a day
+ * pnpm (12.11.2 on the first CI run of this change), whose default `minimumReleaseAge` refused the lockfile's `@hey-proxie/toolchain` for being a day
  * old (`ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`). An older tag with no lockfile keeps the npm path. Which path ran is logged, and returned for a
  * test that injects `run`.
  */

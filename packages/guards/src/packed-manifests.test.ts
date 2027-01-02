@@ -11,7 +11,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { declareTreeWideGuard } from "@a11ign/toolchain/lib/tree-wide-guard";
+import { declareTreeWideGuard } from "@hey-proxie/toolchain/lib/tree-wide-guard";
 import { pnpmCliInvocation } from "../../../scripts/npm-cli-executable.ts";
 
 declareTreeWideGuard();

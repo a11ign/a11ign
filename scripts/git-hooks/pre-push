@@ -188,7 +188,7 @@ cd "$(git rev-parse --show-toplevel)"
 # BELT AND BRACES. git exports GIT_DIR/GIT_WORK_TREE/GIT_INDEX_FILE into this hook's own environment, and
 # `npm test` inherits it — which is exactly how a test that spawned git with `cwd` alone and an inherited
 # `env` forged 15 commits into THIS repo on 2026-09-06 (docs/backlog.md, "a closed row created the
-# exposure"). `@a11ign/toolchain/lib/git-sandbox` is the primary defence, applied per test; this is the
+# exposure"). `@hey-proxie/toolchain/lib/git-sandbox` is the primary defence, applied per test; this is the
 # second, independent one `orchestrator` required: even a future test that bypasses the helper entirely
 # cannot reach this repository through an inherited GIT_DIR, because by the time `npm test` runs there is
 # none left to inherit. Scrubbed AFTER `git rev-parse --show-toplevel` above (which correctly needs
@@ -603,7 +603,7 @@ run_gate() { # run_gate <branch-label>
   # `<TMPDIR>/tsx-<uid>/<pid>.pipe`, a unix socket path is capped near 108 bytes, and the harness's per-session
   # scratchpad alone is 90+ characters. A long TMPDIR made `listen EINVAL` -- a runner that never started, reported
   # by this hook as a leak-scan failure. /tmp is short, and this hook already writes its own scratch files there.
-  run "leak scan" env TMPDIR=/tmp node node_modules/@a11ign/toolchain/dist/lib/test-memory-cap.mjs run tsx -- pnpm exec tsx --test \
+  run "leak scan" env TMPDIR=/tmp node node_modules/@hey-proxie/toolchain/dist/lib/test-memory-cap.mjs run tsx -- pnpm exec tsx --test \
     packages/guards/src/tracked-source-leak-guard.test.ts \
     packages/guards/src/tracked-prose-leak-guard.test.ts
 

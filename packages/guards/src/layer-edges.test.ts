@@ -22,7 +22,7 @@ import { join } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { declareTreeWideGuard } from "@a11ign/toolchain/lib/tree-wide-guard";
+import { declareTreeWideGuard } from "@hey-proxie/toolchain/lib/tree-wide-guard";
 import {
   LAYER_PACKAGES, describeRefusals, findEdges, isScanned, packageOf, trackedFiles,
 } from "./layer-edges.ts";

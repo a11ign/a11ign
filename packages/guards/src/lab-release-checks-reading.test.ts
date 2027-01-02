@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-import { sandboxGitEnv } from "@a11ign/toolchain/lib/git-sandbox";
+import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-sandbox";
 
 const REPO = fileURLToPath(new URL("../../..", import.meta.url));
 const JOB = "lab-release-checks";

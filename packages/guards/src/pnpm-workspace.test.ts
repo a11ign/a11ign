@@ -31,7 +31,8 @@ const DEPENDENCY_SECTIONS = ["dependencies", "devDependencies", "optionalDepende
 /** Below this, the parse has broken rather than the repo having shrunk. It was 20 over a lockfile that held `lab` (three registry edges and the links
  * to its siblings); with the lab gone (#3505) the same parse reads 18, counted as the edges this test's own `internalEdges()` returns. */
 const MIN_INTERNAL_EDGES = 15;
-const isInternal = (name: string) => name === "a11ign" || name.startsWith("@a11ign/");
+/** `@hey-proxie/toolchain` is counted with them: it left this repository (#3625), and its edges were `@a11ign/toolchain` until HEY-680. */
+const isInternal = (name: string) => name === "a11ign" || name.startsWith("@a11ign/") || name === "@hey-proxie/toolchain";
 
 /** Every internal dependency edge the lockfile records, as `importer -> name = version`. */
 function internalEdges(): { edge: string; version: string }[] {
@@ -54,10 +55,10 @@ const CONSUMED_FROM_THE_REGISTRY = [
   ". -> @a11ign/screenreader-fleet",
   "packages/cli -> @a11ign/screenreader-fleet",
   "packages/guards -> @a11ign/screenreader-fleet",
-  ". -> @a11ign/toolchain",
-  "packages/cli -> @a11ign/toolchain",
-  "packages/judge -> @a11ign/toolchain",
-  "packages/scorer -> @a11ign/toolchain",
+  ". -> @hey-proxie/toolchain",
+  "packages/cli -> @hey-proxie/toolchain",
+  "packages/judge -> @hey-proxie/toolchain",
+  "packages/scorer -> @hey-proxie/toolchain",
 ];
 
 test("EVERY INTERNAL DEPENDENCY IN pnpm-lock.yaml IS A LINK, never a registry copy, but the named packages that left", () => {

@@ -154,6 +154,7 @@ jobs:
   # landing after a hold would otherwise report green over the red that the label run left.
   bodyEdit:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       actions: read
     outputs:
@@ -226,6 +227,7 @@ jobs:
     # gate. `merge_group` has no `pull_request` context at all, hence the event_name half.
     if: github.event_name != 'pull_request' || github.event.pull_request.state == 'open'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       ts: ${{ steps.classify.outputs.ts }}
       python: ${{ steps.classify.outputs.python }}
@@ -313,6 +315,7 @@ jobs:
     needs: changed
     if: needs.changed.outputs.rulesFitness == 'true' && !contains(fromJSON('["edited","labeled","unlabeled"]'), github.event.action) && !(github.event_name == 'pull_request' && github.event.pull_request.draft)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -324,16 +327,17 @@ jobs:
       - run: pnpm run build
       - run: pnpm run rules-check
 
-  # THE CROSS-REPOSITORY REACH REPORT, NON-BLOCKING (epic #4425 phase 2, #4434). `boundary-check` (`@a11ign/toolchain`, #4432) lists the
+  # THE CROSS-REPOSITORY REACH REPORT, NON-BLOCKING (epic #4425 phase 2, #4434). `boundary-check` (`@hey-proxie/toolchain`, #4432) lists the
   # places this tree reaches across a package boundary, WITH NO BASELINE (ADR 0045 cut 9, #5087): every crossing it finds is listed as found and none
   # is accepted, because nothing records an accepted one any more (`layer-edges.ts` refuses a reach into another repository's tree outright). It is a report, never a red: `continue-on-error` here, and
   # the job is deliberately NOT in `gate`'s `needs` (`boundary-report-job.test.ts` refuses it there), so it can never hold a merge.
-  # The toolchain release is read from `package.json`'s `config.boundaryCheckToolchain` (0.4.0 is the first carrying the bin). It is NOT the
-  # `@a11ign/toolchain` devDependency: `toolchain-package.test.ts` pins that to one version across the root, cli, judge and scorer, and they build
+  # The toolchain release is read from `package.json`'s `config.boundaryCheckToolchain`. It is NOT the
+  # `@hey-proxie/toolchain` devDependency: `toolchain-package.test.ts` pins that to one version across the root, cli, judge and scorer, and they build
   # with the presets at 0.1.4. Moving all four is its own row.
   boundary:
     if: ${{ !contains(fromJSON('["edited","labeled","unlabeled"]'), github.event.action) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -342,7 +346,7 @@ jobs:
       - name: boundary-check, with no baseline
         run: |
           version="$(node -p "require('./package.json').config.boundaryCheckToolchain")"
-          npx --yes --package "@a11ign/toolchain@${version}" boundary-check --root=. --out=boundary-report.json
+          npx --yes --package "@hey-proxie/toolchain@${version}" boundary-check --root=. --out=boundary-report.json
       - name: The crossings found, in the job summary
         if: always()
         run: |
@@ -371,6 +375,7 @@ jobs:
     # false negative would skip the real check entirely, which is why the cheap answer only ever widens.
     if: needs.changed.outputs.changeset == 'true' && !contains(fromJSON('["edited","labeled","unlabeled"]'), github.event.action)
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     # `pull-requests: read` for the `noRelease` step below, which reads the live body.
     permissions:
       contents: read
@@ -487,7 +492,7 @@ jobs:
       # `changeset-required.yml`, #4127), because two vocabularies are two rules: this job's `npm pack` answer decides WHICH pull
       # requests owe a changeset, and the line says why one that does owes none. `scripts/ci-changed.ts --no-release` is the parser
       # (the shared script's, case for case). THE BODY IS READ LIVE, never from the event payload: that copy is stale on a rerun, which is
-      # how a body corrected after the refusal clears it (edit the body, then rerun this run's failed jobs; a `meta` run skips this job).
+      # how a body corrected after the refusal clears it (edit the body, then rerun this run with all its jobs, since HEY-680 ended it; a `meta` run skips this job).
       # A queue entry has no body, so the pull request it carries is found by the number on its merge commit's first line, as the title is
       # above, and judged by the same body the pull request was: the queue never decides by something the pull request was not.
       - id: noRelease
@@ -531,7 +536,7 @@ jobs:
             echo "from the size of the diff, and for the scorer any retrain is a MAJOR."
             echo "If the change genuinely cannot affect a consumer, 'pnpm exec changeset add --empty' records"
             echo "that decision explicitly rather than leaving it to be inferred from silence."
-            echo "If nothing here should ship, say why in the pull request body on a line 'no-release: <reason>', then rerun this job."
+            echo "If nothing here should ship, say why in the pull request body on a line 'no-release: <reason>', then rerun all jobs of this run."
             exit 1
           fi
 
@@ -554,6 +559,7 @@ jobs:
     needs: changed
     if: ${{ !contains(fromJSON('["edited","labeled","unlabeled"]'), github.event.action) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       # Full history for the same reason as every job that reads git: several guards spawn git against the
       # checkout, and a shallow one answers differently from trunk-guard's full-history run.
@@ -568,6 +574,12 @@ jobs:
         run: node scripts/agent-org-newest-tag.ts --dest="$RUNNER_TEMP/agent-org"
       - run: pnpm run build
       # `GH_TOKEN` because the packaging guards in the population shell out to `gh`, as `ts`'s own test step does.
+      # HEY-680: every job has a time limit, a newer push ends the older run, and the early end at the bottom of this file keeps its shape.
+      # HERE because `gate` needs this job and a draft does not skip it. `GH_TOKEN` reads job times, to warn of a job that became slower.
+      - name: The workflows keep their time limits and end a red run early (`workflow-check`)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: pnpm exec workflow-check
       - name: Every tree-wide guard, on this tree
         env:
           GH_TOKEN: ${{ github.token }}
@@ -647,6 +659,7 @@ jobs:
     needs: bodyEdit
     if: github.event_name == 'pull_request' && github.event.pull_request.state == 'open'
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       # `fetch-depth: 0` because the lane step below diffs `origin/<base>...HEAD`, and a three-dot diff
       # needs a MERGE BASE. On the default shallow checkout there is none, and git does not degrade: it
@@ -791,6 +804,7 @@ jobs:
     # #4413: skipped for a prose-only body edit, as `acceptance` is.
     if: github.event_name == 'pull_request' && github.event.pull_request.state == 'open' && needs.bodyEdit.outputs.proseOnly != 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -806,6 +820,131 @@ jobs:
           git diff --name-only origin/${{ github.base_ref }}...HEAD > /tmp/changed.txt
           printf '%s' "$BODY" > /tmp/body.txt
           agent-org owned-path-signoff --diff=/tmp/changed.txt --body=/tmp/body.txt
+
+  # HEY-680: A RUN OF A PULL REQUEST ENDS AT ITS FIRST FAILURE. Each job below waits for one job, is skipped while that job is well, and
+  # cancels the run when it fails or is cut at its time limit. It holds `actions: write` and does nothing else (no checkout, no install, no `run`),
+  # so the token that cancels runs never reaches the repository's code or a dependency's. Only `pull_request` runs are ended: never `merge_group`,
+  # and nothing on a fork's or Dependabot's read-only token. `boundary` has none: it is `continue-on-error`. `workflow-check` holds this shape.
+  # A run that was ended is rerun with ALL its jobs (`gh run rerun <id>`, without `--failed`): the failed job itself may read `cancelled`.
+  end-bodyEdit:
+    needs: bodyEdit
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.bodyEdit.result == 'failure' || needs.bodyEdit.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@f81d657a4bd937ed265f09cda00db647228a4c25 # v0.25.1
+        with: { failed-job: bodyEdit }
+
+  end-changed:
+    needs: changed
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.changed.result == 'failure' || needs.changed.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@f81d657a4bd937ed265f09cda00db647228a4c25 # v0.25.1
+        with: { failed-job: changed }
+
+  end-ts:
+    needs: ts
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.ts.result == 'failure' || needs.ts.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@f81d657a4bd937ed265f09cda00db647228a4c25 # v0.25.1
+        with: { failed-job: ts }
+
+  end-python:
+    needs: python
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.python.result == 'failure' || needs.python.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@f81d657a4bd937ed265f09cda00db647228a4c25 # v0.25.1
+        with: { failed-job: python }
+
+  end-board:
+    needs: board
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.board.result == 'failure' || needs.board.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@f81d657a4bd937ed265f09cda00db647228a4c25 # v0.25.1
+        with: { failed-job: board }
+
+  end-rulesFitness:
+    needs: rulesFitness
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.rulesFitness.result == 'failure' || needs.rulesFitness.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@f81d657a4bd937ed265f09cda00db647228a4c25 # v0.25.1
+        with: { failed-job: rulesFitness }
+
+  end-changeset:
+    needs: changeset
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.changeset.result == 'failure' || needs.changeset.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@f81d657a4bd937ed265f09cda00db647228a4c25 # v0.25.1
+        with: { failed-job: changeset }
+
+  end-guardSweep:
+    needs: guardSweep
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.guardSweep.result == 'failure' || needs.guardSweep.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@f81d657a4bd937ed265f09cda00db647228a4c25 # v0.25.1
+        with: { failed-job: guardSweep }
+
+  end-deliberateRefusals:
+    needs: deliberateRefusals
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.deliberateRefusals.result == 'failure' || needs.deliberateRefusals.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@f81d657a4bd937ed265f09cda00db647228a4c25 # v0.25.1
+        with: { failed-job: deliberateRefusals }
+
+  end-acceptance:
+    needs: acceptance
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.acceptance.result == 'failure' || needs.acceptance.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@f81d657a4bd937ed265f09cda00db647228a4c25 # v0.25.1
+        with: { failed-job: acceptance }
+
+  end-ownedPaths:
+    needs: ownedPaths
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.ownedPaths.result == 'failure' || needs.ownedPaths.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@f81d657a4bd937ed265f09cda00db647228a4c25 # v0.25.1
+        with: { failed-job: ownedPaths }
+
+  end-release-dry-run:
+    needs: release-dry-run
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.release-dry-run.result == 'failure' || needs.release-dry-run.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: write }
+    steps:
+      - uses: hey-proxie/toolchain/actions/end-run@f81d657a4bd937ed265f09cda00db647228a4c25 # v0.25.1
+        with: { failed-job: release-dry-run }
 
   # A PULL REQUEST THAT CHANGES HOW THIS TREE INSTALLS DRY-RUNS THE RELEASE'S VERSION STEP (a11ign/agent-org#970, the refile of #969; chairman, a11ign/agent-org#885 class 3 and #888).
   # a11ign/agent-org#871 changed that tree's install, passed its `suite`, and the first sign of the break was five failed releases on `main`: nothing on the pull request ran the path
@@ -832,6 +971,7 @@ jobs:
   release-dry-run:
     if: ${{ !contains(fromJSON('["edited","labeled","unlabeled"]'), github.event.action) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
     env:
@@ -890,10 +1030,9 @@ jobs:
   # now enforces natively -- ceo turned `strict` on at 21:5xZ on 2026-09-11, BEFORE this landed, which is
   # #928's rule: never retire a watcher before its replacement is answering.
   #
-  # `!cancelled()`: a cancelled run's jobs report `cancelled`, which is neither success nor skipped, so
-  # this step FAILED every time a push superseded its own run -- and that failure then sat on the head as
-  # a `gate` check-run beside the real one. Two sessions read #996 as red from exactly that on
-  # 2026-09-11. A superseded run should report nothing, not a red.
+  # `!cancelled()` STOOD HERE UNTIL HEY-680: a push that superseded a run left a red `gate` beside the real one (#996, 2026-09-11). A run that
+  # was ENDED at a failure is cancelled too, and has to read red, so `gate` now runs with `always()` and `run-verdict` does the telling:
+  # a replaced run of the same head is force-cancelled and reads `cancelled`, as a superseded run did before.
   # `acceptance` AND `ownedPaths` ARE BACK IN THIS LIST -- 2026-09-17, reversing the half of #902 that
   # removed them.
   #
@@ -918,14 +1057,23 @@ jobs:
   # watched the body) from a queue stall into an edit -- the condition that made blocking unsafe then
   # does not hold now.
   gate:
-    needs: [bodyEdit, changed, ts, python, changeset, rulesFitness, guardSweep, deliberateRefusals, acceptance, ownedPaths, release-dry-run]
-    if: always() && !cancelled()
+    needs: [bodyEdit, changed, ts, python, changeset, rulesFitness, guardSweep, deliberateRefusals, acceptance, ownedPaths, release-dry-run,
+      end-bodyEdit, end-changed, end-ts, end-python, end-board, end-rulesFitness, end-changeset, end-guardSweep, end-deliberateRefusals, end-acceptance, end-ownedPaths, end-release-dry-run]
+    # HEY-680: `always()`, so a run that was ended still gets a `gate`, which reads why and is red: a SKIPPED required check counts as passed on
+    # GitHub. `run-verdict` (first step) force-cancels a run a newer one replaced, so that its `gate` reads `cancelled` and holds no verdict.
+    if: ${{ always() && (!cancelled() || (github.actor != 'dependabot[bot]' && github.event.pull_request.head.repo.fork != true)) }}
     runs-on: ubuntu-latest
-    # `actions: read` for the one lookup below, and nothing else: this job checks nothing out and writes nothing.
+    timeout-minutes: 75 # the step below polls the other kind of run for up to 60 minutes (180 reads, 20 s apart), and reads GitHub besides
+    # `actions: write` for `run-verdict` and the last step, which force-cancel a replaced run; the step between reads with it. This job checks
+    # nothing out, installs nothing and runs none of the repository's code (`workflow-check`'s write-token rule).
     permissions:
-      actions: read
+      actions: write
     steps:
+      - uses: hey-proxie/toolchain/actions/run-verdict@f81d657a4bd937ed265f09cda00db647228a4c25 # v0.25.1
+      # `!failure()` and not the default `success()`: in a run cancelled by hand with no job cut, `success()` is false, this step would be
+      # skipped, and `gate` would end green over a failed job.
       - name: Every job that ran, ran clean
+        if: ${{ !failure() }}
         run: |
           for result in \
             "${{ needs.bodyEdit.result }}" \
@@ -979,7 +1127,9 @@ jobs:
       # names the cancelled runs to re-run. That is a missing verdict, never a failure of the work.
       #
       # A11-905: NOTHING HERE RERUNS A RUN. The board's own hold pends in `deliberateRefusals`, so it turns no run red. A code run that a
-      # person's hold turned red stays red after the label goes, until its failed jobs are rerun by hand: this job gets no write permission.
+      # person's hold turned red stays red after the label goes, until all its jobs are rerun by hand (HEY-680 ended it at that refusal).
+      #
+      # HEY-680: AN ENDED RUN CONCLUDES `cancelled` AND IS A FAILURE, told from a replaced one by its `gate` (see `ended_by_a_failure`).
       - name: The other kind of run on this head agrees (#3211)
         if: github.event_name == 'pull_request'
         env:
@@ -992,17 +1142,24 @@ jobs:
         run: |
           # stdin: the listing of this workflow's runs on the head. Prints the id of the run to read, or `none`.
           # `other_run` (the default, `live`) never selects a cancelled run; `other_run cancelled` lists the ones it skipped.
+          # `other_run newer_cancelled` lists the cancelled runs that are newer than the one `other_run` picks, newest first.
           other_run() {
             jq -r --arg self "$GITHUB_RUN_ID" --arg kind "$KIND" --arg which "${1:-live}" '
               def is_meta: (.display_title // "") | test(" \\[meta event, [a-z]+\\]$");
               ([.workflow_runs[] | select((.id | tostring) == $self) | .created_at] | first) as $mine
               | [.workflow_runs[]
                   | select((.id | tostring) != $self)
-                  | select(if $kind == "meta" then (is_meta | not) else (is_meta and .created_at > $mine) end)
-                  | select((.conclusion == "cancelled") == ($which == "cancelled"))]
+                  | select(if $kind == "meta" then (is_meta | not) else (is_meta and .created_at > $mine) end)]
               | sort_by(.created_at)
-              | if $which == "cancelled" then map(.id | tostring) | join(" ")
-                else (last | if . == null then "none" else (.id | tostring) end) end'
+              | if $which == "cancelled" then map(select(.conclusion == "cancelled") | .id | tostring) | join(" ")
+                elif $which == "newer_cancelled" then reverse | (map(.conclusion == "cancelled") | index(false) // length) as $end
+                  | .[:$end] | map(.id | tostring) | join(" ")
+                else (map(select(.conclusion != "cancelled")) | last | if . == null then "none" else (.id | tostring) end) end'
+          }
+          # stdin: a run's jobs. HEY-680: A RUN THAT WAS ENDED AT ITS FIRST FAILURE CONCLUDES `cancelled` TOO, and its `gate` reads `failure`;
+          # a run that concurrency replaced has a `gate` that reads `cancelled` (or never started). The first is a verdict, the second is not.
+          ended_by_a_failure() {
+            jq -e 'any(.jobs[]; .name == "gate" and .conclusion == "failure")' > /dev/null
           }
           # stdin: one run object. A meta run is read through its jobs (not `gate`), a code run through its conclusion.
           run_verdict() {
@@ -1037,9 +1194,19 @@ jobs:
           for _ in $(seq 1 "$ATTEMPTS"); do
             rc=0
             runs=$(gh_read "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$HEAD_SHA&event=pull_request&per_page=100") || rc=$?
+            ended=
+            if [ "$rc" = 0 ]; then
+              for id in $(printf '%s' "$runs" | other_run newer_cancelled); do
+                jobs=$(gh_read "repos/$REPO/actions/runs/$id/jobs?per_page=100") || { rc=$?; break; }
+                if printf '%s' "$jobs" | ended_by_a_failure; then ended=$id; break; fi
+              done
+            fi
             if [ "$rc" = 0 ]; then
               other=$(printf '%s' "$runs" | other_run)
-              if [ "$other" = none ]; then
+              if [ -n "$ended" ]; then
+                other=$ended
+                verdict=failure
+              elif [ "$other" = none ]; then
                 # No meta run after this code run: nothing to agree with. No code run yet for a meta run: pending.
                 if [ "$KIND" = code ]; then
                   echo "no body or label run followed this code run (cancelled, not counted: '$(printf '%s' "$runs" | other_run cancelled)')"
@@ -1068,4 +1235,16 @@ jobs:
           done
           skipped=$(printf '%s' "$runs" | other_run cancelled)
           echo "::error::the other kind of run on $HEAD_SHA has no conclusion ('$verdict') after $ATTEMPTS polls; this run is not green on work it did not see${skipped:+ (cancelled by concurrency or by hand, and not a verdict: $skipped; re-run the newest of them)}${unavailable:+ (GitHub answered 5xx or did not answer on $unavailable of them)}"
+          exit 1
+      # HEY-680: `gate` runs even in a cancelled run. Where no job was cut, `run-verdict` passes, and a step above that was cancelled or skipped
+      # must not leave a green `gate` behind: the run is force-cancelled, so that it reads `cancelled`.
+      - name: A cancelled run holds no verdict
+        if: ${{ !failure() && cancelled() && github.event_name == 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api --method POST "repos/$REPO/actions/runs/$GITHUB_RUN_ID/force-cancel"
+          sleep 60
+          echo "::error::this run was cancelled and was still alive after it was force-cancelled"
           exit 1

@@ -446,6 +446,7 @@ function buildCheckPinJob(pinnedSha: string): string {
   return [
     "  check-pin:",
     "    runs-on: ubuntu-latest",
+    "    timeout-minutes: 5",
     "    steps:",
     "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
     "        with:",
@@ -517,6 +518,7 @@ function buildVerifyReportJob(jobName: string): string {
     "  verify-report:",
     `    needs: [${jobName}]`,
     "    runs-on: ubuntu-latest",
+    "    timeout-minutes: 5",
     "    steps:",
     "      - name: A report must exist -- refuse rather than pass on absence",
     "        run: |",

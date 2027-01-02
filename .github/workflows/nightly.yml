@@ -53,6 +53,7 @@ jobs:
   coverage:
     if: github.event.schedule != '37 * * * *'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       # FULL HISTORY AND TAGS (A11-539). Three test files read git history and the `a11ign@<x.y.z>` tags by design --
       # `consumer-gate-pin-needed.test.ts` ("only 0 readable action.yml commits found, the floor is 9"),
@@ -120,6 +121,7 @@ jobs:
   nightly-only:
     if: github.event.schedule != '37 * * * *'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { ref: main, fetch-depth: 0 }
@@ -234,6 +236,7 @@ jobs:
   mainRulesetBinds:
     if: github.event.schedule != '37 * * * *'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       id-token: write   # the Octo STS exchange below and nothing else (#4195)
@@ -421,24 +424,32 @@ jobs:
   gateSweep:
     if: github.event.schedule == '37 * * * *' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # HEY-680: this job holds `actions: write` (the dispatch), so it checks nothing out and runs no code. It used to clone the tool and run
+    # `agent-org trunk-sweep`; the step below is that command's rule: dispatch `trunk.yml` on the default branch when main's tip has no check run.
     permissions:
       actions: write
+      checks: read
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: main }
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 24 }
-      - name: The tool at the newest release tag, cloned for this run, with `agent-org` on PATH (#3534)
-        run: node scripts/agent-org-newest-tag.ts --dest="$RUNNER_TEMP/agent-org"
       - name: If main's tip has zero check runs, trigger a real gate run against it
         env:
           GH_TOKEN: ${{ github.token }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-        run: agent-org trunk-sweep
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sha=$(gh api "repos/$REPO/commits/main" --jq .sha)
+          count=$(gh api "repos/$REPO/commits/$sha/check-runs" --jq .total_count)
+          if [ "$count" != 0 ]; then
+            echo "TRUNK-SWEEP: main's tip ($sha) already carries $count check run(s) -- nothing to do."
+            exit 0
+          fi
+          echo "TRUNK-SWEEP: main's tip ($sha) carries ZERO check runs -- triggering trunk.yml."
+          gh workflow run trunk.yml --repo "$REPO"
   closeRowsSweep:
     if: github.event.schedule == '37 * * * *' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       issues: write
       pull-requests: read
