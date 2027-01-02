@@ -405,7 +405,8 @@ describe("runLoop: a refused one-time code shown as plain text (A11-1249)", () =
     const result = await runBriefly([withTexts([]), withTexts([REFUSAL])]);
     assert.equal(result.outcome, "totp-rejected");
     assert.equal(result.remedy, LOGIN_OUTCOMES["totp-rejected"].remedy);
-    assert.deepEqual(result.branches.at(-1)?.messages, [REFUSAL]);
+    const { screen: endedOn, kind, outcome, messages } = result.branches.at(-1)!;
+    assert.deepEqual({ screen: endedOn, kind, outcome, messages }, { screen: "one-time-code", kind: "stop", outcome: "totp-rejected", messages: [REFUSAL] });
   });
 
   test("NEGATIVE CONTROL: a code screen that says nothing new still ends signed-in-check-never-matched", async () => {
